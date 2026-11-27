@@ -1,12 +1,12 @@
 /**
- * Резолвер для запуска исходников движка напрямую под `node --experimental-strip-types`.
+ * Resolver for running the engine sources directly under `node --experimental-strip-types`.
  *
- * Пакеты проекта импортируют друг друга с расширением `.js` (ESM-канон для TS),
- * но физически на диске лежат `.ts`. Node сам такую подмену не делает.
- * Хук ловит ERR_MODULE_NOT_FOUND и пробует `.ts`.
+ * Project packages import each other with the `.js` extension (the ESM convention for TS),
+ * but the files on disk are `.ts`. Node does not do this substitution by itself.
+ * The hook catches ERR_MODULE_NOT_FOUND and tries `.ts`.
  *
- * НИЧЕГО не трансформирует и не патчит: типы срезает сам Node. Движок читается
- * как есть — иначе кросс-валидация проверяла бы не тот код, что в проде.
+ * It transforms and patches NOTHING: Node strips the types itself. The engine is read
+ * as is — otherwise the cross-validation would check different code than production runs.
  */
 export async function resolve(specifier, context, nextResolve) {
   try {

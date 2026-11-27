@@ -1,14 +1,14 @@
 /**
- * ЗАМОК НА ГРАНИЦУ ПРОКСИ (аудит 15.09).
+ * LOCK ON THE PROXY BOUNDARY.
  *
- * На эндпоинтах, каждый вызов которых стоит денег и идёт под ключом владельца,
- * стояло `Access-Control-Allow-Origin: *`. Прокси слушает 127.0.0.1 — это
- * защищает от СЕТИ, но не от вкладки на той же машине: любая открытая страница
- * могла слать сюда POST и жечь ключ.
+ * Endpoints where every call costs money and runs under the owner's key used to send
+ * `Access-Control-Allow-Origin: *`. The proxy listens on 127.0.0.1 — that protects
+ * against the NETWORK, but not against a tab on the same machine: any open page
+ * could POST here and burn the key.
  *
- * Проверяем не функцию-предикат, а ОТВЕТ сервера: заголовок выдаётся своим и не
- * выдаётся чужим. Проверка одного `isLocalOrigin` осталась бы зелёной и в том
- * случае, если бы хук перестал её звать.
+ * The test checks the server RESPONSE, not the predicate function: the header is sent
+ * to local origins and not to foreign ones. Checking `isLocalOrigin` alone would stay
+ * green even if the hook stopped calling it.
  */
 import { describe, it, expect } from 'vitest';
 import { buildServer, isLocalOrigin } from './server.js';
@@ -37,7 +37,7 @@ describe('CORS: пускаем только локальные origin', () => {
 
   it('🔴 чужой сайт разрешения НЕ получает', async () => {
     const r = await health('https://evil.example.com');
-    expect(r.statusCode).toBe(200); // сам ответ отдаём, но браузер его чужому не покажет
+    expect(r.statusCode).toBe(200); // the response itself is sent, but the browser will not show it to a foreign origin
     expect(r.headers['access-control-allow-origin']).toBeUndefined();
   });
 
@@ -49,7 +49,7 @@ describe('CORS: пускаем только локальные origin', () => {
   });
 
   it('origin-двойник не проходит: localhost как поддомен чужого домена', () => {
-    // суффиксное сравнение пропустило бы это — сравнение идёт по ХОСТУ целиком
+    // a suffix comparison would let this through — the comparison is on the whole HOST
     expect(isLocalOrigin('http://localhost.evil.com')).toBe(false);
     expect(isLocalOrigin('http://127.0.0.1.evil.com')).toBe(false);
     expect(isLocalOrigin('http://evil.com/?x=localhost')).toBe(false);

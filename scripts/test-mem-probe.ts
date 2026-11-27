@@ -1,8 +1,9 @@
 /**
- * U2-П8: проба памяти файла теста (setupFiles `vitest.full.config.ts`). При `pool: forks` + `isolate` каждый файл —
- * свой процесс, поэтому `process.resourceUsage().maxRSS` в конце файла = пик RSS ЭТОГО файла (на Windows libuv берёт
- * PeakWorkingSetSize). Пишет `{file, maxRssMb, heapPeakMb}` в `$OPS_MEM_DIR/<pid>.json` (атомарно: temp + rename);
- * без `OPS_MEM_DIR` молчит. Сверяет записи с бюджетом `scripts/test-full.mjs` → `checkMemRecords`.
+ * Memory probe of a test file (setupFiles of `vitest.full.config.ts`). With `pool: forks` + `isolate` each file is
+ * its own process, so `process.resourceUsage().maxRSS` at the end of the file = the peak RSS of THIS file (on
+ * Windows libuv reports PeakWorkingSetSize). Writes `{file, maxRssMb, heapPeakMb}` to `$OPS_MEM_DIR/<pid>.json`
+ * (atomic: temp + rename); silent without `OPS_MEM_DIR`. `scripts/test-full.ts` → `checkMemRecords` compares the
+ * records with the budget.
  */
 import { afterAll } from 'vitest';
 import { renameSync, writeFileSync } from 'node:fs';

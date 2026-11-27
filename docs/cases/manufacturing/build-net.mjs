@@ -1,11 +1,12 @@
 /**
- * Кейс универсальности «Производство на заказ: цех корпусной мебели» — сборка пакета модели 1.0 (`net.json`).
+ * Universality case "Make-to-order production: a cabinet furniture shop" — builds model package 1.0 (`net.json`).
  *
- * Все числа — в таблице `N`. Замеров живого цеха НЕТ: каждое число — допущение автора кейса (порядок величины для
- * небольшого цеха на одном станке ЧПУ), помечено «условно». Числа, которые контракт пометить не даёт (ресурсы,
- * поломки, ТО, дороги, партии, смены, профиль), — в `assumptions[]`. Время — часы, неделя с понедельника 00:00.
+ * All numbers are in table `N`. There are NO measurements of a live shop: every number is an assumption of the case
+ * author (order of magnitude for a small shop with one CNC machine), marked "условно" (assumed). Numbers the
+ * contract cannot mark (resources, breakdowns, maintenance, roads, batches, shifts, profile) go to `assumptions[]`.
+ * Time is in hours, the week starts on Monday 00:00.
  *
- * Запуск: node docs/cases/manufacturing/build-net.mjs   (пишет net.json и сцены рядом)
+ * Run: node docs/cases/manufacturing/build-net.mjs   (writes net.json and the scenes next to it)
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,11 +16,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ASSUMED = 'допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха';
 
 const N = {
-  ordersPerHourWorkday: 1.2, // заказы приходят Пн–Пт 9–18 → 54 в неделю
+  ordersPerHourWorkday: 1.2, // orders arrive Mon–Fri 9–18 → 54 per week
   shareRush: 0.2,
-  eng: 1.0, // конструктор: чертёж и карта раскроя
-  buy: 0.25, supplyDays: 72, supplyCv: 0.5, // фурнитура у поставщика: 3 суток
-  cut: 1.2, cutSetupRush: 0.5, // раскрой на ЧПУ; переналадка при возврате прерванного срочным
+  eng: 1.0, // design engineer: drawing and cutting map
+  buy: 0.25, supplyDays: 72, supplyCv: 0.5, // hardware from the supplier: 3 days
+  cut: 1.2, cutSetupRush: 0.5, // CNC cutting; setup when resuming a job interrupted by a rush order
   edge: 0.6, drill: 0.5,
   asm: 2.0, paint: 0.5, dry: 12, dryPlaces: 15,
   qc: 0.3, reworkShare: 0.08, recutShare: 0.04, recut: 0.6,
@@ -27,7 +28,7 @@ const N = {
   cncMtbf: 120, cncMttr: 4,
 };
 
-/* ── помощники: недельные расписания (Пн–Пт) ─────────────────────────── */
+/* ── helpers: weekly schedules (Mon–Fri) ─────────────────────────────── */
 const weekdays = (on, off, servers) => {
   const steps = [];
   for (let d = 0; d < 7; d++) {
@@ -64,17 +65,17 @@ const model = {
   ],
   assets: [
     { id: 'cnc', capacity: 1, failure: { up: { kind: 'exponential', mean: N.cncMtbf }, down: { kind: 'exponential', mean: N.cncMttr } },
-      maintenance: { period: 168, windows: [[104, 106]] } }, // ТО: пятница 08:00–10:00
+      maintenance: { period: 168, windows: [[104, 106]] } }, // maintenance: Friday 08:00–10:00
     { id: 'booth', capacity: 1 },
   ],
   stations: [
     pool('ENG', 'Конструктор: чертёж, карта раскроя', N.eng, [{ to: 'SPLIT', prob: 1 }], { department: 'office' }),
     pool('BUY', 'Заказ фурнитуры у поставщика', N.buy, [{ to: 'SUPPLY', prob: 1 }], { department: 'office' }),
-    // поставщик — ШАГ с 200 «приборами» без смены, а не дорога: ветвь fork через дорогу проверка не пускает (GAPS.md)
+    // the supplier is a STEP with 200 "servers" and no shift, not a road: validation rejects a fork branch through a road (GAPS.md)
     { id: 'SUPPLY', label: 'Поставщик фурнитуры (3 суток, внешний)', serviceMean: N.supplyDays, serviceCv: N.supplyCv, servers: 200, out: [{ to: 'JOIN', prob: 1 }], department: 'office' },
-    // ЧПУ: свои операторы в 2 смены, нужен станок; срочный прерывает обычный с дозавершением + переналадка
+    // CNC: own operators in 2 shifts, needs the machine; a rush order preempts a regular one with resume + setup
     own('CUT', 'Раскрой на ЧПУ', N.cut, 1, weekdays(8, 24, 1), [{ to: 'EDGE', prob: 1 }],
-      { needs: ['cnc'], department: 'cutting' }), // срочный идёт первым в очереди, но начатое не прерывает: прерывание + ресурс прогон не пускает (GAPS.md)
+      { needs: ['cnc'], department: 'cutting' }), // a rush order goes first in the queue but does not interrupt started work: the run rejects preemption + resource (GAPS.md)
     own('EDGE', 'Кромкооблицовка', N.edge, 1, weekdays(8, 17, 1), [{ to: 'DRILL', prob: 1 }], { queueUntilShift: 'незавершёнка между участками ждёт утренней смены — так работает цех (допущение)', department: 'cutting' }),
     own('DRILL', 'Присадка (сверление)', N.drill, 1, weekdays(8, 17, 1), [{ to: 'JOIN', prob: 1 }], { department: 'cutting' }),
     pool('ASM', 'Сборка корпуса', N.asm, [{ to: 'PAINT', prob: 1 }], { queueUntilShift: 'незавершёнка между участками ждёт утренней смены — так работает цех (допущение)', department: 'assembly' }),
@@ -84,7 +85,7 @@ const model = {
       { to: 'ASM', prob: N.reworkShare, tag: 'переделка сборки' },
       { to: 'RECUT', prob: N.recutShare, tag: 'брак детали — перераскрой' },
     ], { queueUntilShift: 'незавершёнка между участками ждёт утренней смены — так работает цех (допущение)', department: 'assembly' }),
-    // перераскрой — отдельный шаг на том же станке (вернуть в CUT нельзя: сборка JOIN ждала бы ветку повторно)
+    // re-cutting is a separate step on the same machine (returning to CUT is impossible: the JOIN assembly would wait for the branch again)
     own('RECUT', 'Перераскрой бракованной детали', N.recut, 1, weekdays(8, 24, 1), [{ to: 'ASM', prob: 1 }], { needs: ['cnc'], department: 'cutting' }),
     pool('PACK', 'Упаковка', N.pack, [{ to: 'TRUCK', prob: 1 }], { department: 'shipping' }),
   ],
@@ -103,7 +104,7 @@ const model = {
   costs: { currency: 'у.е.', unitsPerWeek: 168 },
   levers: [
     { id: 'asm5', label: 'Пятый сборщик', cost: 0, ops: [{ hire: { id: 'asm5', like: 'asm2', hours: [[8, 17], [32, 41], [56, 65], [80, 89], [104, 113]] } }] },
-    // u1int: рычаг cut2 ({ set: 'CUT.servers', value: 2 } у шага со сменой) убран — физики не меняет, теперь L022 (Б-681, GAPS № 5)
+    // the lever cut2 ({ set: 'CUT.servers', value: 2 } on a step with a shift) was removed — it does not change the physics and is now rejected as L022 (GAPS.md, item 5)
     { id: 'cut_fast', label: 'Оптимизация раскроя: −20 % времени ЧПУ', cost: 0, ops: [{ scale: 'CUT.serviceMean', by: 0.8 }] },
   ],
 };
@@ -148,25 +149,25 @@ const pkg = {
 };
 writeFileSync(join(HERE, 'net.json'), JSON.stringify(pkg, null, 2) + '\n');
 
-/* ── Как хотели: срочный ПРЕРЫВАЕТ раскрой с переналадкой. validate — ok, run — отказ (GAPS.md, пруф out/run-preempt.json) ── */
+/* ── As intended: a rush order PREEMPTS cutting, with setup. validate — ok, run — refused (GAPS.md, proof in out/run-preempt.json) ── */
 const pre = structuredClone(pkg);
 pre.manifest.packageId = 'case-manufacturing-preempt';
 pre.manifest.title = 'Цех мебели: срочный прерывает раскрой (прогон отказывает)';
 Object.assign(pre.model.stations.find((s) => s.id === 'CUT'), { preemption: 'resume', preemptionSetup: N.cutSetupRush });
 writeFileSync(join(HERE, 'net-preempt.json'), JSON.stringify(pre, null, 2) + '\n');
 
-/* ── Сцена «суббота на ЧПУ» (смена у шага рычагом не меняется — GAPS.md) ── */
+/* ── Scene "Saturday on the CNC" (a step's shift cannot be changed by a lever — GAPS.md) ── */
 const sat = structuredClone(pkg);
 sat.manifest.packageId = 'case-manufacturing-saturday';
 sat.manifest.title = 'Цех мебели: вариант «ЧПУ работает и в субботу 8–17»';
 const cut = sat.model.stations.find((s) => s.id === 'CUT');
-// суббота: ступени 128 (0) · 144 (0) → 128 (0) · 137 (1) · 144 (0)
+// Saturday: steps 128 (0) · 144 (0) → 128 (0) · 137 (1) · 144 (0)
 const satIdx = cut.staffing.steps.findIndex((x) => x.until === 6 * 24);
 cut.staffing.steps.splice(satIdx, 0, { until: 5 * 24 + 17, servers: 1 });
 sat.assumptions.push({ id: 'a-sat', text: 'Вариант: оператор ЧПУ выходит в субботу 8–17.', paths: [], origin: 'agent' });
 writeFileSync(join(HERE, 'net-saturday.json'), JSON.stringify(sat, null, 2) + '\n');
 
-/* ── Сцена «склад фурнитуры»: типовая фурнитура со склада, срок 4 ч вместо 72 ч ── */
+/* ── Scene "hardware stock": standard hardware from stock, lead time 4 h instead of 72 h ── */
 const stock = structuredClone(pkg);
 stock.manifest.packageId = 'case-manufacturing-stock';
 stock.manifest.title = 'Цех мебели: вариант «фурнитура со своего склада»';

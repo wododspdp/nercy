@@ -1,13 +1,14 @@
 /**
- * Кейс универсальности «B2B-продажи: SDR → AE → КП → переговоры → договор» — два входа одного бизнеса:
- *   • `net.json`    — пакет модели 1.0 (сеть движка: смены, пулы SDR/AE, согласование, планёрка, ожидание клиента);
- *   • `funnel.json` — вход модуля `ops funnel` (contract/funnel.schema.json) с ТЕМИ ЖЕ числами.
- * Сравнение двух путей — часть проверки универсальности (GAPS.md).
+ * Universality case "B2B sales: SDR → AE → proposal → negotiation → contract" — two inputs for one business:
+ *   • `net.json`    — model package 1.0 (engine network: shifts, SDR/AE pools, approval, weekly meeting, client wait);
+ *   • `funnel.json` — input of the `ops funnel` module (contract/funnel.schema.json) with THE SAME numbers.
+ * Comparing the two paths is part of the universality check (GAPS.md).
  *
- * Числа — таблица `N`. Замеров НЕТ: всё — допущения автора кейса (порядок величины для небольшого B2B-отдела продаж,
- * сделка — недели), метка «условно». Время сети — часы; рабочая неделя Пн–Пт 9–18.
+ * The numbers are in table `N`. There are NO measurements: everything is an assumption of the case author (order
+ * of magnitude for a small B2B sales team, a deal takes weeks), marked "условно" (assumed). Network time is in
+ * hours; the working week is Mon–Fri 9–18.
  *
- * Запуск: node docs/cases/b2b-sales/build-net.mjs
+ * Run: node docs/cases/b2b-sales/build-net.mjs
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +18,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ASSUMED = 'допущение автора кейса (порядок величины для небольшого B2B-отдела), НЕ замер — подменить данными CRM';
 
 const N = {
-  leadsPerWorkHour: 1.0, // Пн–Пт 9–18 → 45 лидов в неделю
-  shareEnt: 0.3, // крупные клиенты
-  patience: 40, // суммарно часов в очередях у нас, после которых лид «остывает» и уходит
+  leadsPerWorkHour: 1.0, // Mon–Fri 9–18 → 45 leads per week
+  shareEnt: 0.3, // enterprise clients
+  patience: 40, // total hours in our queues after which a lead "goes cold" and leaves
   qual: 0.5, qualPass: { SMB: 0.5, ENT: 0.35 },
-  demoWait: 48, // клиент выбирает время демо
+  demoWait: 48, // the client picks the demo time
   demo: 1.5, demoPass: 0.6,
   prop: 3, approvalShare: 0.5, approval: 0.5,
   clientThink: 120, clientThinkCv: 0.8,
@@ -38,7 +39,7 @@ const weekdays = (on, off, servers) => {
   }
   return { period: 168, steps };
 };
-// юрист — на полставки: вторник и четверг 10–18
+// the lawyer works half-time: Tuesday and Thursday 10–18
 const lawyerDays = { period: 168, steps: [] };
 for (let d = 0; d < 7; d++) {
   const b = d * 24; const on = d === 1 || d === 3 ? 1 : 0;
@@ -147,7 +148,7 @@ const pkg = {
 };
 writeFileSync(join(HERE, 'net.json'), JSON.stringify(pkg, null, 2) + '\n');
 
-/* ── Тот же бизнес во входе ops funnel. Единица — ЧАС, как у сети; смен у funnel нет (продавцы 24/7) — GAPS.md ── */
+/* ── The same business as ops funnel input. The unit is the HOUR, as in the network; funnel has no shifts (sellers 24/7) — GAPS.md ── */
 const funnel = {
   kind: 'ops-architect/funnel',
   timeUnit: 'час',
@@ -172,7 +173,7 @@ const funnel = {
 writeFileSync(join(HERE, 'funnel.json'), JSON.stringify(funnel, null, 2) + '\n');
 console.log(`net.json: шагов ${model.stations.length}, лидов в неделю ≈ ${(lambdaMean * 168).toFixed(0)}; ожидаемая доля выигрыша без ухода ≈ ${(qualPass * N.demoPass * negWin).toFixed(3)}`);
 
-/* ── Сцена «без ухода лида»: терпение снято — сколько сделок теряется из-за ожидания у НАС (сравнение с funnel) ── */
+/* ── Scene "no lead abandonment": patience removed — how many deals are lost to waiting on OUR side (compare with funnel) ── */
 const np = structuredClone(pkg);
 np.manifest.packageId = 'case-b2b-sales-nopatience';
 np.manifest.title = 'B2B-продажи: вариант «лид не уходит, сколько бы ни ждал»';
@@ -181,7 +182,7 @@ delete np.parameters['source.patienceMean'];
 np.assumptions.push({ id: 'a-nopat', text: 'Вариант: лид ждёт сколько угодно (терпение снято) — изолирует потери от ожидания.', paths: [], origin: 'agent' });
 writeFileSync(join(HERE, 'net-nopatience.json'), JSON.stringify(np, null, 2) + '\n');
 
-/* ── Сцена «планёрка ежедневно»: решения по скидкам каждый день в 10:00, а не по понедельникам ── */
+/* ── Scene "daily meeting": discount decisions every day at 10:00 instead of Mondays only ── */
 const dm = structuredClone(pkg);
 dm.manifest.packageId = 'case-b2b-sales-daily-meeting';
 dm.manifest.title = 'B2B-продажи: вариант «планёрка каждый день»';

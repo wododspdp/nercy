@@ -4,7 +4,7 @@ import { callAnthropic } from './llm.js';
 import { SYSTEM_EXPLAIN } from './prompts.js';
 import { generateTask, type GenerateInput } from './generate.js';
 
-/** Обрезает текст до n непустых строк (разбор ≤12 строк). */
+/** Trims text to n non-empty lines (an explanation is ≤12 lines). */
 function trimLines(text: string, n: number): string {
   return text
     .split('\n')
@@ -15,37 +15,37 @@ function trimLines(text: string, n: number): string {
 }
 
 /**
- * ЧЕЙ ORIGIN ПУСКАЕМ (аудит 15.09).
+ * WHICH ORIGINS ARE ALLOWED.
  *
- * Стояло `Access-Control-Allow-Origin: *` — на эндпоинтах, каждый вызов которых
- * стоит денег и идёт под ключом владельца. Любая открытая в браузере страница
- * могла слать сюда POST и жечь ключ: прокси слушает 127.0.0.1, но это защищает
- * от СЕТИ, а не от вкладки на той же машине.
+ * It used to be `Access-Control-Allow-Origin: *` — on endpoints where every call costs
+ * money and runs under the owner's key. Any page open in the browser could POST here
+ * and burn the key: the proxy listens on 127.0.0.1, but that protects against the
+ * NETWORK, not against a tab on the same machine.
  *
- * Пускаем только локальные origin'ы (любой порт: vite dev 5173/5180, preview
- * 4173/4174 — они меняются), остальным заголовок не выдаём вовсе, и браузер
- * отбивает ответ сам. `file://` и расширения приходят как 'null' — им отказ.
+ * Only local origins are allowed (any port: vite dev 5173/5180, preview 4173/4174 —
+ * they change); others get no header at all, and the browser rejects the response
+ * itself. `file://` and extensions arrive as 'null' — they are refused.
  */
 export function isLocalOrigin(origin: string | undefined): boolean {
-  if (origin === undefined || origin === '') return true; // не браузер (curl, тесты) — не CORS-случай
+  if (origin === undefined || origin === '') return true; // not a browser (curl, tests) — not a CORS case
   try {
     const u = new URL(origin);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
     return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]' || u.hostname === '::1';
   } catch {
-    return false; // 'null' и прочий мусор — не origin
+    return false; // 'null' and other junk — not an origin
   }
 }
 
 export function buildServer(): FastifyInstance {
   const app = Fastify({ logger: true });
 
-  // CORS для локального web (dev/preview) — только свои origin'ы
+  // CORS for the local web app (dev/preview) — local origins only
   app.addHook('onSend', async (req, reply, payload) => {
     const origin = req.headers.origin;
     if (isLocalOrigin(origin)) {
       if (origin !== undefined && origin !== '') reply.header('Access-Control-Allow-Origin', origin);
-      reply.header('Vary', 'Origin'); // ответ зависит от Origin — иначе прокси-кэш отдаст чужой заголовок
+      reply.header('Vary', 'Origin'); // the response depends on Origin — otherwise a caching proxy would serve someone else's header
       reply.header('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
       reply.header('Access-Control-Allow-Headers', 'content-type');
     }
@@ -90,9 +90,9 @@ function registerRoutes(app: FastifyInstance): FastifyInstance {
 }
 
 /*
- * Слушаем порт ТОЛЬКО при прямом запуске: файл импортируется тестами, которые
- * бьют по маршрутам через app.inject() — поднимать при этом сокет незачем,
- * а на занятом порту тест падал бы по причине, не имеющей к нему отношения.
+ * Listen on the port ONLY when run directly: the file is imported by tests that hit
+ * the routes through app.inject() — no socket is needed for that, and on a busy
+ * port the test would fail for a reason unrelated to it.
  */
 const isDirectRun = process.argv[1] !== undefined && /server\.(ts|js)$/.test(process.argv[1]);
 

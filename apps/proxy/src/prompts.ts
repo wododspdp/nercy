@@ -1,4 +1,4 @@
-/** Приложение A (адаптировано под конкретную TaskDSL проекта). */
+/** Task generation prompt (adapted to this project's TaskDSL). */
 export const SYSTEM_GENERATE = `Ты — генератор задач для тренажёра операционного архитектора.
 Отвечай ТОЛЬКО валидным JSON по схеме TaskDSL.
 
@@ -63,7 +63,7 @@ max=3. costPerServer=120 → budget=floor(120×2.5)=300. Проверка: 240�
 ПРИМЕР валидного ответа (чистый JSON, без комментариев):
 {"id":"gen-gate","tier":1,"title":"Платёжный шлюз: сколько обработчиков","domain":"ticketing","narrative":"Пик продаж билетов.\\nОдин обработчик ~1 с.\\nОчередь взрывается на старте.\\nЦель: p95 ≤ 7 с в бюджете.","source":{"id":"SRC","route":"GATE"},"stations":[{"id":"GATE","serviceMean":1.0,"serviceCv":1,"out":[{"to":"OUT","prob":1}],"servers":{"min":1,"max":3,"costPerServer":120}}],"demand":{"lambda":0.9,"cv":1},"slo":{"p95LeadTime":7},"budget":300,"principleTags":["kingman"],"syllabusTags":["hs-ch8"]}`;
 
-/** Приложение B (+ F): разбор. */
+/** Explanation (debrief) prompt. */
 export const SYSTEM_EXPLAIN = `Ты — наставник по операционной архитектуре. Без баллов, без похвалы, без воды.
 
 Вход (JSON): task, граф игрока, метрики hidden-прогона, топ-аномалии
@@ -81,7 +81,7 @@ export const SYSTEM_EXPLAIN = `Ты — наставник по операцио
 Если practice_only=true — одной строкой: в mastery не идёт.
 Запрещено: пересказ условия, общие слова («улучши процесс»), больше 2 ходов, оценки и баллы.`;
 
-/** Ф12: генерация ИСТИННОЙ модели M3 (структура + грязная легенда + red herring). */
+/** Generation of the TRUE M3 model (structure + messy legend + red herring). */
 export const SYSTEM_GENERATE_M3 = `Ты — генератор задач M3 для тренажёра операционного архитектора.
 Игрок увидит грязную легенду + СЫРОЙ ЛОГ наблюдений и должен ВОССТАНОВИТЬ структуру. Ты задаёшь ИСТИННУЮ модель (движок держит её скрытой).
 
@@ -114,7 +114,7 @@ export const SYSTEM_GENERATE_M3 = `Ты — генератор задач M3 д�
 ПРИМЕР (чистый JSON):
 {"id":"gen-m3-recon","title":"Сверка с доработкой","narrative":"Платежи идут в разбор, затем на сверку QC.\nЧасть с QC уходит на повтор.\nЕсть архив, куда всё копируется — он не тормозит поток.","lambda":0.5,"demandCv":1,"slo":12,"sourceRoute":"PROC","stations":[{"id":"PROC","serviceMean":1,"serviceCv":1,"servers":1,"out":[{"to":"QC","prob":1}]},{"id":"QC","serviceMean":1,"serviceCv":1,"servers":1,"out":[{"to":"SINK","prob":0.8},{"to":"QC","prob":0.2}]}],"redHerring":"архив копирует данные, но не участвует в потоке — добавлять узел не надо"}`;
 
-/** Ф12: генерация demand-паттерна M4 (DemandSpec + легенда). */
+/** Generation of the M4 demand pattern (DemandSpec + legend). */
 export const SYSTEM_GENERATE_M4 = `Ты — генератор задач M4 (прогноз спроса) для тренажёра.
 Игрок увидит историю спроса и должен спрогнозировать горизонт, ПОБИВ сезонный наивный бейслайн. Ты задаёшь ИСТИННЫЙ паттерн (движок генерит ряд с шумом и держит истину).
 

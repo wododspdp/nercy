@@ -1,11 +1,11 @@
 /**
- * Мутационный харнесс П7 (модули «Запасы» и «Проекты»): каждое условие — по одной мутации на зелёной базе.
+ * Mutation harness for the "Inventory" and "Projects" modules: one mutation per condition, on a green baseline.
  *
- *   node tools/mutate-p7.mjs        # все
- *   node tools/mutate-p7.mjs I7     # одну (по префиксу id)
+ *   node tools/mutate-p7.mjs        # all
+ *   node tools/mutate-p7.mjs I7     # one (by id prefix)
  *
- * Правила (как в tools/mutate-runlength.mjs): база — тем же запускателем внутри цикла; фрагмент встречается в файле
- * РОВНО один раз; файл восстанавливается из памяти, не через git checkout.
+ * Rules (same as in tools/mutate-runlength.mjs): the baseline runs with the same launcher inside the loop; the
+ * fragment occurs in the file EXACTLY once; the file is restored from memory, not via git checkout.
  */
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const T_PRJ = 'apps/web/src/logic/project-sim.test.ts';
 const T_CLI = 'apps/web/src/cli/ops-modules.test.ts';
 
 const MUTS = [
-  // ── запасы: симулятор ──
+  // ── inventory: simulator ──
   { id: 'I1 равномерный без +1', f: INV, t: T_INV, from: 'd.min + Math.floor(rng() * (d.max - d.min + 1))', to: 'd.min + Math.floor(rng() * (d.max - d.min))' },
   { id: 'I2 дискретное: сравнение наоборот', f: INV, t: T_INV, from: 'if (u < acc) return d.values[i]!;', to: 'if (u > acc) return d.values[i]!;' },
   { id: 'I3 Пуассон: рекуррентность k+1', f: INV, t: T_INV, from: 'k++; p *= d.mean / k; F += p;', to: 'k++; p *= d.mean / (k + 1); F += p;' },
@@ -47,12 +47,12 @@ const MUTS = [
   { id: 'I24 начальный (R,Q) = Q', f: INV, t: T_INV, from: 'Math.max(0, policy.reorderPoint + policy.orderQty)', to: 'Math.max(0, policy.orderQty)' },
   { id: 'I25 неизвестное поле пропускается', f: INV, t: T_INV, from: "  unknownKeys(raw, TOP_KEYS, '', out);\n", to: '\n' },
   { id: 'I26 спрос из потока срока (нет общих случайных чисел)', f: INV, t: T_INV, from: 'const d = sampleInt(inp.demand, rngD);', to: 'const d = sampleInt(inp.demand, rngL);' },
-  // ── запасы: эталоны ──
+  // ── inventory: reference solutions ──
   { id: 'E1 эталон: потеря без условия ss<0', f: EX, t: T_INV, from: "if (mode === 'lost' && ss < 0) {", to: "if (mode === 'lost') {" },
   { id: 'E2 эталон: ss<0 без условия lost', f: EX, t: T_INV, from: "if (mode === 'lost' && ss < 0) {", to: 'if (ss < 0) {' },
   { id: 'E3 цепь: уровень s+1 не удерживается', f: EX, t: T_INV, from: 'for (let k = 0; y - k > s; k++)', to: 'for (let k = 0; y - k > s + 1; k++)' },
-  // E4 первой версии («без перехода в S»: += 0) — РАВНОСИЛЬНАЯ мутация: недостающая масса шла только в уравнение
-  // состояния S, а его строка заменена на Σπ = 1. Ниже — неравносильная: масса уходит не в S, а в s+1.
+  // The first version of E4 ("no transition to S": += 0) was an EQUIVALENT mutation: the missing mass went only into
+  // the equation of state S, and its row is replaced by Σπ = 1. Below is a non-equivalent one: the mass goes to s+1 instead of S.
   { id: 'E4 цепь: заказ ведёт в s+1, а не в S', f: EX, t: T_INV, from: 'P[i]![n - 1]! += 1 - stay;', to: 'P[i]![0]! += 1 - stay;' },
   { id: 'E5 цепь: заказы при D ≥ y−s+1', f: EX, t: T_INV, from: "orders += pi[i]! * (1 - (y - s - 1 >= 0 ? cdf[y - s - 1]! : 0));", to: "orders += pi[i]! * (1 - cdf[y - s]!);" },
   { id: 'E6 цепь: E[min(D,y)] — хвост с y', f: EX, t: T_INV, from: 'em += y * (1 - (y > 0 ? cdf[y - 1]! : 0));', to: 'em += y * (1 - cdf[y]!);' },
@@ -61,7 +61,7 @@ const MUTS = [
   { id: 'E9 base-stock: E[отложено] без E[(S−N)+]', f: EX, t: T_INV, from: 'avgBacklog: mu - S + onHand', to: 'avgBacklog: Math.max(0, mu - S)' },
   { id: 'E10 эталон: потеря при R ≥ Q без отказа', f: EX, t: T_INV, from: 'if (R >= Q) throw', to: 'if (false) throw' },
   { id: 'I27 пересмотр в t ≡ 1 (mod R)', f: INV, t: T_INV, from: 'if (t % inp.reviewEvery === 0) {', to: 'if (t % inp.reviewEvery === 1 % inp.reviewEvery) {' },
-  // ── проекты ──
+  // ── projects ──
   { id: 'P1 среднее PERT 3m', f: PRJ, t: T_PRJ, from: "case 'pert': return (d.a + 4 * d.m + d.b) / 6;", to: "case 'pert': return (d.a + 3 * d.m + d.b) / 5;" },
   { id: 'P2 дисперсия PERT /6', f: PRJ, t: T_PRJ, from: 'return (mu - d.a) * (d.b - mu) / 7;', to: 'return (mu - d.a) * (d.b - mu) / 6;' },
   { id: 'P3 дисперсия треугольного без члена mb', f: PRJ, t: T_PRJ, from: ' - d.m * d.b) / 18;', to: ') / 18;' },

@@ -1,13 +1,13 @@
 /**
- * Прогон ЭТОГО движка (packages/core/src/sim.ts) по общему спеку scenarios.json.
+ * Runs THIS engine (packages/core/src/sim.ts) on the shared spec scenarios.json.
  *
- * Запуск (из корня репозитория):
+ * Run (from the repository root):
  *   node --experimental-strip-types --import ./tools/crossval/ts_register.mjs tools/crossval/run_ts.ts
  *
- * Ничего не мокает и не переписывает: берётся ровно та функция simulate(), что стоит в проекте.
- * На выходе out/ts_results.json — по метрике массив из R чисел (по одному на репликацию).
- * Дополнительно выгружаются значения закрытых форм из @ops/analytic — их сверяет compare.py
- * с независимо написанными формулами на Python (маршрут «TS-аналитика ≡ Py-аналитика»).
+ * Nothing is mocked or rewritten: it uses exactly the simulate() function that ships in the project.
+ * Output: out/ts_results.json — per metric, an array of R numbers (one per replication).
+ * It also exports closed-form values from @ops/analytic — compare.py checks them against
+ * independently written Python formulas (the route "TS analytics ≡ Py analytics").
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -39,7 +39,7 @@ interface Spec {
 
 const spec: Spec = JSON.parse(readFileSync(join(HERE, 'scenarios.json'), 'utf8'));
 
-/* ── аргументы: --R N (переопределить число репликаций), --only ID, --out FILE ── */
+/* ── arguments: --R N (override the number of replications), --only ID, --out FILE ── */
 const argv = process.argv.slice(2);
 const argOf = (name: string): string | undefined => {
   const i = argv.indexOf(name);
@@ -54,8 +54,8 @@ const seedArg = argOf('--seed');
 if (seedArg) spec.seed_ts = Number(seedArg);
 
 /**
- * Извлечение метрики по ключу: `<station>.<field>`, `<join>.<field>`,
- * `<join>.branchSojournMean[i]` или верхнеуровневое поле.
+ * Extracts a metric by key: `<station>.<field>`, `<join>.<field>`,
+ * `<join>.branchSojournMean[i]` or a top-level field.
  */
 function pick(r: RunResult, key: string): number {
   if (key === 'lossFraction') return r.arrivals > 0 ? r.dropped / r.arrivals : 0;
@@ -69,7 +69,7 @@ function pick(r: RunResult, key: string): number {
   const field = key.slice(dot + 1);
   const st = r.stations.find((s) => s.id === nodeId);
   if (st) {
-    // Ф50-Б6: метрика КЛАССА — `A.cls[VIP].Wq`
+    // a CLASS metric — `A.cls[VIP].Wq`
     const cm = /^cls\[([^\]]+)\]\.(\w+)$/.exec(field);
     if (cm) {
       const bc = st.byClass?.find((x) => x.id === cm[1]);
@@ -116,7 +116,7 @@ for (const sc of spec.scenarios) {
   process.stderr.write(`  ts ${sc.id}: R=${spec.R} ok\n`);
 }
 
-/* ── закрытые формы из @ops/analytic — для сверки с независимым Python-маршрутом ── */
+/* ── closed forms from @ops/analytic — to cross-check against the independent Python route ── */
 const analytic: Record<string, Record<string, number>> = {};
 for (const sc of spec.scenarios) {
   const cf = sc.closed_form;
@@ -141,12 +141,12 @@ for (const sc of spec.scenarios) {
     analytic[sc.id] = { rho, Wq: wq, Lq: lambda * wq, W: wq + meanService, L: lambda * (wq + meanService), throughput: lambda };
   } else if (t === 'priority_np') {
     /**
-     * Ф50-Б6: невытесняющий приоритет. Здесь берётся ИМЕННО проектная формула
-     * `cobhamWq`, чтобы маршрут 0 сверил её с независимо написанной
-     * `closed_form.priority_nonpreempt` (другой вывод — через задержку цикла,
-     * плюс замок закона сохранения Клейнрока).
+     * Non-preemptive priority. This deliberately uses the project's own formula
+     * `cobhamWq`, so that route 0 checks it against the independently written
+     * `closed_form.priority_nonpreempt` (a different derivation — via the cycle delay,
+     * plus a lock on Kleinrock's conservation law).
      *
-     * Спек хранит cs² (так его читает P–K), а `PriorityClass` просит cv — отсюда √.
+     * The spec stores cs² (that is how P–K reads it), while `PriorityClass` expects cv — hence the √.
      */
     const cls = (cf as unknown as {
       classes: Array<{ id: string; lambda: number; meanService: number; cs2: number }>;

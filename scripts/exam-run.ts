@@ -1,19 +1,19 @@
 /**
- * Экзамен на открытых OCEL 2.0 (docs/exam): лог → JSON по docs/exam/output-schema.md.
+ * Exam on open OCEL 2.0 logs: log → JSON in the exam output schema.
  *
  *   node <tsx> scripts/exam-run.ts <log-name> <input.json> <out.json> [--analyst analyst.json | --analyst=analyst.json] [--check-input]
  *
- * --check-input (регламент criteria.md §10.8): только чтение лога и решений, без анализа; в выход — только input_check
- * с `passed`. Код: 0 — прошла, 3 — не прошла, 1 — лог не читается или внутренняя ошибка проверки, 2 — ошибка аргументов
- * (в т. ч. флаг, похожий на --check-input, но не он).
+ * --check-input: only reads the log and the analyst decisions, no analysis; the output holds only input_check
+ * with `passed`. Exit code: 0 — passed, 3 — failed, 1 — the log is unreadable or the check failed internally,
+ * 2 — argument error (including a flag that looks like --check-input but is not).
  *
- * Правила честности (criteria.md §10): на вход — ТОЛЬКО файл лога; имя лога идёт лишь в поле
- * `log` выхода, анализ его не читает. Здесь — только чтение и запись; сборка — logic/ocel-exam.ts.
+ * Fairness rules: the input is ONLY the log file; the log name goes only into the `log` field of the output,
+ * the analysis never reads it. This file only reads and writes; the assembly lives in logic/ocel-exam.ts.
  *
- * Контракт входа (docs/exam/rationale-input-contract.md, после ФИНАЛА-3): файл выхода пишется ВСЕГДА, если
- * известен путь выхода (третий позиционный аргумент). Сразу после разбора аргументов — заглушка «running»:
- * оборванный прогон оставляет файл. Решения аналитика, которые не прочитались, — причина в `input_check`.
- * Лог не читается или сборщик упал — файл с `input_check.fatal`, код 1. Позиционных меньше трёх — код 2.
+ * Input contract: the output file is ALWAYS written when the output path is known (the third positional
+ * argument). Right after argument parsing a "running" stub is written, so an interrupted run still leaves a file.
+ * Analyst decisions that could not be read become a reason in `input_check`. If the log is unreadable or the
+ * builder crashed — a file with `input_check.fatal`, exit code 1. Fewer than three positionals — exit code 2.
  */
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -24,7 +24,7 @@ import { examOutput, checkInputOnly } from '../apps/web/src/logic/ocel-exam.ts';
 
 const USAGE = 'usage: exam-run.ts <log> <input.json> <out.json> [--analyst analyst.json] [--check-input]';
 const args = process.argv.slice(2);
-// повторное ревью: «похоже на флаг проверки» — и с длинным/коротким тире (автозамена при копировании)
+// "looks like the check flag" also covers long/short dashes (autocorrect when copy-pasting)
 const LIKE_CHECK = /^[-\u2010-\u2015\u2212]+check[-_ \u2010-\u2015]?input/i;
 let unknownFlags = 0;
 const warnings: string[] = [];
@@ -45,31 +45,31 @@ for (let i = 0; i < args.length; i++) {
   } else if (x === '--check-input') {
     checkOnly = true;
   } else if (LIKE_CHECK.test(x)) {
-    // ревью: опечатка флага проверки запускала ПОЛНЫЙ прогон с кодом 0 — по регламенту сошла бы за «прошла»
+    // a typo in the check flag used to start a FULL run with exit code 0 — which would pass for "passed"
     console.error(`флаг «${x.split('=')[0]}» похож на --check-input, но не он — пишите ровно --check-input\n${USAGE}`);
     process.exit(2);
   } else if (x.startsWith('--')) {
     unknownFlags++;
-    warnings.push(`неизвестный флаг «${x.split('=')[0]}» — пропущен`); // значение флага — не в выход
+    warnings.push(`неизвестный флаг «${x.split('=')[0]}» — пропущен`); // the flag value is not echoed to the output
   } else pos.push(x);
 }
-// проверка входа обязана быть ровно командой финала плюс флаг: лишнее — отказ, а не «пропущено»
+// an input check must be exactly the final command plus the flag: anything extra is a refusal, not "skipped"
 if (checkOnly && (unknownFlags > 0 || pos.length > 3)) { console.error(`--check-input: неизвестные флаги (${unknownFlags}) или лишние позиционные (${Math.max(0, pos.length - 3)}) — проверка не та команда\n${USAGE}`); process.exit(2); }
 if (pos.length < 3) { console.error(`нужно 3 позиционных аргумента, получено ${pos.length} — путь выхода неизвестен\n${USAGE}`); process.exit(2); }
-// ревью: лишние позиционные (например, значение чужого флага «--seed 3») — предупреждение, а не отказ без файла
-if (pos.length > 3) warnings.push(`лишние позиционные аргументы пропущены: ${pos.length - 3}`); // значения — не в выход
+// extra positionals (e.g. the value of a foreign flag "--seed 3") are a warning, not a refusal without a file
+if (pos.length > 3) warnings.push(`лишние позиционные аргументы пропущены: ${pos.length - 3}`); // values are not echoed to the output
 const [logName, input, out] = pos as [string, string, string];
-// ревью: заглушка пишется до чтения входа — путь выхода, совпавший с логом или решениями, затёр бы их
+// the stub is written before the input is read — an output path equal to the log or the decisions would overwrite them
 for (const [what, p] of [['лог', input], ['analyst.json', analystPath]] as const) {
   if (p !== undefined && resolve(p) === resolve(out)) { console.error(`путь выхода совпадает с входом (${what}) — вход не перезаписываю`); process.exit(2); }
 }
 
-/** атомарно: temp + rename — оборванная запись не оставит половину JSON */
+/** atomic: temp + rename — an interrupted write never leaves half a JSON */
 function writeOut(obj: unknown): void {
   writeFileSync(`${out}.tmp`, JSON.stringify(obj, null, 1));
   renameSync(`${out}.tmp`, out);
 }
-/** UTF-8; BOM снимается; UTF-16 с BOM распознаётся (Блокнот, PowerShell 5.1) */
+/** UTF-8; the BOM is stripped; UTF-16 with a BOM is recognised (Notepad, PowerShell 5.1) */
 function readText(p: string): string {
   const b = readFileSync(p);
   if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le');
@@ -77,7 +77,7 @@ function readText(p: string): string {
   const s = b.toString('utf8');
   return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
 }
-/** причина без путей и содержимого: имя файла и позиция */
+/** a reason without paths or contents: the file name and position */
 const FS_CODES: Record<string, string> = { ENOENT: 'файл не найден', EACCES: 'нет доступа', EPERM: 'нет доступа', EISDIR: 'это каталог', EBUSY: 'файл занят' };
 const why = (e: unknown): string => {
   const code = (e as { code?: unknown })?.code;
@@ -85,14 +85,14 @@ const why = (e: unknown): string => {
   const msg = e instanceof Error ? e.message : String(e);
   const posm = /position (\d+)/.exec(msg);
   if (e instanceof SyntaxError) return `не JSON${posm ? ` (позиция ${posm[1]})` : ''}`;
-  // ревью: ошибки разбора OCEL несут значения из лога (время, атрибуты, id) — оставляем только место
+  // OCEL parse errors carry values from the log (time, attributes, ids) — keep only the location
   return msg.replace(/«[^»]*»/g, '«…»').replace(/ = .*?(?= не подходит|$)/g, ' = …').replace(/[^\s'"]*[\\/][^\s'"]*/g, '…');
 };
 
 try { mkdirSync(dirname(resolve(out)), { recursive: true }); } catch (e) { warnings.push(`каталог выхода не создан: ${why(e)}`); }
 let commit = 'unknown';
 try {
-  // ревью: коммит — из каталога ИНСТРУМЕНТА, а не текущего (он может быть чужим git-репозиторием)
+  // the commit is taken from the TOOL's directory, not the current one (which may be someone else's git repository)
   commit = execSync('git rev-parse HEAD', { cwd: dirname(fileURLToPath(import.meta.url)), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
 } catch { warnings.push('git rev-parse не сработал — коммит неизвестен'); }
 for (const w of warnings) console.error(`⚠ ${w}`);
@@ -109,7 +109,7 @@ function fatal(msg: string): never {
 let parsed: ReturnType<typeof parseOcelReport>;
 try { parsed = parseOcelReport(readText(input)); } catch (e) { fatal(`лог не читается: ${why(e)}`); }
 
-// решения аналитика: файл не прочитан — не отказ прогона, а причина в input_check (зависимое — null)
+// analyst decisions: an unreadable file is not a run failure but a reason in input_check (dependent fields — null)
 let analyst: unknown;
 const inputErrors: string[] = [];
 if (analystFlagEmpty && analystPath === undefined) inputErrors.push('--analyst без пути — решения не прочитаны');

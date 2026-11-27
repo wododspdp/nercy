@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config';
 import { PERF_TESTS } from './vitest.config.js';
 
 /**
- * Перф-тесты с бюджетом времени — отдельно от общего прогона и по одному процессу (без соседей,
- * которые крадут процессор и делают бюджет ложным). Запуск: `pnpm test:perf`.
+ * Perf tests with a time budget — separate from the common run and in a single process (no neighbours that steal
+ * CPU and make the budget meaningless). Run: `pnpm test:perf`.
  */
 export default defineConfig({
   test: {

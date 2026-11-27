@@ -1,7 +1,7 @@
 /**
- * Бенчмарк генератора (открытый хвост Ф5): «10 подряд → >=8 валидных».
- * maxAttempts=1 (сырая доля с первого раза, repair-loop НЕ строим).
- * Считает ok + причины брака по категориям. Секрет — из env (config.loadEnv).
+ * Benchmark of the generator: "10 in a row → >=8 valid".
+ * maxAttempts=1 (raw first-try rate; no repair loop is built).
+ * Counts ok + rejection reasons by category. The secret comes from env (config.loadEnv).
  */
 import { generateTask } from './generate.js';
 
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   const rows: string[] = [];
 
   for (let i = 0; i < N; i++) {
-    if (i > 0) await new Promise((r) => setTimeout(r, 2500)); // пауза — реальный паттерн, не burst
+    if (i > 0) await new Promise((r) => setTimeout(r, 2500)); // a pause — the realistic call pattern, not a burst
     const principle = PRINCIPLES[i % PRINCIPLES.length]!;
     const t0 = Date.now();
     let res;

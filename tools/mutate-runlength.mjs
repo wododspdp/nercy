@@ -1,25 +1,25 @@
 /**
- * Мутационный харнесс Ф51-Б2 (диагностика выхода на режим и длины прогона).
+ * Mutation harness for the warm-up and run-length diagnostics.
  *
- *   node tools/mutate-runlength.mjs         # все 16 мутаций
- *   node tools/mutate-runlength.mjs A7      # одну
+ *   node tools/mutate-runlength.mjs         # all 16 mutations
+ *   node tools/mutate-runlength.mjs A7      # one
  *
- * Зачем он лежит в репозитории, а не удалён после прогона: «замки зелёные» и
- * «замки что-то стерегут» — разные утверждения, и второе проверяется только
- * так. Прогон 2026-08-05: 16 из 16 мутаций УБИТЫ, причём две из них выжили с
- * первого раза и вскрыли настоящие дефекты —
- *   A3: ничья MSER решалась в пользу большего усечения незаметно (на непрерывных
- *       данных точных ничьих не бывает; ловится только постоянным рядом);
- *   A7: конъюнкт по r₁ батч-средних не был ничем накрыт, и текст предупреждения
- *       говорил «интервал ЗАНИЖЕН» даже там, где он ЗАВЫШЕН (цикл в ряду).
+ * Why it lives in the repository instead of being deleted after a run: "the locks are
+ * green" and "the locks guard something" are different claims, and the second can only
+ * be checked this way. In the reference run all 16 mutations were KILLED, and two of
+ * them survived at first and exposed real defects —
+ *   A3: an MSER tie was silently resolved in favour of the larger truncation (exact ties
+ *       do not occur on continuous data; only a constant series catches it);
+ *   A7: the conjunct on r₁ of the batch means was not covered by anything, and the warning
+ *       text said "the interval is UNDERSTATED" even where it is OVERSTATED (a cycle in the series).
  *
- * Три правила, без которых харнесс врёт:
- *  1. БАЗА гоняется ВНУТРИ цикла и ТЕМ ЖЕ запускателем — иначе сломанный
- *     запускатель выглядит как «все мутации красные».
- *  2. Фрагмент обязан встречаться в файле РОВНО ОДИН раз, иначе мутация
- *     молча попадает в соседнюю функцию.
- *  3. Файл восстанавливается из памяти, а не через `git checkout` — тот сносит
- *     незакоммиченное.
+ * Three rules without which the harness lies:
+ *  1. The BASELINE runs INSIDE the loop and with THE SAME launcher — otherwise a broken
+ *     launcher looks like "all mutations are red".
+ *  2. The fragment must occur in the file EXACTLY ONCE, otherwise the mutation
+ *     silently lands in a neighbouring function.
+ *  3. The file is restored from memory, not via `git checkout` — that would wipe
+ *     uncommitted changes.
  */
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

@@ -3,29 +3,30 @@ import { join } from 'node:path';
 import { BaseSequencer, type WorkspaceSpec } from 'vitest/node';
 
 /**
- * Б-332 (w3-speed 24.11): ПОРЯДОК файлов общего прогона — самые долгие первыми.
+ * ORDER of files in the common run — the longest first.
  *
- * 🔴 Что было. Vitest 2.1.9 НЕ читает свой кэш времён: `ResultsCache.readFromCache` берёт `results.json`, только если
- * минорная версия ≥ 30 (`Number('2.1.9'.split('.')[1]) >= 30` → ложь), — и сортирует файлы по РАЗМЕРУ (больше —
- * раньше). Тяжёлые замки в маленьких файлах (`compare-auto-bank.test.ts`, 10 строк, ~7 мин) стартовали ПОСЛЕДНИМИ
- * и держали хвост: замер 24.11 — банк начинался на 1066-й секунде из 1484.
+ * Why. Vitest 2.1.9 does NOT read its own timing cache: `ResultsCache.readFromCache` takes `results.json` only if
+ * the minor version is ≥ 30 (`Number('2.1.9'.split('.')[1]) >= 30` → false), and sorts files by SIZE (larger —
+ * earlier). Heavy locks in small files (`compare-auto-bank.test.ts`, 10 lines, ~7 min) started LAST and held the
+ * tail: in one measurement the bank started at second 1066 of 1484.
  *
- * Теперь: тяжёлые замки без известного времени (`HEAVY_FIRST`) — самыми первыми; затем известное время
- * (`results.json` того же кэша) — по убыванию; прочие файлы без времени — в конце (в исходном порядке).
- * ⚠ vitest 2.1.9 ПЕРЕЗАПИСЫВАЕТ `results.json` только файлами последнего прогона (кэш он не читает, сливать не с
- * чем): после частичного прогона прочие файлы «без времени». Поэтому «без времени» ≠ «первым» — иначе 470 лёгких
- * файлов встали бы перед тяжёлыми (замер 24.11: после прогона одних замков банк стартовал в хвосте).
- * Порядок только меняет очередь воркеров: состав и проверки — те же.
+ * Now: heavy locks without a known time (`HEAVY_FIRST`) go first; then files with a known time (`results.json` of
+ * the same cache) in descending order; the remaining files without a time go last (in their original order).
+ * ⚠ vitest 2.1.9 OVERWRITES `results.json` with the files of the last run only (it does not read the cache, so
+ * there is nothing to merge with): after a partial run the other files have "no time". That is why "no time" ≠
+ * "first" — otherwise 470 light files would line up before the heavy ones (measured: after running the locks alone
+ * the bank started at the tail).
+ * The order only changes the worker queue: the set of files and the checks stay the same.
  */
 export const HEAVY_FIRST = /(?:^|[\\/])(?:template-lock\.[^\\/]+|precision-lock)\.test\.ts$/;
 
-/** Ранг файла для очереди: больше — раньше. `known` — время из кэша (мс), если есть. */
+/** Queue rank of a file: larger — earlier. `known` is the time from the cache (ms), if any. */
 export function orderRank(key: string, known: number | undefined): number {
   if (known !== undefined) return known;
   return HEAVY_FIRST.test(key) ? Number.MAX_VALUE : 0;
 }
 
-/** Стабильная сортировка `items` по рангу (по убыванию); равные — в исходном порядке. */
+/** Stable sort of `items` by rank (descending); equal ranks keep their original order. */
 export function orderByCost<T>(items: readonly T[], key: (t: T) => string, durations: ReadonlyMap<string, number>): T[] {
   return items
     .map((t, i) => ({ t, i, r: orderRank(key(t), durations.get(key(t))) }))
@@ -33,14 +34,14 @@ export function orderByCost<T>(items: readonly T[], key: (t: T) => string, durat
     .map((x) => x.t);
 }
 
-/** `results.json` кэша vitest → время файла по ключу `проект:путь` (как пишет сам vitest). Нет/битый — пусто. */
+/** vitest cache `results.json` → file time by the key `project:path` (as vitest writes it). Missing/broken — empty. */
 export function readDurations(path: string | null): Map<string, number> {
   const out = new Map<string, number>();
   if (path === null) return out;
   try {
     const j = JSON.parse(readFileSync(path, 'utf-8')) as { results?: Array<[string, { duration?: number }]> };
     for (const [k, v] of j.results ?? []) if (typeof v?.duration === 'number' && Number.isFinite(v.duration)) out.set(k, v.duration);
-  } catch { /* нет кэша — первый прогон: тяжёлые по HEAVY_FIRST, остальные по размеру */ }
+  } catch { /* no cache — first run: heavy files by HEAVY_FIRST, the rest by size */ }
   return out;
 }
 

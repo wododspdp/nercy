@@ -1,6 +1,6 @@
 /**
- * Бенчмарк генератора-лестницы (Ф12): «10 подряд → ≥7 валидных» на уровень.
- * maxAttempts=1 (сырая доля). Секрет — из env (config). Пауза между вызовами.
+ * Benchmark of the ladder generator: "10 in a row → ≥7 valid" per level.
+ * maxAttempts=1 (raw first-try rate). The secret comes from env (config). A pause between calls.
  */
 import { generateLadder } from './generate-ladder.js';
 

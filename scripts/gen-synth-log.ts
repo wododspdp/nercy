@@ -1,6 +1,6 @@
 /**
- * У10: образец журнала для `pnpm ops log` — синтетика с ИЗВЕСТНЫМИ параметрами (см.
- * apps/web/src/logic/synth-log.ts) и схема-шаблон к ней. Детерминирован: тот же файл каждый раз.
+ * Sample event log for `pnpm ops log` — synthetic data with KNOWN parameters (see
+ * apps/web/src/logic/synth-log.ts) and a matching template network. Deterministic: the same file every time.
  *
  *   pnpm tsx scripts/gen-synth-log.ts   → docs/cases/synthetic-log/{events.csv, net.json}
  */

@@ -3,13 +3,14 @@ import base, { PERF_TESTS, SLOW_TESTS } from './vitest.config.js';
 import { HEAVY_MEM_TESTS, STAGES, type Stage } from './vitest.budget.js';
 
 /**
- * U2-П8: стадия полного прогона с бюджетом памяти (`vitest.budget.ts`). Запускает `scripts/test-full.mjs`
- * (`pnpm test:full`), стадию задаёт `OPS_TEST_STAGE`:
- *   · light — общий набор без `HEAVY_MEM_TESTS`, `LIGHT_WORKERS` воркеров;
- *   · heavy — только `HEAVY_MEM_TESTS`, по одному;
- *   · measure — замер по одному файлу (`--measure <файлы>`): общий набор, один воркер, потолок кучи тяжёлой стадии.
- * Проверки, таймауты и очередь — те же, что у `vitest.config.ts` (его `test` целиком, без mergeConfig: тот
- * склеивает массивы, и `include` тяжёлой стадии стал бы «всё + тяжёлые»); меняются только состав стадии и память.
+ * A stage of the full run with a memory budget (`vitest.budget.ts`). Started by `scripts/test-full.ts`
+ * (`pnpm test:full`); the stage is set by `OPS_TEST_STAGE`:
+ *   · light — the common suite without `HEAVY_MEM_TESTS`, `LIGHT_WORKERS` workers;
+ *   · heavy — only `HEAVY_MEM_TESTS`, one at a time;
+ *   · measure — per-file measurement (`--measure <files>`): the common suite, one worker, heavy-stage heap ceiling.
+ * Checks, timeouts and the queue are the same as in `vitest.config.ts` (its `test` is taken whole, without
+ * mergeConfig: that one concatenates arrays, and the heavy stage's `include` would become "everything + heavy");
+ * only the stage composition and memory change.
  */
 const stage = (process.env['OPS_TEST_STAGE'] ?? 'light') as Stage | 'measure';
 const s = STAGES[stage === 'measure' ? 'heavy' : stage];
