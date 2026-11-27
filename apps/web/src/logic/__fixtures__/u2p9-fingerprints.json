@@ -89,6 +89,20 @@
   "cfg": "d0af569a6aad8c0c",
   "run": "f43e3b803a3bcabd"
  },
+ "docs/cases/ai-placement/model-measured.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "d9d264bbe2e8149b",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "e768061e75d4c613",
+  "run": "74b6c44339ac446f"
+ },
+ "docs/cases/ai-placement/model.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "d9d264bbe2e8149b",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "e768061e75d4c613",
+  "run": "74b6c44339ac446f"
+ },
  "docs/cases/autoservice/model.json": {
   "issues": "6343f2ac131443f7",
   "overlay": "c13f2288d065ccf8",
