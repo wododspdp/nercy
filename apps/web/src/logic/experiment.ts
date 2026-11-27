@@ -1,73 +1,76 @@
 /**
- * Ф51-Б6 — ЖУРНАЛ ЭКСПЕРИМЕНТОВ И ПЛАН ПРОГОНОВ.
+ * EXPERIMENT JOURNAL AND RUN PLAN.
  *
- * ── Дыра, которую блок закрывает ─────────────────────────────────────────────
+ * ── The gap this block closes ────────────────────────────────────────────────
  *
- * Каждый прогон жил сам по себе. Сравнить можно было ДВА сценария рядом
- * (`ScenarioCompare`) — и всё. Вопрос «а что будет, если поднять τ на второй
- * станции И одновременно добавить прибор на первой» требовал десятка ручных
- * прогонов, и через полчаса человек уже не помнил, какое число к какой сети
- * относится. Записать это было некуда, а повторить — не по чему.
+ * Every run lived on its own. TWO scenarios could be compared side by side
+ * (`ScenarioCompare`) — and that was all. The question "what if τ goes up at
+ * the second station AND a server is added at the first" took a dozen manual
+ * runs, and half an hour later nobody remembered which number belonged to
+ * which network. There was nowhere to record it and nothing to repeat it from.
  *
- * Здесь три вещи, которые вместе дают серию вместо россыпи:
+ * Three things here together give a series instead of a scatter:
  *
- *  1. **ЖУРНАЛ** — «хэш сети + хэш прогона → результат». Ключ считается ТЕМИ ЖЕ
- *     функциями, что и шапка выгрузки (`hashNetwork`/`hashRun` из
- *     `export-run.ts`), поэтому запись в журнале и заголовок CSV — про один и
- *     тот же эксперимент по построению.
- *  2. **ПЛАН** — сетка или латинский гиперкуб по 2–3 параметрам ОДНИМ запуском,
- *     с бюджетом, названным ЧИСЛОМ ДО старта.
- *  3. **ПОВЕРХНОСТЬ ОТКЛИКА** — с честной подписью, где узел, где интерполяция,
- *     а где ЭКСТРАПОЛЯЦИЯ.
+ *  1. **JOURNAL** — "network hash + run hash → result". The key is computed by
+ *     THE SAME functions as the export header (`hashNetwork`/`hashRun` from
+ *     `export-run.ts`), so a journal record and a CSV header are about the same
+ *     experiment by construction.
+ *  2. **PLAN** — a grid or a Latin hypercube over 2–3 parameters in ONE launch,
+ *     with the budget stated as a NUMBER BEFORE the start.
+ *  3. **RESPONSE SURFACE** — honestly labelled: where it is a node, where it is
+ *     interpolation and where it is EXTRAPOLATION.
  *
- * ── 🔴 ЖУРНАЛ СТОИТ НА ХЭШЕ, И ХЭША ОДНОГО МАЛО ──────────────────────────────
+ * ── 🔴 THE JOURNAL RESTS ON THE HASH, AND THE HASH ALONE IS NOT ENOUGH ───────
  *
- * `hashRun` покрывает сеть и физику прогона, но НЕ покрывает версию движка:
- * `ENGINE_VERSION` лежит в выгрузке отдельным полем рядом с хэшами. Для шапки
- * этого достаточно (человек видит обе строки), а для КЛЮЧА журнала — нет:
- * журнал ищет по ключу и молча отдаёт найденное. Совпадение `runHash` при
- * разных версиях движка означало бы «числа из прошлого движка выданы за
- * сегодняшние» — ровно тот класс дефекта, из-за которого хэш и уехал на 64 бита
- * (коллизия FNV-32 на свипе с шагом 1e-6) и обзавёлся `telemetryBucket`
- * (заголовок лгал для любой реальной выгрузки).
+ * `hashRun` covers the network and the physics of the run but NOT the engine
+ * version: `ENGINE_VERSION` sits in the export as a separate field next to the
+ * hashes. For a header that is enough (the reader sees both lines); for the
+ * journal KEY it is not: the journal looks up by key and silently returns what
+ * it found. A matching `runHash` across engine versions would mean "numbers
+ * from an old engine passed off as today's" — the same class of defect that
+ * made the hash 64-bit (an FNV-32 collision on a sweep with step 1e-6) and
+ * added `telemetryBucket` to it (the header was lying for any real export).
  *
- * Поэтому ключ журнала = `ENGINE_VERSION` + `runHash`, и на это стоит замок
- * (`experiment.test.ts`, «версия движка входит в ключ»).
+ * So the journal key = `ENGINE_VERSION` + `runHash`, and a test locks this
+ * (`experiment.test.ts`, "версия движка входит в ключ").
  *
- * ── 🔴 МЕТРИКА ПО ВЫЖИВШИМ ───────────────────────────────────────────────────
+ * ── 🔴 A SURVIVOR METRIC ─────────────────────────────────────────────────────
  *
- * `leadMean`/`leadP95` считаются по ДОШЕДШИМ до стока. На сети с потерями
- * (терпение, конечный буфер, предохранитель циркуляции) поверхность отклика по
- * такой метрике умеет ПАДАТЬ при ухудшении системы: самые долгие заявки уходят
- * из знаменателя. Поэтому каждая точка плана несёт свои счётчики
- * (`completed`/`arrived`/`dropped`/`abandoned`/`dlq`), а `surfaceDenominatorNote`
- * поднимает это в подпись.
+ * `leadMean`/`leadP95` are computed over requests that REACHED the sink. On a
+ * network with losses (patience, a finite buffer, the circulation fuse) a
+ * response surface on such a metric can FALL as the system gets worse: the
+ * longest requests leave the denominator. So every plan point carries its own
+ * counters (`completed`/`arrived`/`dropped`/`abandoned`/`dlq`), and
+ * `surfaceDenominatorNote` lifts this into the caption.
  *
- * ── 🔴 «ДОШЛО 100.1 %» — ДВА РАЗНЫХ ОКНА ПОД ОДНОЙ ЧЕРТОЙ ────────────────────
+ * ── 🔴 "100.1 % GOT THROUGH" — TWO DIFFERENT WINDOWS UNDER ONE FRACTION BAR ──
  *
- * Первая редакция считала долю как `completed / arrived`, и это НЕ ДОЛЯ: движок
- * считает `arrived` по ПРИХОДАМ в окне, а `completed` (`leadTimes.length`) — по
- * УХОДАМ в окне. Заявка, вошедшая в прогреве и вышедшая в окне, попадает в
- * числитель и не попадает в знаменатель. Замер (M/M/1, warmup 1000, horizon 8000,
- * потерь НЕТ ВООБЩЕ):
+ * The first version computed the share as `completed / arrived`, and that is
+ * NOT A SHARE: the engine counts `arrived` by ARRIVALS in the window and
+ * `completed` (`leadTimes.length`) by DEPARTURES in the window. A request that
+ * entered during warm-up and left in the window is in the numerator and not in
+ * the denominator. Measurement (M/M/1, warmup 1000, horizon 8000, NO losses AT ALL):
  *
- * | λ    | R | seed | вошло | вышло | «доля»    |
+ * | λ    | R | seed | in    | out   | "share"   |
  * |------|---|------|-------|-------|-----------|
  * | 0.9  | 1 | 7    |  6242 |  6256 | 100.2243 %|
  * | 0.8  | 1 | 1    |  5601 |  5610 | 100.1607 %|
  * | 0.5  | 5 | 42   | 17455 | 17448 |  99.9599 %|
  *
- * То есть величина врала В ОБЕ СТОРОНЫ: печатала «дошло больше, чем пришло», и
- * она же поднимала плашку «дошли не все» на сети, где не потерялось НИ ОДНОЙ
- * заявки. Поэтому доля дошедших считается теперь ОТ ПОТЕРЬ, а не от разности
- * двух окон (`completionShareOf`), а сальдо потока (`flowRatioOf`) живёт отдельно
- * и своим именем — им ловится накопление очереди (см. `FLOW_BALANCE_TOLERANCE`).
+ * So the quantity lied IN BOTH DIRECTIONS: it printed "more got through than
+ * arrived", and it also raised the "not everyone got through" banner on a
+ * network where NOT A SINGLE request was lost. The share that got through is
+ * therefore computed FROM LOSSES, not from the difference of two windows
+ * (`completionShareOf`), while the flow balance (`flowRatioOf`) lives
+ * separately under its own name — it catches queue build-up (see
+ * `FLOW_BALANCE_TOLERANCE`).
  *
- * ── Запрет фазы ──────────────────────────────────────────────────────────────
+ * ── The prohibition ──────────────────────────────────────────────────────────
  *
- * Второго числового стека нет: считает тот же `@ops/core`, что накрыт замками.
- * Интерполяция/экстраполяция — арифметика над УЖЕ ПОСЧИТАННЫМИ движком узлами,
- * и она честно называется своим именем, а не «прогнозом».
+ * There is no second numeric stack: the same `@ops/core`, covered by its
+ * tests, does the computing. Interpolation/extrapolation is arithmetic over
+ * nodes the engine has ALREADY COMPUTED, and it is honestly called by its own
+ * name, not a "forecast".
  */
 import { ENGINE_VERSION, hashNetwork, mulberry32, simulate, type RunResult } from '@ops/core';
 import { hashRun, type RunExportMeta } from './export-run.js';
@@ -81,30 +84,30 @@ import {
 } from './sensitivity.js';
 import { cmpCode } from './cmp.js';
 
-/* ═══════════════════════ 1. ключ журнала ═══════════════════════ */
+/* ═══════════════════════ 1. journal key ═══════════════════════ */
 
 export interface ExperimentKey {
-  /** версия ФИЗИКИ: те же параметры на другом движке — другие числа */
+  /** PHYSICS version: the same parameters on another engine give other numbers */
   engineVersion: string;
-  /** хэш сети (топология + параметры узлов) */
+  /** network hash (topology + node parameters) */
   netHash: string;
-  /** хэш эксперимента: сеть ВМЕСТЕ с параметрами прогона */
+  /** experiment hash: the network TOGETHER with the run parameters */
   runHash: string;
 }
 
 /**
- * Ключ прогона.
+ * Run key.
  *
- * Хэшируется НЕ `SandboxNet`, а `toNetworkCfg(net)` — ровно то, что уходит в
- * выгрузку (`RunTools`/`SandboxPanel` зовут `runExportFiles(toNetworkCfg(net), …)`).
- * Две причины, и обе существенные:
+ * What is hashed is NOT `SandboxNet` but `toNetworkCfg(net)` — exactly what
+ * goes into the export (`RunTools`/`SandboxPanel` call `runExportFiles(toNetworkCfg(net), …)`).
+ * Two reasons, both essential:
  *
- *  1. Запись журнала и шапка `meta.csv` обязаны совпадать посимвольно, иначе
- *     «найди в журнале прогон из этой выгрузки» перестаёт работать.
- *  2. `SandboxNet` несёт КОСМЕТИКУ (`label`, происхождение из лога), от которой
- *     числа не зависят. Хэш по ней раздувал бы журнал строками-двойниками:
- *     переименовал станцию — и уже посчитанная точка «не найдена».
- *     `NetworkCfg` — это ровно то, что видит движок, ни больше ни меньше.
+ *  1. A journal record and the `meta.csv` header must match character for
+ *     character, otherwise "find the run from this export in the journal" stops working.
+ *  2. `SandboxNet` carries COSMETICS (`label`, provenance from a log) that the
+ *     numbers do not depend on. Hashing it would bloat the journal with twin
+ *     rows: rename a station — and an already computed point is "not found".
+ *     `NetworkCfg` is exactly what the engine sees, no more and no less.
  */
 export function experimentKey(net: SandboxNet, meta: RunExportMeta): ExperimentKey {
   const cfg = toNetworkCfg(net);
@@ -112,53 +115,53 @@ export function experimentKey(net: SandboxNet, meta: RunExportMeta): ExperimentK
 }
 
 /**
- * Первичный ключ записи. Разделитель `|` не встречается ни в версии (`1.1.0`),
- * ни в hex-хэше, поэтому склейка обратима и две разные пары не могут дать одну
- * строку.
+ * Primary key of a record. The separator `|` occurs neither in the version
+ * (`1.1.0`) nor in a hex hash, so the concatenation is reversible and two
+ * different pairs cannot give the same string.
  */
 export function experimentKeyString(k: ExperimentKey): string {
   return `${k.engineVersion}|${k.runHash}`;
 }
 
-/* ═══════════════════════ 2. запись журнала ═══════════════════════ */
+/* ═══════════════════════ 2. journal record ═══════════════════════ */
 
 /**
- * Итог прогона в форме, пригодной для СЕРИИ.
+ * The outcome of a run in a form suitable for a SERIES.
  *
- * Знаменатели лежат рядом со значениями намеренно: без них `leadMean` — метрика
- * по выжившим, и сравнение двух точек плана превращается в сравнение двух
- * разных выборок под одним именем.
+ * The denominators sit next to the values on purpose: without them `leadMean`
+ * is a survivor metric, and comparing two plan points turns into comparing two
+ * different samples under one name.
  */
 export interface ExpMetrics {
   leadMean: number;
   leadP95: number;
   throughput: number;
   Lsystem: number;
-  /** УШЛО в сток за окно. ⚠ Окно ухода ≠ окно прихода — см. `flowRatioOf`. */
+  /** LEFT to the sink in the window. ⚠ The departure window ≠ the arrival window — see `flowRatioOf`. */
   completed: number;
-  /** ВОШЛО в систему за окно (номинальный вход) */
+  /** ENTERED the system in the window (nominal input) */
   arrived: number;
-  /** срезано предохранителем циркуляции / отказом на входе */
+  /** cut by the circulation fuse / rejected at the entry */
   dropped: number;
-  /** ушло из очереди по нетерпению (0, если терпения в сети нет) */
+  /** left the queue out of impatience (0 if the network has no patience) */
   abandoned: number;
   /**
-   * Ушло в мёртвую очередь за окно (исчерпаны повторы). Третий канал потери, и
-   * он тоже выносит заявку из числителя `leadMean`.
+   * Went to the dead-letter queue in the window (retries exhausted). A third
+   * loss channel, and it too removes a request from the numerator of `leadMean`.
    *
-   * Поле НЕОБЯЗАТЕЛЬНО: записи, сохранённые в IndexedDB ДО этой починки, его не
-   * содержат, а журнал теперь читается с диска (`listExperiments`). Читать —
-   * только через `lostOf`, где стоит `?? 0`.
+   * The field is OPTIONAL: records saved to IndexedDB BEFORE it was added do not
+   * have it, and the journal is now read from disk (`listExperiments`). Read it
+   * only through `lostOf`, which has the `?? 0`.
    */
   dlq?: number;
-  /** сколько репликаций усреднено */
+  /** how many replications were averaged */
   replications: number;
 }
 
 const mean = (xs: readonly number[]): number => (xs.length === 0 ? NaN : xs.reduce((a, b) => a + b, 0) / xs.length);
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
-/** Агрегат по репликациям. Счётные величины СУММИРУЮТСЯ, скорости — усредняются. */
+/** Aggregate over replications. Counts are SUMMED, rates are averaged. */
 export function metricsOf(reps: readonly RunResult[]): ExpMetrics {
   return {
     leadMean: mean(reps.map((r) => r.leadMean)),
@@ -175,25 +178,26 @@ export function metricsOf(reps: readonly RunResult[]): ExpMetrics {
 }
 
 /**
- * ЯВНО ПОТЕРЯНО за окно: отказ на входе + уход по нетерпению + мёртвая очередь.
- * Все три считаются движком ПО ОКНУ и все три выносят заявку из `leadTimes`.
+ * EXPLICITLY LOST in the window: rejected at the entry + abandoned out of impatience + dead-letter queue.
+ * All three are counted by the engine OVER THE WINDOW and all three remove a request from `leadTimes`.
  */
 export function lostOf(m: ExpMetrics): number {
   return m.dropped + m.abandoned + (m.dlq ?? 0);
 }
 
 /**
- * 🔴 ДОЛЯ ДОШЕДШИХ — СЧИТАЕТСЯ ОТ ПОТЕРЬ, А НЕ ОТ РАЗНОСТИ ДВУХ ОКОН.
+ * 🔴 THE SHARE THAT GOT THROUGH IS COMPUTED FROM LOSSES, NOT FROM THE DIFFERENCE OF TWO WINDOWS.
  *
- * `1 − потери/вошло`. Больше 100 % не бывает ПО ПОСТРОЕНИЮ: потери неотрицательны,
- * поэтому выражение не может превысить единицу ни при какой арифметике границ
- * окна. Прежняя форма `completed/arrived` этим свойством не обладала и живьём
- * печатала 100.2 % (замер в шапке файла).
+ * `1 − losses/entered`. It cannot exceed 100 % BY CONSTRUCTION: losses are
+ * non-negative, so the expression cannot exceed one under any arithmetic of
+ * window boundaries. The earlier form `completed/arrived` did not have this
+ * property and printed 100.2 % for real (measurement in the file header).
  *
- * Пол в нуле — защита от остатка на границе окна: заявка, вошедшая в прогреве и
- * потерянная в окне, попадает в числитель потерь, но не в знаменатель. Величина
- * этого остатка ограничена содержимым системы, но формально он мог бы утащить
- * долю ниже нуля, а «дошло −3 %» — такая же бессмыслица, как «дошло 100.1 %».
+ * The floor at zero protects against the remainder at the window boundary: a
+ * request that entered during warm-up and was lost in the window is in the
+ * numerator of losses but not in the denominator. The size of this remainder
+ * is bounded by the contents of the system, but formally it could drag the
+ * share below zero, and "−3 % got through" is as meaningless as "100.1 % got through".
  */
 export function completionShareOf(m: ExpMetrics): number {
   if (!(m.arrived > 0)) return NaN;
@@ -201,66 +205,67 @@ export function completionShareOf(m: ExpMetrics): number {
 }
 
 /**
- * САЛЬДО ПОТОКА: ушло / вошло за окно. Это НЕ доля дошедших — числитель и
- * знаменатель считаны по разным окнам (уходы против приходов), поэтому величина
- * законно бывает и больше 1. Своё имя ей нужно ровно затем, чтобы её больше
- * никогда не печатали как «дошло».
+ * FLOW BALANCE: left / entered in the window. This is NOT the share that got
+ * through — the numerator and the denominator are counted over different
+ * windows (departures against arrivals), so the value can legitimately exceed
+ * 1. It needs its own name precisely so that it is never again printed as "got through".
  *
- * Полезна она другим: устойчиво ниже 1 — очередь РОСЛА, и те, кто не успел
- * выйти, в `leadMean` не попали. Это второй облик «метрики по выжившим», и
- * доля дошедших его не видит (при ρ>1 потерь нет вовсе — заявки просто стоят).
+ * It is useful for something else: steadily below 1 means the queue was
+ * GROWING, and those who did not get out in time are not in `leadMean`. This
+ * is the second face of the "survivor metric", and the share that got through
+ * does not see it (at ρ>1 there are no losses at all — requests just stand there).
  */
 export function flowRatioOf(m: ExpMetrics): number {
   if (!(m.arrived > 0)) return NaN;
   return m.completed / m.arrived;
 }
 
-/** Вошло, но НЕ вышло и НЕ потеряно: осталось внутри (или остаток на границах окна). */
+/** Entered but NOT left and NOT lost: still inside (or the remainder at the window boundaries). */
 export function unaccountedOf(m: ExpMetrics): number {
   return m.arrived - m.completed - lostOf(m);
 }
 
 /**
- * 🔴 ДОПУСК НА ГРАНИЦЫ ОКНА, ЗАМЕРЕННЫЙ, А НЕ ВЫДУМАННЫЙ.
+ * 🔴 THE WINDOW-BOUNDARY TOLERANCE IS MEASURED, NOT INVENTED.
  *
- * `unaccounted` у здоровой сети — это разность WIP на двух краях окна, то есть
- * шум. Замер M/M/1 (warmup 1000, horizon 8000, seeds 42/7, R 1/3/5):
+ * For a healthy network `unaccounted` is the difference in WIP at the two
+ * window edges, i.e. noise. M/M/1 measurement (warmup 1000, horizon 8000, seeds 42/7, R 1/3/5):
  *
- * | λ            | max |не вышло| / вошло |
+ * | λ            | max |not out| / entered    |
  * |--------------|--------------------------|
- * | 0.3…0.95     | 0.25 %  (устойчивые)     |
+ * | 0.3…0.95     | 0.25 %  (stable)         |
  * | 1.05         | 4.4 %                    |
  * | 1.3          | 22 %                     |
  * | 2.0          | 50 %                     |
  *
- * Между 0.25 % и 4.4 % — 17-кратный зазор; 1 % лежит внутри него и при этом
- * совпадает с порогом читаемости на экране. Порог грубее шума в 4 раза и тоньше
- * настоящего накопления тоже в 4 раза.
+ * Between 0.25 % and 4.4 % there is a 17-fold gap; 1 % lies inside it and also
+ * matches the readability threshold on screen. The threshold is 4 times
+ * coarser than the noise and 4 times finer than real build-up.
  */
 export const FLOW_BALANCE_TOLERANCE = 0.01;
 
-/** Очередь РОСЛА: не вышло и не потеряно больше, чем объясняется границами окна. */
+/** The queue was GROWING: more did not leave and were not lost than window boundaries explain. */
 export function isBackloggedOf(m: ExpMetrics): boolean {
   if (!(m.arrived > 0)) return false;
   return unaccountedOf(m) > FLOW_BALANCE_TOLERANCE * m.arrived;
 }
 
-/** Одна строка журнала. Всё, что нужно, чтобы ПОВТОРИТЬ и чтобы СРАВНИТЬ. */
+/** One journal row. Everything needed to REPEAT and to COMPARE. */
 export interface ExperimentRecord {
   /** PK: `engineVersion|runHash` */
   key: string;
   engineVersion: string;
   netHash: string;
   runHash: string;
-  /** метка времени; приходит СНАРУЖИ — модуль остаётся детерминированным */
+  /** timestamp; it comes FROM OUTSIDE — the module stays deterministic */
   ts: number;
-  /** человеческая подпись строки (необязательна) */
+  /** human-readable label of the row (optional) */
   label?: string;
-  /** id плана, если точка пришла из плана прогонов */
+  /** plan id, if the point came from a run plan */
   planId?: string;
-  /** значения факторов в этой точке плана (`S1.tau` → 1.4) */
+  /** factor values at this plan point (`S1.tau` → 1.4) */
   factors?: Record<string, number>;
-  /** всё, что задаёт прогон (то же, что в шапке выгрузки) */
+  /** everything that defines the run (the same as in the export header) */
   meta: RunExportMeta;
   metrics: ExpMetrics;
 }
@@ -290,12 +295,12 @@ export function makeRecord(args: {
 }
 
 /**
- * Журнал в памяти. Персист (Dexie) живёт в `db.ts` и работает с ТЕМИ ЖЕ
- * записями: журнал не обязан знать про хранилище, а хранилище — про физику.
+ * The in-memory journal. Persistence (Dexie) lives in `db.ts` and works with
+ * THE SAME records: the journal need not know about storage, nor storage about physics.
  *
- * Запись ИДЕМПОТЕНТНА по ключу: повтор того же эксперимента не плодит строк.
- * Это не «дедупликация ради красоты» — если бы одинаковые ключи копились,
- * поиск «что я уже считал» отдавал бы произвольную из копий.
+ * A write is IDEMPOTENT by key: repeating the same experiment does not multiply
+ * rows. This is not "deduplication for tidiness" — if equal keys piled up, the
+ * lookup "what have I already computed" would return an arbitrary copy.
  */
 export class ExperimentJournal {
   private readonly byKey = new Map<string, ExperimentRecord>();
@@ -309,17 +314,18 @@ export class ExperimentJournal {
   }
 
   /**
-   * 🔴 ЗАЛИТЬ СОХРАНЁННОЕ, НЕ ЗАТЕРЕВ ПОСЧИТАННОЕ.
+   * 🔴 LOAD WHAT WAS SAVED WITHOUT OVERWRITING WHAT WAS COMPUTED.
    *
-   * Чтение с диска асинхронно, а кнопка «Прогнать план» доступна сразу. Порядок
-   * «сначала запустили, потом доехала гидратация» — не экзотика, а обычный
-   * случай на медленном IndexedDB, и `new ExperimentJournal(records)` в этот
-   * момент выбросил бы результат, который человек уже видит на экране.
+   * Reading from disk is asynchronous, while the "Прогнать план" (run the plan)
+   * button is available at once. The order "launched first, hydration arrived
+   * later" is not exotic but the usual case on a slow IndexedDB, and
+   * `new ExperimentJournal(records)` at that moment would throw away a result the
+   * user already sees on screen.
    *
-   * Поэтому гидратация ДОБАВЛЯЕТ только незнакомые ключи. Совпадение ключа
-   * означает ту же физику на той же версии движка (ключ = `ENGINE_VERSION|runHash`),
-   * то есть числа совпали бы всё равно, а вот `ts`/`planId`/`label` у свежей
-   * записи актуальнее. Возвращает, сколько строк реально добавлено.
+   * So hydration ADDS only unknown keys. A matching key means the same physics on
+   * the same engine version (key = `ENGINE_VERSION|runHash`), i.e. the numbers
+   * would match anyway, while the `ts`/`planId`/`label` of the fresh record are
+   * more up to date. Returns how many rows were actually added.
    */
   hydrate(records: readonly ExperimentRecord[]): number {
     let added = 0;
@@ -331,7 +337,7 @@ export class ExperimentJournal {
     return added;
   }
 
-  /** Есть ли уже посчитанный результат ровно для этой сети и этих параметров. */
+  /** Whether there is already a computed result for exactly this network and these parameters. */
   lookup(net: SandboxNet, meta: RunExportMeta): ExperimentRecord | undefined {
     return this.byKey.get(experimentKeyString(experimentKey(net, meta)));
   }
@@ -344,12 +350,12 @@ export class ExperimentJournal {
     return this.byKey.size;
   }
 
-  /** Новые сверху. Порядок стабилен: при равном `ts` — по ключу. */
+  /** Newest first. The order is stable: at equal `ts` — by key. */
   list(): ExperimentRecord[] {
     return [...this.byKey.values()].sort((a, b) => (b.ts - a.ts) || cmpCode(a.key, b.key));
   }
 
-  /** Все прогоны одной и той же СЕТИ (разные seed/horizon/…). */
+  /** All runs of one and the same NETWORK (different seed/horizon/…). */
   byNet(netHash: string): ExperimentRecord[] {
     return this.list().filter((r) => r.netHash === netHash);
   }
@@ -360,20 +366,20 @@ export class ExperimentJournal {
 }
 
 /**
- * Строки журнала, посчитанные ДРУГИМ движком. Не «мусор» и не «неверные» —
- * просто несравнимые с сегодняшними, и молча мешать их в одну таблицу нельзя.
+ * Journal rows computed by ANOTHER engine. Not "garbage" and not "wrong" —
+ * just not comparable with today's, and they must not be silently mixed into one table.
  */
 export function staleRecords(records: readonly ExperimentRecord[], engineVersion = ENGINE_VERSION): ExperimentRecord[] {
   return records.filter((r) => r.engineVersion !== engineVersion);
 }
 
-/* ═══════════════════════ 3. факторы плана ═══════════════════════ */
+/* ═══════════════════════ 3. plan factors ═══════════════════════ */
 
 /**
- * Ось плана: рычаг сети и диапазон, в котором его двигают.
+ * A plan axis: a network lever and the range over which it is moved.
  *
- * `levels` — число уровней сетки (≥2). Для латинского гиперкуба оно не
- * используется: там число точек задаётся планом целиком, а не по оси.
+ * `levels` is the number of grid levels (≥2). The Latin hypercube does not use
+ * it: there the number of points is set by the plan as a whole, not per axis.
  */
 export interface ExpFactor {
   paramId: string;
@@ -382,25 +388,25 @@ export interface ExpFactor {
   levels: number;
 }
 
-/** Уровни сетки по оси: равномерно от `lo` до `hi` включительно. */
+/** Grid levels along an axis: evenly from `lo` to `hi` inclusive. */
 export function factorLevels(f: ExpFactor): number[] {
   const n = Math.max(2, Math.floor(f.levels));
   if (n === 2) return [f.lo, f.hi];
   const out: number[] = [];
   for (let i = 0; i < n; i++) out.push(f.lo + (i * (f.hi - f.lo)) / (n - 1));
-  // край берём ТОЧНО: накопленная ошибка деления сдвигала бы правый узел на
-  // 1e-16, и «узел сетки» переставал бы узнаваться как узел
+  // the edge is taken EXACTLY: accumulated division error would shift the right node by
+  // 1e-16, and a "grid node" would stop being recognised as a node
   out[n - 1] = f.hi;
   return out;
 }
 
 /**
- * УСТАНОВИТЬ параметр в АБСОЛЮТНОЕ значение (у Б3 сдвиг только относительный).
+ * SET a parameter to an ABSOLUTE value (the sensitivity module only shifts relatively).
  *
- * Переиспользует `shiftParam`, а не повторяет его: у долей маршрутизации там
- * живёт нетривиальная арифметика симплекса (подняли одно ребро — пропорционально
- * ужали остальные), и второй её экземпляр разошёлся бы с первым при первой же
- * правке.
+ * It reuses `shiftParam` instead of repeating it: for routing shares that
+ * function holds non-trivial simplex arithmetic (raise one edge — shrink the
+ * others proportionally), and a second copy would diverge from the first at the
+ * very first edit.
  */
 export type SetParamResult =
   | { ok: true; net: SandboxNet; actual: number }
@@ -420,16 +426,16 @@ export function setParam(net: SandboxNet, paramId: string, target: number): SetP
   return { ok: true, net: r.net, actual };
 }
 
-/** Сеть в точке плана: применяет ВСЕ факторы по очереди. */
+/** The network at a plan point: applies ALL factors in turn. */
 export function netAtPoint(
   net: SandboxNet,
   values: Record<string, number>,
 ): { ok: true; net: SandboxNet; actual: Record<string, number> } | { ok: false; reason: string } {
   let cur = net;
   const actual: Record<string, number> = {};
-  // порядок ключей фиксирован сортировкой: применение факторов НЕ коммутативно
-  // у долей маршрутизации (каждая правка пере-нормирует остальные рёбра), и
-  // «та же точка» обязана давать ту же сеть при любом порядке в объекте
+  // the key order is fixed by sorting: applying factors is NOT commutative
+  // for routing shares (each edit re-normalises the other edges), and
+  // "the same point" must give the same network for any key order in the object
   for (const id of Object.keys(values).sort()) {
     const r = setParam(cur, id, values[id]!);
     if (!r.ok) return { ok: false, reason: `${id}: ${r.reason}` };
@@ -439,24 +445,25 @@ export function netAtPoint(
   return { ok: true, net: cur, actual };
 }
 
-/* ═══════════════════════ 4. бюджет ═══════════════════════ */
+/* ═══════════════════════ 4. budget ═══════════════════════ */
 
 /**
- * Бюджет плана в СОБЫТИЯХ. То же число, что у торнадо (Ф51-Б3), и по той же
- * причине: движок даёт ≈0.9–1.4 млн событий в секунду на этой машине, то есть
- * 20 млн ≈ 15–22 с непрерывного счёта — верхняя граница того, что человек
- * готов ждать, не считая вкладку зависшей.
+ * Plan budget in EVENTS. The same number as the tornado chart's, and for the
+ * same reason: the engine does ≈0.9–1.4 million events per second on a typical
+ * machine, so 20 million ≈ 15–22 s of continuous computing — the upper bound of
+ * what a person will wait without considering the tab frozen.
  *
- * 🔴 Гейт обязателен именно здесь. Сетка 3 факторов × 10 уровней × R=10 реплик
- * = 10 000 прогонов; в проекте уже морозили вкладку синхронным `run()` на
- * λ=100 (16.5 с) и кнопкой сравнения, обходившей бюджет событий (8 с).
+ * 🔴 The gate is mandatory right here. A grid of 3 factors × 10 levels × R=10
+ * replications = 10 000 runs; the tab has already been frozen once by a
+ * synchronous `run()` at λ=100 (16.5 s) and by a compare button that bypassed
+ * the event budget (8 s).
  */
 export const EXPERIMENT_EVENT_BUDGET = 20_000_000;
 
-/** Потолок точек плана: 64 = 4×4×4 или 8×8. Больше человек всё равно не читает. */
+/** Ceiling on plan points: 64 = 4×4×4 or 8×8. Nobody reads more anyway. */
 export const EXPERIMENT_MAX_POINTS = 64;
 
-/** 2–3 параметра. Четвёртая ось не рисуется малыми кратными и не читается. */
+/** 2–3 parameters. A fourth axis cannot be drawn as small multiples and cannot be read. */
 export const EXPERIMENT_MAX_FACTORS = 3;
 
 export type PlanKind = 'grid' | 'lhs';
@@ -468,15 +475,15 @@ export interface ExpPlanCfg {
   horizon: number;
   metric: SensMetricId;
   maxVisits?: number;
-  /** сид РАЗМЕЩЕНИЯ точек ЛГК; к сидам движка отношения не имеет */
+  /** seed for PLACING the LHS points; unrelated to the engine seeds */
   designSeed?: number;
 }
 
 export interface ExpDesignPoint {
   index: number;
-  /** запрошенные значения факторов */
+  /** requested factor values */
   values: Record<string, number>;
-  /** индексы слоёв по каждой оси (ЛГК: ровно по одной точке в слое) */
+  /** stratum indices along each axis (LHS: exactly one point per stratum) */
   strata?: Record<string, number>;
 }
 
@@ -485,21 +492,21 @@ export interface ExpPlan {
   factors: ExpFactor[];
   points: ExpDesignPoint[];
   cfg: ExpPlanCfg;
-  /** прогонов движка = точек × R */
+  /** engine runs = points × R */
   runs: number;
-  /** оценка событий на ОДИН прогон-набор (R реплик) */
+  /** event estimate for ONE run set (R replications) */
   eventsPerPoint: number;
-  /** оценка событий на весь план */
+  /** event estimate for the whole plan */
   events: number;
-  /** рычаги, которые двигать нельзя — с причиной (в отчёт, не в тишину) */
+  /** levers that cannot be moved — with the reason (reported, not silenced) */
   blocked: Array<{ paramId: string; reason: string }>;
-  /** непустая строка = план не запускается, и вот почему (С ЧИСЛАМИ) */
+  /** a non-empty string = the plan does not start, and here is why (WITH NUMBERS) */
   refusal?: string;
 }
 
 /**
- * Сколько это стоит — ОДНОЙ СТРОКОЙ и ДО старта.
- * «⛔ дорого» с числом полезнее, чем 40 секунд белого экрана.
+ * What it costs — IN ONE LINE and BEFORE the start.
+ * "⛔ дорого" (too expensive) with a number is more useful than 40 seconds of a white screen.
  */
 export function planCostText(plan: ExpPlan): string {
   return `${plan.points.length} точек × R=${plan.cfg.R} = ${plan.runs} прогонов движка, `
@@ -523,11 +530,12 @@ function planShell(
   }
   const runs = points.length * cfg.R;
   /**
-   * 🔴 Бюджет считается ПО КАЖДОЙ ТОЧКЕ, а не по базовой сети. План двигает
-   * ровно те рычаги, от которых зависит число событий (λ в первую очередь), и
-   * оценка по базе занижала бы бюджет во столько раз, во сколько верхний
-   * уровень оси превышает базу: свип λ 0.5→5 — это ×10. Занижение гейта уже
-   * стоило проекту ×13.3 в Ф29, и стоило оно фризом вкладки.
+   * 🔴 The budget is computed FOR EVERY POINT, not for the base network. A plan
+   * moves exactly the levers the number of events depends on (λ first of all),
+   * and an estimate on the base would understate the budget by as many times as
+   * the top level of the axis exceeds the base: a sweep of λ 0.5→5 is ×10. An
+   * understated gate has already cost a ×13.3 underestimate once, and the price
+   * was a frozen tab.
    */
   let eventsPerPoint = estimateEventCount(net, cfg.horizon, cfg.R);
   let events = 0;
@@ -560,14 +568,15 @@ function planShell(
       + '(сетка 3 факторов растёт как произведение уровней — уменьши уровни или число осей)';
   } else if (eventsPerPoint > SANDBOX_EVENT_BUDGET) {
     /**
-     * 🔴 ВТОРОЙ ГЕЙТ — НА ОДНУ ТОЧКУ. Общий бюджет плана его не заменяет: план
-     * из ОДНОЙ точки на 12 млн событий укладывается в 20 млн и был бы допущен,
-     * а это 10 с синхронного счёта одним куском. Тот же порог, что у обычного
-     * ▶ Прогона (`SANDBOX_EVENT_BUDGET`), и по той же причине — чанк не должен
-     * быть длиннее того, что человек готов ждать без признаков жизни.
+     * 🔴 THE SECOND GATE — PER POINT. The overall plan budget does not replace it:
+     * a plan of ONE point with 12 million events fits into 20 million and would be
+     * admitted, yet that is 10 s of synchronous computing in one piece. The same
+     * threshold as an ordinary ▶ run (`SANDBOX_EVENT_BUDGET`), and for the same
+     * reason — a chunk must not be longer than what a person will wait without
+     * signs of life.
      *
-     * Проверяется по ХУДШЕЙ точке: `validateSandbox` смотрит только базовую
-     * сеть, а план двигает как раз λ.
+     * Checked on the WORST point: `validateSandbox` looks only at the base
+     * network, while the plan moves precisely λ.
      */
     refusal = `самая тяжёлая точка плана стоит ~${Math.round(eventsPerPoint).toLocaleString('ru-RU')} событий `
       + `при потолке ${SANDBOX_EVENT_BUDGET.toLocaleString('ru-RU')} на одну конфигурацию; снизь верхний уровень оси/horizon/R`;
@@ -583,21 +592,21 @@ function planShell(
   };
 }
 
-/* ═══════════════════════ 5. сетка ═══════════════════════ */
+/* ═══════════════════════ 5. grid ═══════════════════════ */
 
 /**
- * ПОЛНЫЙ ФАКТОРНЫЙ ПЛАН: все сочетания уровней.
+ * FULL FACTORIAL PLAN: all combinations of levels.
  *
- * Порядок точек — лексикографический по индексам уровней (последний фактор
- * меняется быстрее). Он же задаёт раскладку малых кратных, поэтому менять его
- * нельзя без правки `smallMultiples`.
+ * The point order is lexicographic by level indices (the last factor changes
+ * fastest). It also defines the layout of the small multiples, so it must not
+ * be changed without editing `smallMultiples`.
  */
 export function planGrid(net: SandboxNet, factors: ExpFactor[], cfg: ExpPlanCfg): ExpPlan {
   const axes = factors.map(factorLevels);
   const points: ExpDesignPoint[] = [];
   const total = axes.reduce((a, ax) => a * ax.length, 1);
-  // защита от взрыва ДО материализации точек: 5 факторов × 10 уровней = 100 000
-  // объектов, и вкладка встанет ещё на построении плана, а не на прогоне
+  // protection against an explosion BEFORE the points are materialised: 5 factors × 10 levels = 100 000
+  // objects, and the tab would stall while building the plan, before any run
   if (factors.length > 0 && factors.length <= EXPERIMENT_MAX_FACTORS && total <= EXPERIMENT_MAX_POINTS * 4) {
     const idx = new Array<number>(axes.length).fill(0);
     for (let n = 0; n < total; n++) {
@@ -615,7 +624,7 @@ export function planGrid(net: SandboxNet, factors: ExpFactor[], cfg: ExpPlanCfg)
       }
     }
   } else if (total > EXPERIMENT_MAX_POINTS * 4) {
-    // точки не строим, но план обязан вернуть ЧИСЛО, а не пустоту
+    // the points are not built, but the plan must return a NUMBER, not nothing
     return {
       ...planShell(net, 'grid', factors, [], cfg),
       refusal: `сетка на ${total.toLocaleString('ru-RU')} точек: потолок ${EXPERIMENT_MAX_POINTS} `
@@ -625,28 +634,28 @@ export function planGrid(net: SandboxNet, factors: ExpFactor[], cfg: ExpPlanCfg)
   return planShell(net, 'grid', factors, points, cfg);
 }
 
-/* ═══════════════════════ 6. латинский гиперкуб ═══════════════════════ */
+/* ═══════════════════════ 6. Latin hypercube ═══════════════════════ */
 
 /**
- * ЛАТИНСКИЙ ГИПЕРКУБ: `n` точек, и по КАЖДОЙ оси диапазон разбит на `n` слоёв,
- * в каждом ровно одна точка.
+ * LATIN HYPERCUBE (LHS): `n` points, and along EVERY axis the range is split
+ * into `n` strata with exactly one point in each.
  *
- * Зачем он рядом с сеткой: сетка на 3 факторах по 4 уровня — это 64 прогона, и
- * при этом по каждой оси всего 4 различных значения. ЛГК на тех же 16 точках
- * даёт 16 различных значений по КАЖДОЙ оси — то есть покрывает диапазон вчетверо
- * плотнее при вчетверо меньшей цене. Платит он тем, что поверхность по нему уже
- * не интерполируется регулярно (см. `probeSurface`).
+ * Why it sits next to the grid: a grid on 3 factors with 4 levels is 64 runs,
+ * with only 4 distinct values along each axis. An LHS on 16 points gives 16
+ * distinct values along EVERY axis — it covers the range four times more
+ * densely at a quarter of the price. The cost is that a surface over it can no
+ * longer be interpolated regularly (see `probeSurface`).
  *
- * Свойство, ради которого это ЛГК, а не «случайные точки», проверяется
- * НЕЗАВИСИМО ОТ ГЕНЕРАТОРА: `stratumOf` по каждой оси обязан дать перестановку
- * `0..n-1` (см. `lhsStratification`).
+ * The property that makes this an LHS rather than "random points" is checked
+ * INDEPENDENTLY OF THE GENERATOR: `stratumOf` along each axis must give a
+ * permutation of `0..n-1` (see `lhsStratification`).
  */
 export function planLhs(net: SandboxNet, factors: ExpFactor[], n: number, cfg: ExpPlanCfg): ExpPlan {
   const count = Math.max(0, Math.floor(n));
   const points: ExpDesignPoint[] = [];
   if (count > 0 && count <= EXPERIMENT_MAX_POINTS * 4 && factors.length > 0) {
     const rng = mulberry32(cfg.designSeed ?? cfg.seed);
-    /** перестановка слоёв по каждой оси (Фишер–Йетс на том же ГСЧ) */
+    /** permutation of strata along each axis (Fisher–Yates on the same RNG) */
     const perms = factors.map(() => {
       const p = Array.from({ length: count }, (_, i) => i);
       for (let i = count - 1; i > 0; i--) {
@@ -662,9 +671,9 @@ export function planLhs(net: SandboxNet, factors: ExpFactor[], n: number, cfg: E
         const f = factors[d]!;
         const s = perms[d]![k]!;
         /*
-         * `u` строго в [0,1): при u=1 точка легла бы на границу СЛЕДУЮЩЕГО слоя
-         * и `stratumOf` вернул бы s+1 — стратификация ломалась бы бесшумно, и
-         * ровно на том свойстве, ради которого делается ЛГК.
+         * `u` is strictly in [0,1): at u=1 the point would land on the boundary of
+         * the NEXT stratum and `stratumOf` would return s+1 — stratification would
+         * break silently, on the very property the LHS exists for.
          */
         const u = Math.min(rng(), 1 - 1e-12);
         values[f.paramId] = f.lo + ((s + u) * (f.hi - f.lo)) / count;
@@ -677,10 +686,10 @@ export function planLhs(net: SandboxNet, factors: ExpFactor[], n: number, cfg: E
 }
 
 /**
- * В КАКОЙ СЛОЙ попало значение. Считается ИЗ САМОГО ЗНАЧЕНИЯ, а не из того, что
- * записал генератор: замок, сверяющий `point.strata` с `point.strata`, был бы
- * тавтологией и пропустил бы генератор, который пишет один слой, а кладёт точку
- * в другой.
+ * WHICH STRATUM a value fell into. Computed FROM THE VALUE ITSELF, not from
+ * what the generator recorded: a test comparing `point.strata` with
+ * `point.strata` would be a tautology and would miss a generator that records
+ * one stratum and places the point in another.
  */
 export function stratumOf(value: number, lo: number, hi: number, n: number): number {
   if (!(n > 0) || !(hi > lo)) return -1;
@@ -691,13 +700,13 @@ export function stratumOf(value: number, lo: number, hi: number, n: number): num
 
 export interface LhsStratification {
   paramId: string;
-  /** слои, вычисленные ИЗ значений точек */
+  /** strata computed FROM the point values */
   strata: number[];
-  /** каждый слой ровно один раз — то самое свойство ЛГК */
+  /** every stratum exactly once — the LHS property itself */
   ok: boolean;
-  /** слои без точки */
+  /** strata without a point */
   missing: number[];
-  /** слои с двумя и более точками */
+  /** strata with two or more points */
   duplicated: number[];
 }
 
@@ -718,15 +727,15 @@ export function lhsStratification(plan: ExpPlan): LhsStratification[] {
   });
 }
 
-/* ═══════════════════════ 7. прогон плана ═══════════════════════ */
+/* ═══════════════════════ 7. running the plan ═══════════════════════ */
 
 export interface ExpSurfacePoint {
   index: number;
-  /** ЗАПРОШЕННЫЕ значения факторов (по ним строится сетка) */
+  /** REQUESTED factor values (the grid is built from them) */
   values: Record<string, number>;
-  /** ФАКТИЧЕСКИЕ значения (целочисленные рычаги округляются) */
+  /** ACTUAL values (integer levers are rounded) */
   actual: Record<string, number>;
-  /** отклик: выбранная метрика, среднее по репликациям */
+  /** response: the chosen metric, mean over replications */
   y: number;
   metrics: ExpMetrics;
   record: ExperimentRecord;
@@ -740,29 +749,29 @@ export interface ExpSurface {
   metricLabel: string;
   cfg: ExpPlanCfg;
   points: ExpSurfacePoint[];
-  /** уровни по осям (только сетка); для ЛГК — пусто */
+  /** levels along the axes (grid only); empty for LHS */
   axes: number[][];
-  /** точки, которые посчитать не удалось, — с причиной */
+  /** points that could not be computed — with the reason */
   failed: Array<{ index: number; values: Record<string, number>; reason: string }>;
-  /** сколько прогонов движка реально сделано (без взятых из журнала) */
+  /** how many engine runs were actually made (excluding those taken from the journal) */
   simulated: number;
-  /** сколько точек нашлось в журнале и НЕ пересчитывалось */
+  /** how many points were found in the journal and NOT recomputed */
   reused: number;
 }
 
 export interface RunPlanHooks {
   onProgress?: (done: number, total: number, label: string) => void;
-  /** макротик между точками: без него вкладка встаёт на всё время плана */
+  /** a macrotask between points: without it the tab stalls for the whole plan */
   tick?: () => Promise<void>;
-  /** true = бросить план (сеть сменилась под руками) */
+  /** true = abandon the plan (the network changed underneath) */
   aborted?: () => boolean;
-  /** метка времени записи; снаружи — модуль остаётся детерминированным */
+  /** record timestamp; from outside — the module stays deterministic */
   now?: () => number;
-  /** журнал: точка, которая в нём уже есть, НЕ пересчитывается */
+  /** journal: a point already in it is NOT recomputed */
   journal?: ExperimentJournal;
 }
 
-/** id плана: детерминирован сетью, факторами и параметрами прогона. */
+/** plan id: determined by the network, the factors and the run parameters. */
 export function planId(net: SandboxNet, plan: ExpPlan): string {
   return hashNetwork({
     net: hashableNet(net),
@@ -774,12 +783,12 @@ export function planId(net: SandboxNet, plan: ExpPlan): string {
 }
 
 /**
- * Прогон плана — ЧАНКАМИ ПО ТОЧКАМ.
+ * Running the plan — IN CHUNKS BY POINT.
  *
- * Синхронный цикл здесь недопустим: даже дешёвый план — это десятки прогонов
- * движка, и вкладка встанет ровно так же, как вставала на `run()` при λ=100
- * (замер: 16.5 с) и на кнопке сравнения (8 с). Между точками — макротик, как в
- * `run()`/`buildCurve`.
+ * A synchronous loop is not acceptable here: even a cheap plan is dozens of
+ * engine runs, and the tab would stall exactly as it did on `run()` at λ=100
+ * (measured: 16.5 s) and on the compare button (8 s). Between points there is
+ * a macrotask, as in `run()`/`buildCurve`.
  */
 export async function runPlan(
   net: SandboxNet,
@@ -817,13 +826,13 @@ export async function runPlan(
       source: `план ${id}`,
     };
     /*
-     * Точка, уже посчитанная ЭТИМ ЖЕ движком на ЭТОЙ ЖЕ сети с ЭТИМИ ЖЕ
-     * параметрами, повторно не считается: результат детерминирован, а лишний
-     * прогон стоит секунды. Ключ включает версию движка, поэтому «взять из
-     * журнала» не может подсунуть числа прошлой физики.
+     * A point already computed by THE SAME engine on THE SAME network with THE
+     * SAME parameters is not computed again: the result is deterministic, and an
+     * extra run costs seconds. The key includes the engine version, so "take from
+     * the journal" cannot slip in numbers from old physics.
      *
-     * ⚠ `source` в ключ НЕ входит (`hashRun` его отбрасывает) — иначе точка,
-     * посчитанная другим планом, не нашлась бы, хотя физика та же.
+     * ⚠ `source` is NOT part of the key (`hashRun` drops it) — otherwise a point
+     * computed by another plan would not be found although the physics is the same.
      */
     const hit = hooks.journal?.lookup(built.net, meta);
     let record: ExperimentRecord;
@@ -832,14 +841,14 @@ export async function runPlan(
       record = { ...hit, planId: id, factors: built.actual };
     } else {
       /**
-       * Чанк — ОДНА РЕПЛИКАЦИЯ, а не одна точка. При R=10 и точке на 2 млн
-       * событий целая точка держала бы поток пару секунд, и вкладка не
-       * отрисовала бы даже прогресс — тот же дефект, что чинили в `run()`
-       * (синхронный цикл на λ=100 морозил на 16.5 с).
+       * A chunk is ONE REPLICATION, not one point. At R=10 and a point of 2 million
+       * events a whole point would hold the thread for a couple of seconds, and the
+       * tab would not even paint the progress — the same defect that was fixed in
+       * `run()` (a synchronous loop at λ=100 froze it for 16.5 s).
        *
-       * Сидирование ПОВТОРЯЕТ `replicate` один в один (`simulate(cfg, {seed,
-       * replication: r, …})`), и это не «на глаз»: замок «в узлах сетки
-       * поверхность = прямой прогон» сверяет результат с `replicate` побитово.
+       * The seeding REPEATS `replicate` exactly (`simulate(cfg, {seed,
+       * replication: r, …})`), and not by eye: the test "at grid nodes the surface
+       * = a direct run" compares the result with `replicate` bit for bit.
        */
       const engineCfg = toNetworkCfg(built.net);
       const reps: RunResult[] = [];
@@ -887,9 +896,10 @@ export async function runPlan(
 }
 
 /**
- * Метрика из агрегата журнала. Отдельно от `SENS_METRICS.pick` намеренно: там
- * выборка из `RunResult` одной репликации, здесь — из уже усреднённого
- * агрегата, и сводить их в одну функцию значило бы усреднять дважды.
+ * A metric from the journal aggregate. Deliberately separate from
+ * `SENS_METRICS.pick`: that one picks from the `RunResult` of one replication,
+ * this one from an already averaged aggregate, and merging them into one
+ * function would mean averaging twice.
  */
 export function pickMetric(m: ExpMetrics, id: SensMetricId): number {
   switch (id) {
@@ -910,57 +920,57 @@ function fmtNum(x: number): string {
   const a = Math.abs(x);
   if (a >= 100) return x.toFixed(0);
   const s = a >= 1 ? x.toFixed(3) : x.toPrecision(3);
-  // хвостовые нули режутся ОДИНАКОВО в обеих ветках: иначе одна и та же ось
-  // печатала «0.800 · 1 · 1.2» и читалась как три разные точности
+  // trailing zeros are trimmed THE SAME WAY in both branches: otherwise one and the same axis
+  // printed "0.800 · 1 · 1.2" and read as three different precisions
   return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
 }
 
 /**
- * 🔴 ДОЛЯ, КОТОРАЯ НЕ ИМЕЕТ ПРАВА ОКРУГЛИТЬСЯ ДО 100 %.
+ * 🔴 A SHARE THAT MUST NOT ROUND TO 100 %.
  *
- * Найдено ЖИВЫМ прогоном в браузере: примечание печатало «Дошли не все …
- * худшая — 100.0 %», потому что 27857 из 27861 — это 99.9856 %, а `toFixed(1)`
- * округляет вверх. Читатель видит самоопровергающуюся строку и перестаёт верить
- * предупреждению целиком — то есть замок на «метрику по выжившим» превращается
- * в шум ровно там, где потери малы, но реальны.
+ * Found in a live browser run: the note printed "not everyone got through …
+ * the worst is 100.0 %", because 27857 of 27861 is 99.9856 % and `toFixed(1)`
+ * rounds up. The reader sees a self-refuting line and stops believing the
+ * warning altogether — the guard on the "survivor metric" turns into noise
+ * exactly where losses are small but real.
  */
 export function pctStrictlyBelow100(x: number): string {
   if (!Number.isFinite(x)) return '—';
   const p = x * 100;
   const short = p.toFixed(1);
   /*
-   * 🔴 ВТОРАЯ СТОРОНА, КОТОРОЙ НЕ БЫЛО. Функция сторожила только округление
-   * вверх (`x<1` → «100.0 %») и МОЛЧА печатала «100.1 %», когда ей давали долю
-   * больше единицы. Именно так дефект и доехал до экрана: величина врала, а
-   * формат её покрывал. Источник теперь бракуется по построению
-   * (`completionShareOf`), но форматтер обязан кричать, а не сглаживать: если
-   * доля > 100 % когда-нибудь вернётся, это должно быть ВИДНО, а не правдоподобно.
+   * 🔴 THE OTHER SIDE, WHICH USED TO BE MISSING. The function guarded only
+   * against rounding up (`x<1` → "100.0 %") and SILENTLY printed "100.1 %" when
+   * given a share above one. That is how the defect reached the screen: the
+   * quantity lied and the format covered for it. The source is now rejected by
+   * construction (`completionShareOf`), but the formatter must shout, not
+   * smooth over: if a share > 100 % ever comes back, it must be VISIBLE, not plausible.
    */
   if (x > 1) return `🔴 ${short} % (доля > 100 % — величина посчитана неверно)`;
   if (x < 1 && parseFloat(short) >= 100) return `${p.toPrecision(6)} %`;
   return `${short} %`;
 }
 
-/* ═══════════════════════ 8. поверхность отклика ═══════════════════════ */
+/* ═══════════════════════ 8. response surface ═══════════════════════ */
 
 export type SurfaceKind = 'node' | 'interpolated' | 'extrapolated';
 
 export interface SurfaceProbe {
   y: number;
   kind: SurfaceKind;
-  /** ЧЕСТНАЯ ПОДПИСЬ: что именно это за число */
+  /** HONEST LABEL: what exactly this number is */
   label: string;
-  /** оси, по которым вышли за сетку, и насколько (в долях полного размаха оси) */
+  /** axes along which we left the grid, and by how much (as a fraction of the axis's full span) */
   outside: Array<{ paramId: string; by: number; direction: 'below' | 'above' }>;
-  /** индекс точки плана, если попали ровно в узел */
+  /** plan point index, if we hit a node exactly */
   nodeIndex?: number;
 }
 
 /**
- * Относительный допуск «попали в узел». 1e-9 — это на 7 порядков грубее
- * машинного эпсилона (то есть переживает арифметику построения уровней) и на
- * 3 порядка тоньше шага свипа 1e-6, на котором ловилась коллизия хэша: два
- * СОСЕДНИХ узла реального плана никогда не сольются в один.
+ * Relative tolerance for "hit a node". 1e-9 is 7 orders of magnitude coarser
+ * than machine epsilon (so it survives the arithmetic of building the levels)
+ * and 3 orders finer than the sweep step 1e-6 on which the hash collision was
+ * caught: two NEIGHBOURING nodes of a real plan will never merge into one.
  */
 export const NODE_EPS = 1e-9;
 
@@ -970,20 +980,21 @@ const near = (a: number, b: number): boolean => {
 };
 
 /**
- * Значение поверхности в произвольной точке — С ЧЕСТНОЙ ПОДПИСЬЮ.
+ * The value of the surface at an arbitrary point — WITH AN HONEST LABEL.
  *
- *  • `node`          — попали в узел сетки: это РЕЗУЛЬТАТ ПРЯМОГО ПРОГОНА движка,
- *                      число не додумано ничем.
- *  • `interpolated`  — между узлами: мультилинейная интерполяция ПО УЖЕ
- *                      ПОСЧИТАННЫМ узлам. Это АРИФМЕТИКА, а не симуляция.
- *  • `extrapolated`  — ЗА границей сетки: та же линейная форма, продолженная
- *                      наружу. 🔴 За краем она не имеет права называться
- *                      оценкой: отклик очередной сети выпуклый (Wq ~ ρ/(1−ρ)),
- *                      и секущая, продолженная наружу, идёт ПОД истинной
- *                      кривой — то есть систематически ОБЕЩАЕТ ЛУЧШЕЕ, чем есть.
+ *  • `node`          — we hit a grid node: this is the RESULT OF A DIRECT engine
+ *                      RUN, nothing about the number is made up.
+ *  • `interpolated`  — between nodes: multilinear interpolation OVER ALREADY
+ *                      COMPUTED nodes. This is ARITHMETIC, not simulation.
+ *  • `extrapolated`  — BEYOND the grid boundary: the same linear form continued
+ *                      outwards. 🔴 Beyond the edge it has no right to be called
+ *                      an estimate: the response of a queueing network is convex
+ *                      (Wq ~ ρ/(1−ρ)), and a secant continued outwards runs
+ *                      BELOW the true curve — it systematically PROMISES BETTER
+ *                      than reality.
  *
- * Для ЛГК регулярной сетки нет — интерполировать не по чему; функция честно
- * отказывается, а не выдаёт ближайшего соседа за поверхность.
+ * An LHS has no regular grid — there is nothing to interpolate over; the
+ * function honestly refuses instead of passing off the nearest neighbour as the surface.
  */
 export function probeSurface(surface: ExpSurface, at: Record<string, number>): SurfaceProbe {
   if (surface.kind !== 'grid') {
@@ -998,14 +1009,14 @@ export function probeSurface(surface: ExpSurface, at: Record<string, number>): S
     return { y: NaN, kind: 'extrapolated', outside: [], label: 'поверхности нет: план не считался' };
   }
 
-  // индекс точки по мультииндексу уровней (порядок точек — как в planGrid)
+  // point index by the multi-index of levels (the point order is as in planGrid)
   const byKey = new Map<string, ExpSurfacePoint>();
   for (const p of surface.points) {
     byKey.set(surface.factors.map((f) => nodeIndexOf(axes, surface.factors, f.paramId, p.values[f.paramId] ?? NaN)).join(','), p);
   }
 
   const outside: SurfaceProbe['outside'] = [];
-  /** по каждой оси: индекс левого узла ячейки и вес внутри неё (может быть вне [0,1]) */
+  /** per axis: the index of the cell's left node and the weight inside it (may be outside [0,1]) */
   const cell: Array<{ i0: number; w: number }> = [];
   let exactIdx: number[] | null = [];
 
@@ -1022,14 +1033,14 @@ export function probeSurface(surface: ExpSurface, at: Record<string, number>): S
     } else if (v > ax[ax.length - 1]! && !near(v, ax[ax.length - 1]!)) {
       outside.push({ paramId: f.paramId, by: span !== 0 ? (v - ax[ax.length - 1]!) / span : Infinity, direction: 'above' });
     }
-    // ячейка: последняя, у которой левый узел ≤ v (за краями — крайняя ячейка)
+    // the cell: the last one whose left node ≤ v (beyond the edges — the outermost cell)
     let i0 = 0;
     for (let i = 0; i < ax.length - 1; i++) if (v >= ax[i]!) i0 = i;
     const lo = ax[i0]!;
     const hi = ax[i0 + 1]!;
     const w = hi === lo ? 0 : (v - lo) / (hi - lo);
     cell.push({ i0, w });
-    // узел?
+    // a node?
     const hit = ax.findIndex((x) => near(x, v));
     if (hit >= 0 && exactIdx !== null) exactIdx.push(hit);
     else exactIdx = null;
@@ -1049,7 +1060,7 @@ export function probeSurface(surface: ExpSurface, at: Record<string, number>): S
     }
   }
 
-  // мультилинейная свёртка по 2^d углам ячейки
+  // multilinear blend over the 2^d corners of the cell
   const d = surface.factors.length;
   let y = 0;
   let weightSeen = 0;
@@ -1073,14 +1084,14 @@ export function probeSurface(surface: ExpSurface, at: Record<string, number>): S
 
   if (outside.length > 0) {
     /**
-     * 🔴 НАЗЫВАЮТСЯ ВСЕ ВЫШЕДШИЕ ОСИ, А НЕ ХУДШАЯ.
+     * 🔴 ALL AXES THAT WENT OUTSIDE ARE NAMED, NOT ONLY THE WORST ONE.
      *
-     * Живой замер: кнопка «за сетку» выносит за предел ОБА входа (0.74 > 0.65 и
-     * 1.48 > 1.3), массив `outside` честно содержал оба — а подпись печатала
-     * только `worst`, и «cv» в ней не упоминался вовсе. Читатель, увидев одну
-     * ось, достраивает «вторая внутри» и считает промах вдвое меньшим, чем он
-     * есть. Порядок — от большего выхода к меньшему: первым стоит то, что
-     * сильнее всего портит ответ.
+     * Live measurement: the "за сетку" (beyond the grid) button takes BOTH inputs
+     * past the limit (0.74 > 0.65 and 1.48 > 1.3); the `outside` array honestly
+     * held both — but the label printed only `worst`, and "cv" was not mentioned
+     * at all. A reader who sees one axis assumes "the other is inside" and takes
+     * the miss to be half its real size. The order is from the largest overshoot
+     * to the smallest: first comes what spoils the answer most.
      */
     const named = [...outside]
       .sort((a, b) => b.by - a.by)
@@ -1114,8 +1125,9 @@ function nodeIndexOf(axes: number[][], factors: readonly ExpFactor[], paramId: s
 }
 
 /**
- * Подпись поверхности целиком: чем посчитана, из скольких точек и что означает
- * пространство между ними. Без неё картинка читается как «мы это знаем везде».
+ * The full caption of the surface: how it was computed, from how many points,
+ * and what the space between them means. Without it the picture reads as "we
+ * know this everywhere".
  */
 export function surfaceCaption(surface: ExpSurface): string {
   const axesText = surface.factors
@@ -1135,15 +1147,15 @@ export function surfaceCaption(surface: ExpSurface): string {
 }
 
 /**
- * 🔴 ЗНАМЕНАТЕЛЬ ОТКЛИКА. Если хоть в одной точке дошли не все, метрика времени
- * прохода — метрика ПО ВЫЖИВШИМ, и поверхность умеет улучшаться от ухудшения
- * системы. Возвращает `null`, когда придираться не к чему.
+ * 🔴 THE DENOMINATOR OF THE RESPONSE. If at even one point not everyone got
+ * through, the lead-time metric is a SURVIVOR metric, and the surface can
+ * improve as the system gets worse. Returns `null` when there is nothing to object to.
  */
 export function surfaceDenominatorNote(surface: ExpSurface): string | null {
   const timeMetric = surface.metric === 'leadMean' || surface.metric === 'leadP95';
   const clauses: string[] = [];
 
-  /* (1) ЯВНЫЕ ПОТЕРИ: заявка выбыла и в `leadTimes` уже не попадёт никогда. */
+  /* (1) EXPLICIT LOSSES: the request dropped out and will never get into `leadTimes`. */
   const lossy = surface.points.filter((p) => lostOf(p.metrics) > 0);
   if (lossy.length > 0) {
     const worst = lossy.reduce((a, b) => (completionShareOf(b.metrics) < completionShareOf(a.metrics) ? b : a));
@@ -1156,11 +1168,12 @@ export function surfaceDenominatorNote(surface: ExpSurface): string | null {
   }
 
   /*
-   * (2) НАКОПЛЕНИЕ. Потерь может не быть вовсе, а метрика всё равно окажется «по
-   * выжившим»: при ρ>1 заявки не теряются, они СТОЯТ — и не попадают в
-   * `leadTimes`, потому что не вышли. Прежняя редакция ловила это случайно (доля
-   * считалась через `completed`), но той же случайностью поднимала плашку на
-   * сети без единой потери. Теперь это отдельный, названный своим именем случай.
+   * (2) BUILD-UP. There may be no losses at all and the metric is still a
+   * "survivor" one: at ρ>1 requests are not lost, they STAND — and do not get
+   * into `leadTimes` because they did not leave. The earlier version caught this
+   * by accident (the share went through `completed`), and by the same accident
+   * raised the banner on a network without a single loss. Now it is a separate
+   * case with its own name.
    */
   const stuck = surface.points.filter((p) => isBackloggedOf(p.metrics));
   if (stuck.length > 0) {
@@ -1180,63 +1193,63 @@ export function surfaceDenominatorNote(surface: ExpSurface): string | null {
   return `${clauses.join(' ')} ${tail}`;
 }
 
-/* ═══════════════════════ 9. малые кратные вместо спагетти ═══════════════════════ */
+/* ═══════════════════════ 9. small multiples instead of spaghetti ═══════════════════════ */
 
 export interface SmallMultiplePanel {
-  /** значения зафиксированных факторов (2-й и 3-й); у ЛГК — СЕРЕДИНЫ корзин */
+  /** values of the fixed factors (2nd and 3rd); for LHS — bin MIDPOINTS */
   fixed: Record<string, number>;
   title: string;
   series: Array<{ x: number; y: number; index: number; kind: SurfaceKind }>;
 }
 
 export interface SmallMultiplesView {
-  /** ось X — ПЕРВЫЙ фактор плана */
+  /** the X axis is the FIRST factor of the plan */
   xParam: string;
   xLabel: string;
   yLabel: string;
   panels: SmallMultiplePanel[];
   /**
-   * 🔴 ОБЩАЯ шкала Y на все панели. В этом весь смысл приёма: панели с
-   * собственными шкалами показывают одинаково выглядящие кривые с разницей в
-   * порядок — это спагетти, только разложенное по клеткам.
+   * 🔴 A COMMON Y scale for all panels. This is the whole point of the technique:
+   * panels with their own scales show identical-looking curves that differ by an
+   * order of magnitude — that is spaghetti, merely laid out in cells.
    */
   yDomain: [number, number];
   xDomain: [number, number];
   note: string;
   /**
-   * 🔴 СОЕДИНЯТЬ ЛИ ТОЧКИ ОТРЕЗКАМИ.
+   * 🔴 WHETHER TO JOIN POINTS WITH SEGMENTS.
    *
-   * У сетки точки панели отличаются ТОЛЬКО первым фактором — отрезок между ними
-   * и есть интерполяция по этой оси, и подпись имеет право так его назвать.
-   * У ЛГК точки внутри корзины отличаются ещё и остальными осями: линия между
-   * ними — не срез поверхности, а зигзаг по трём координатам сразу. Рисовать её
-   * значило бы обещать зависимость, которой на графике нет.
+   * In a grid the points of a panel differ ONLY in the first factor — a segment
+   * between them is interpolation along that axis, and the caption may call it
+   * so. In an LHS the points inside a bin also differ along the other axes: a
+   * line between them is not a slice of the surface but a zigzag over three
+   * coordinates at once. Drawing it would promise a dependence the chart does not have.
    */
   connect: boolean;
-  /** сколько корзин по каждой из оставшихся осей (ЛГК); у сетки — 0 (корзин нет) */
+  /** how many bins along each of the remaining axes (LHS); for a grid — 0 (no bins) */
   bins: number;
 }
 
 /**
- * Сколько точек в панели считаем читаемым минимумом. Ниже трёх кривая перестаёт
- * быть кривой; четыре — запас на неравномерность попадания в корзины.
+ * How many points per panel we consider the readable minimum. Below three a
+ * curve stops being a curve; four leaves a margin for uneven filling of bins.
  */
 const SM_TARGET_PER_PANEL = 4;
 
 /**
- * 🔴 БИННИНГ ДЛЯ ЛГК — ИНАЧЕ «МАЛЫЕ КРАТНЫЕ» ВЫРОЖДАЮТСЯ В РОССЫПЬ ОДИНОЧЕК.
+ * 🔴 BINNING FOR LHS — OTHERWISE "SMALL MULTIPLES" DEGENERATE INTO A SCATTER OF SINGLETONS.
  *
- * Живой замер: план ЛГК на 12 точек дал 12 панелей ПО ОДНОЙ точке — двенадцать
- * пустых рамок с одиночным кружком, и подпись под ними обещала «отрезки между
- * ними — интерполяция», хотя ни одного отрезка не было. Причина в природе ЛГК:
- * группировка идёт по ЗНАЧЕНИЮ второго фактора, а в гиперкубе каждое значение
- * встречается ровно один раз — по построению.
+ * Live measurement: an LHS plan of 12 points gave 12 panels with ONE point
+ * each — twelve empty frames with a lone circle, and the caption below promised
+ * "segments between them are interpolation" although there was not a single
+ * segment. The cause is the nature of LHS: grouping goes by the VALUE of the
+ * second factor, and in a hypercube every value occurs exactly once — by construction.
  *
- * Сосед (`probeSurface`) в такой ситуации честно ОТКАЗЫВАЕТСЯ. Здесь отказ был
- * бы расточителен: разброс по ЛГК читается, если сгруппировать остальные оси в
- * НЕСКОЛЬКО КОРЗИН вместо точных значений. Границы корзин берутся из диапазона
- * ФАКТОРА (`lo`/`hi`), а не из наблюдённых значений: иначе одна и та же точка
- * меняла бы корзину от того, какие точки попали в план рядом.
+ * The neighbour (`probeSurface`) honestly REFUSES in this situation. A refusal
+ * here would be wasteful: the spread over an LHS is readable if the other axes
+ * are grouped into A FEW BINS instead of exact values. Bin boundaries come from
+ * the FACTOR's range (`lo`/`hi`), not from observed values: otherwise the same
+ * point would change bins depending on which points happened to be in the plan.
  */
 export function smallMultipleBins(pointCount: number, restAxes: number): number {
   if (restAxes <= 0) return 0;
@@ -1244,7 +1257,7 @@ export function smallMultipleBins(pointCount: number, restAxes: number): number 
   return Math.max(1, Math.round(wanted ** (1 / restAxes)));
 }
 
-/** Индекс корзины значения на оси фактора; края включены в крайние корзины. */
+/** Bin index of a value on the factor axis; the edges belong to the outermost bins. */
 export function binOf(v: number, f: ExpFactor, bins: number): number {
   if (!(bins > 0) || !Number.isFinite(v)) return 0;
   const span = f.hi - f.lo;
@@ -1253,13 +1266,13 @@ export function binOf(v: number, f: ExpFactor, bins: number): number {
 }
 
 /**
- * Малые кратные: один график на сочетание уровней ВТОРОГО и ТРЕТЬЕГО факторов,
- * по X — первый фактор, шкалы ОБЩИЕ.
+ * Small multiples: one chart per combination of levels of the SECOND and THIRD
+ * factors, the first factor along X, COMMON scales.
  *
- * Почему не «спагетти» (все кривые в одних осях): на трёх факторах по четыре
- * уровня это 16 линий одного цвета в одном поле — прочитать в них можно только
- * то, что «линий много». Малые кратные заменяют различение цветов на сравнение
- * ПОЛОЖЕНИЯ, а его глаз делает без легенды.
+ * Why not "spaghetti" (all curves in one set of axes): on three factors with
+ * four levels that is 16 lines of one colour in one field — the only thing
+ * readable in them is that "there are many lines". Small multiples replace
+ * telling colours apart with comparing POSITION, which the eye does without a legend.
  */
 export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
   const f0 = surface.factors[0];
@@ -1270,10 +1283,10 @@ export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
   const xDomain: [number, number] = xs.length > 0 ? [Math.min(...xs), Math.max(...xs)] : [0, 1];
 
   /*
-   * Сетка группируется по ТОЧНОМУ значению уровня — там оно повторяется в
-   * каждой панели по построению. ЛГК — по КОРЗИНАМ (см. `smallMultipleBins`):
-   * точных повторов там не бывает вовсе, и группировка по значению давала бы
-   * ровно столько панелей, сколько точек.
+   * A grid is grouped by the EXACT level value — it repeats in every panel by
+   * construction. An LHS is grouped by BINS (see `smallMultipleBins`): there are
+   * no exact repeats there at all, and grouping by value would give exactly as
+   * many panels as points.
    */
   const binned = surface.kind !== 'grid' && rest.length > 0;
   const bins = binned ? smallMultipleBins(surface.points.length, rest.length) : 0;
@@ -1287,8 +1300,8 @@ export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
       if (binned) {
         const b = binOf(v, f, bins);
         const w = (f.hi - f.lo) / bins;
-        // подпись корзины — её ГРАНИЦЫ, а не «примерно тут»: иначе панель
-        // читается как «фактор зафиксирован», хотя внутри он гуляет
+        // the bin caption is its BOUNDARIES, not "about here": otherwise the panel
+        // reads as "the factor is fixed" although it wanders inside
         fixed[f.paramId] = f.lo + w * (b + 0.5);
         parts.push(`${f.paramId} ∈ [${fmtNum(f.lo + w * b)}; ${fmtNum(f.lo + w * (b + 1))}]`);
       } else {
@@ -1306,8 +1319,8 @@ export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
       x: p.values[f0?.paramId ?? ''] ?? NaN,
       y: p.y,
       index: p.index,
-      // каждая нарисованная точка — УЗЕЛ: линия между ними и есть интерполяция,
-      // и подпись обязана это сказать, иначе график читается как непрерывное знание
+      // every drawn point is a NODE: a line between them is interpolation,
+      // and the caption must say so, otherwise the chart reads as continuous knowledge
       kind: 'node',
     });
     panel.series.sort((a, b) => a.x - b.x);
@@ -1322,9 +1335,9 @@ export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
   });
 
   /*
-   * Соединять отрезками можно только тогда, когда точки панели отличаются РОВНО
-   * первым фактором. У сетки это так по построению; у ЛГК с одной осью — тоже
-   * (остальных осей нет); у ЛГК с корзинами — нет.
+   * Points may be joined with segments only when the points of a panel differ in
+   * EXACTLY the first factor. For a grid this holds by construction; for a
+   * one-axis LHS too (there are no other axes); for an LHS with bins it does not.
    */
   const connect = !binned;
   const solo = panels.filter((p) => p.series.length < 2).length;
@@ -1352,7 +1365,7 @@ export function smallMultiples(surface: ExpSurface): SmallMultiplesView {
   };
 }
 
-/* ═══════════════════════ 10. чтение журнала ═══════════════════════ */
+/* ═══════════════════════ 10. reading the journal ═══════════════════════ */
 
 export interface JournalRow {
   key: string;
@@ -1367,18 +1380,18 @@ export interface JournalRow {
   R: number;
   horizon: number;
   y: number;
-  /** доля дошедших, считанная ОТ ПОТЕРЬ (см. `completionShareOf`): >100 % не бывает */
+  /** share that got through, computed FROM LOSSES (see `completionShareOf`): never above 100 % */
   completionShare: number;
-  /** сальдо потока ушло/вошло — отдельной величиной, чтобы её не путали с долей */
+  /** flow balance left/entered — a separate quantity so that it is not confused with the share */
   flowRatio: number;
-  /** явно потеряно за окно (шт.) — знаменатель доли читается вместе с ним */
+  /** explicitly lost in the window (count) — the share's denominator is read together with it */
   lost: number;
   arrived: number;
-  /** очередь росла: вышло заметно меньше, чем вошло (см. `isBackloggedOf`) */
+  /** the queue was growing: noticeably fewer left than entered (see `isBackloggedOf`) */
   backlogged: boolean;
 }
 
-/** Строки журнала для таблицы. `metric` — какой отклик показывать колонкой. */
+/** Journal rows for the table. `metric` — which response to show as a column. */
 export function journalRows(
   records: readonly ExperimentRecord[],
   metric: SensMetricId,
@@ -1386,8 +1399,8 @@ export function journalRows(
 ): JournalRow[] {
   return records.map((r) => ({
     key: r.key,
-    // короткая форма для глаза: 8 hex-символов из 16 — этого хватает, чтобы
-    // РАЗЛИЧАТЬ строки на экране; сравнение всегда идёт по ПОЛНОМУ ключу
+    // a short form for the eye: 8 hex characters out of 16 — enough to
+    // TELL rows APART on screen; comparison always uses the FULL key
     short: r.runHash.slice(0, 8),
     netHash: r.netHash,
     runHash: r.runHash,
@@ -1402,13 +1415,13 @@ export function journalRows(
     horizon: r.meta.horizon,
     y: pickMetric(r.metrics, metric),
     /*
-     * 🔴 СЧИТАЕМ ИЗ СЧЁТЧИКОВ, А НЕ ЧИТАЕМ СОХРАНЁННУЮ ДОЛЮ.
+     * 🔴 COMPUTE FROM THE COUNTERS, DO NOT READ THE STORED SHARE.
      *
-     * Журнал теперь поднимается с диска, и там лежат строки, записанные ПРЕЖНЕЙ
-     * формулой `completed/arrived` — той самой, что печатала 100.1 %. Доверять
-     * сохранённому производному полю значило бы вернуть дефект на экран через
-     * гидратацию. Сырые счётчики в записи есть всегда, и по ним доля считается
-     * заново — одинаково для старых и новых строк.
+     * The journal is now loaded from disk, and it holds rows written with the
+     * EARLIER formula `completed/arrived` — the one that printed 100.1 %. Trusting
+     * the stored derived field would bring the defect back to the screen through
+     * hydration. The raw counters are always in the record, and the share is
+     * recomputed from them — the same way for old and new rows.
      */
     completionShare: completionShareOf(r.metrics),
     flowRatio: flowRatioOf(r.metrics),
@@ -1419,10 +1432,11 @@ export function journalRows(
 }
 
 /**
- * Сцена для демонстрации: сеть, у которой отклик ВЫПУКЛЫЙ по λ (Wq ~ ρ/(1−ρ)).
- * Нужна ровно для того, чтобы разница «узел / интерполяция / экстраполяция» была
- * ВИДНА числом, а не была вырожденной (на линейном отклике интерполяция точна,
- * и замок «экстраполяция помечена» ничего бы не доказывал).
+ * A demo scene: a network whose response is CONVEX in λ (Wq ~ ρ/(1−ρ)).
+ * It is needed precisely so that the difference "node / interpolation /
+ * extrapolation" is VISIBLE as a number rather than degenerate (on a linear
+ * response interpolation is exact, and the test "extrapolation is flagged"
+ * would prove nothing).
  */
 export function convexScene(): SandboxNet {
   return {
