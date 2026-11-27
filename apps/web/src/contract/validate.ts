@@ -1,9 +1,9 @@
 /**
- * П1 шаг 1.1: проверка ФОРМЫ «Пакета модели» по контракту `contract/package.schema.json` (JSON Schema 2020-12).
- * Смысл (доли, достижимость, загрузка, параметр без источника…) — дело линтера (шаг 1.3), не схемы.
+ * Checks the SHAPE of a model package against the contract `contract/package.schema.json` (JSON Schema 2020-12).
+ * Meaning (shares, reachability, load, a parameter without a source…) is the linter's job, not the schema's.
  *
- * Схема — единственный источник: агент получает тот же файл, что проверяет движок, расхождение невозможно.
- * Вывод — машинный: путь (JSON Pointer), ключевое слово схемы, текст; никакой прозы, которую надо парсить.
+ * The schema is the single source: an agent gets the same file the engine checks, a divergence is impossible.
+ * The output is machine-readable: a path (JSON Pointer), the schema keyword, a text; no prose to parse.
  */
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ErrorObject, ValidateFunction } from 'ajv';
@@ -12,25 +12,25 @@ import schema from '../../../../contract/package.schema.json';
 export const CONTRACT_VERSION = '1.0.0';
 
 export interface ContractError {
-  /** JSON Pointer к узлу пакета, напр. `/parameters/S2.serviceCv/status` */
+  /** JSON Pointer to the package node, e.g. `/parameters/S2.serviceCv/status` */
   path: string;
-  /** ключевое слово схемы, нарушенное узлом (`required`, `const`, `enum`, `type`, …) */
+  /** the schema keyword the node violates (`required`, `const`, `enum`, `type`, …) */
   keyword: string;
-  /** для `required` — какого поля нет; для `additionalProperties` — лишнее поле */
+  /** for `required` — which field is missing; for `additionalProperties` — the extra field */
   field?: string;
   text: string;
 }
 
 export type ContractCheck = { ok: true } | { ok: false; errors: ContractError[] };
 
-/** ISO 8601 дата-время с зоной (как пишет `toISOString`); ajv без ajv-formats формат не проверяет. */
+/** ISO 8601 date-time with a zone (as `toISOString` writes it); ajv without ajv-formats does not check the format. */
 const DATE_TIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
 let compiled: ValidateFunction | null = null;
 function validator(): ValidateFunction {
   if (compiled) return compiled;
-  // strictRequired выключен: условные `required` в if/then ссылаются на поля, описанные уровнем выше, — законный приём
-  // схемы; остальная строгость (неизвестные ключевые слова, типы) включена
+  // strictRequired is off: conditional `required` in if/then refer to fields described one level up — a legitimate schema
+  // technique; the rest of the strictness (unknown keywords, types) is on
   const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
   ajv.addFormat('date-time', DATE_TIME);
   compiled = ajv.compile(schema);
@@ -48,7 +48,7 @@ function toError(e: ErrorObject): ContractError {
   };
 }
 
-/** Проверка формы пакета. Порядок ошибок — как у схемы (детерминирован). */
+/** Checks the package shape. The order of errors follows the schema (deterministic). */
 export function checkPackageShape(pkg: unknown): ContractCheck {
   const v = validator();
   if (v(pkg)) return { ok: true };

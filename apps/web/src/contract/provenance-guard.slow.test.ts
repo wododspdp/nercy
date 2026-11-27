@@ -1,7 +1,7 @@
 /**
- * U3-П2: ПОЛНАЯ матрица сторожа происхождения — тяжёлые команды (explain, report, report --vs, --onepager, --voi) на
- * ВСЕХ кейсах docs/cases/* (быстрый набор — provenance-guard.test.ts — гоняет их на трёх). Минуты (ресторан, склад);
- * запуск: `pnpm test:slow`. Плюс: строки белого списка, не сработавшие ни разу на полной матрице, — устаревшие.
+ * The FULL matrix of the provenance guard — heavy commands (explain, report, report --vs, --onepager, --voi) on
+ * ALL cases in docs/cases/* (the fast set — provenance-guard.test.ts — runs them on three). Minutes (restaurant, warehouse);
+ * run with `pnpm test:slow`. Plus: whitelist rows that never fired on the full matrix are stale.
  */
 import { describe, it, expect } from 'vitest';
 import { runGuard, guardProblems } from './provenance-runs.js';
@@ -12,7 +12,7 @@ describe('U3-П2: сторож происхождения — полная ма�
     const { acc, tools, bad } = await runGuard(true);
     expect(guardProblems(acc, tools, bad).join('\n\n')).toBe('');
     const stale = WHITELIST.map((r, i) => ({ r, i })).filter(({ r, i }) => r.cmd !== '*' && tools.has(r.cmd) && !acc.used.has(i) && !acc.closedGaps.has(i) && !acc.openGaps.has(i));
-    // строка, не встреченная ни одним числом, — не вредна (ничего не покрывает), но копится мусором: печатаем
+    // a row met by no number is harmless (it covers nothing) but piles up as litter: print it
     if (stale.length > 0) console.warn(`белый список: строк без чисел на полной матрице — ${stale.length}:\n${stale.map(({ r }) => `${r.cmd} ${r.path}`).join('\n')}`);
   }, 1_800_000);
 });

@@ -1,8 +1,8 @@
 /**
- * Замки по ревью П1.6–1.7 (21.11.2026): каждая находка свежего ревьюера — вход, на котором было плохо.
- * HIGH-1 имя в обезличенном отчёте · MED-2 найм без следа · MED-3 λ при профиле в чужих единицах ·
- * MED-4 мелкие шаги стирали метку · MED-5 след из файла мимо проверок · MED-6 вызов «SINK»/«@exit» ·
- * LOW-8 блок строже ручной сборки · LOW-9 правила и запись не переписывались на вход блока.
+ * Locks from a review: every finding of a fresh reviewer is an input on which things went wrong.
+ * A name in an anonymised report · a hire without a trail · λ under a profile in foreign units ·
+ * small steps erased the mark · a trail from a file bypassing the checks · a use named "SINK"/"@exit" ·
+ * a block stricter than a manual assembly · rules and the appointment were not rewritten to the block entry.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -52,7 +52,7 @@ describe('ревью П1.6: метки', () => {
     expect(m.trail![0]!.was.tag).toBe('measured');
     expect(m.trail![0]!.was.sources).toEqual(MEASURED);
     expect(m.trail![0]!.note).toContain('person.Анна.rate');
-    // у образца метка не тронута
+    // the sample's mark is untouched
     expect(v.params!['person.Анна.rate']!.tag).toBe('measured');
   });
 
@@ -87,7 +87,7 @@ describe('ревью П1.6: метки', () => {
       ['секрет в заметке', { ...good, note: 'ghp_' + 'b'.repeat(36) }],
     ];
     const base = JSON.parse(exportSandbox(tpl('biz-clinic'))) as { net: SandboxNet };
-    // годный след принимается — проверка не отвергает всё подряд
+    // a valid trail is accepted — the check does not reject everything
     const ok = importSandbox(JSON.stringify({ ...base, net: { ...base.net, params: { 'DOC.serviceMean': { tag: 'assumed', trail: [good] } } } }));
     expect(ok.net.params!['DOC.serviceMean']!.trail).toHaveLength(1);
     for (const [why, entry] of cases) {

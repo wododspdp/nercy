@@ -1,57 +1,57 @@
 /**
- * Ф51-Б6, ПОЧИНКА ПО РЕВЬЮ — ЖУРНАЛ ЭКСПЕРИМЕНТОВ ПЕРЕЖИВАЕТ ПЕРЕЗАГРУЗКУ.
+ * THE EXPERIMENT JOURNAL SURVIVES A RELOAD.
  *
- * ── 🔴 ЧТО БЫЛО: ХРАНИЛИЩЕ WRITE-ONLY ────────────────────────────────────────
+ * ── 🔴 WHAT IT WAS: WRITE-ONLY STORAGE ────────────────────────────────────────
  *
- * `db.listExperiments()` была написана, экспортирована — и НЕ ВЫЗЫВАЛАСЬ НИГДЕ:
- * единственным вхождением имени во всём `src` было её собственное определение.
- * `ExperimentPanel` заводила журнал через `useRef(new ExperimentJournal())`,
- * то есть ПУСТЫМ, и никогда не поднимала записи с диска.
+ * `db.listExperiments()` was written, exported — and CALLED NOWHERE:
+ * the only occurrence of the name in all of `src` was its own definition.
+ * `ExperimentPanel` created the journal through `useRef(new ExperimentJournal())`,
+ * i.e. EMPTY, and never loaded records from disk.
  *
- * Живой замер: прогнать план (на экране 9 записей) → F5 → таблицы нет,
- * `exp-journal-count` отсутствует, а в IndexedDB лежат те же 9 строк с ключами
- * вида `1.1.0|0a0a814b…`. То есть `putExperiments`/`trimExperiments` писали и
- * УДАЛЯЛИ данные, которые никто не прочитает, переиспользование точек
- * (`surface.reused`) работало только внутри одной вкладки, а обещание блока
- * «журнал по хэшам, чтобы через полчаса вспомнить» не выполнялось вовсе.
+ * A live measurement: run a plan (9 records on screen) → F5 → no table,
+ * `exp-journal-count` is absent, while IndexedDB holds the same 9 rows with keys
+ * like `1.1.0|0a0a814b…`. So `putExperiments`/`trimExperiments` wrote and
+ * DELETED data nobody would read, reuse of points
+ * (`surface.reused`) worked only within one tab, and the promise
+ * "a journal by hashes, to recall it half an hour later" was not kept at all.
  *
- * Это был ТРЕТИЙ случай «функция написана и ни разу не позвана» в фазе (до этого
- * `wipPlacementCheck` в витрине законов). Прежний замок такого класса грепал
- * ИСХОДНИК панели — а греп слеп и к `{false && …}`, и к закомментированной
- * строке. Поэтому здесь стоит замок ПОВЕДЕНИЯ: панель РЕНДЕРИТСЯ в разметку, и
- * тест ищет сохранённый хэш в самой разметке (`experiment-journal-store.test.ts`).
+ * This was the THIRD case of "a function written and never called" (before it —
+ * `wipPlacementCheck` in the laws showcase). An earlier lock of this class grepped
+ * the panel SOURCE — and a grep is blind both to `{false && …}` and to a commented-out
+ * line. So a BEHAVIOUR lock stands here: the panel IS RENDERED into markup, and
+ * the test looks for the saved hash in the markup itself (`experiment-journal-store.test.ts`).
  *
- * ── ПОЧЕМУ ВНЕШНИЙ STORE, А НЕ `useEffect` В ПАНЕЛИ ──────────────────────────
+ * ── WHY AN EXTERNAL STORE, NOT A `useEffect` IN THE PANEL ──────────────────────────
  *
- * `useEffect` живёт в компоненте, и «забыть его» — ровно тот же класс ошибки,
- * что чиним. Здесь загрузка висит на ДОСТУПЕ к состоянию: любой, кто читает
- * снимок (в том числе первый же рендер панели), тем самым запускает гидратацию.
- * Пропустить вызов нельзя, не перестав читать данные вовсе — а тогда на экране
- * не будет ничего, и это видно.
+ * A `useEffect` lives in the component, and "forgetting it" is exactly the class of error
+ * being fixed. Here loading hangs on ACCESS to the state: anyone who reads
+ * the snapshot (including the very first render of the panel) thereby starts hydration.
+ * The call cannot be skipped without ceasing to read the data at all — and then the screen
+ * shows nothing, and that is visible.
  *
- * ⚠ Чисел здесь нет. Store только держит `ExperimentJournal` из `logic/experiment.ts`
- * и таскает записи в/из Dexie — второго числового стека фаза не заводит.
+ * ⚠ There are no numbers here. The store only holds `ExperimentJournal` from `logic/experiment.ts`
+ * and moves records to/from Dexie — no second numeric stack is introduced.
  */
 import { ExperimentJournal, type ExperimentRecord } from './logic/experiment.js';
 import { listExperiments } from './db.js';
 
 /**
- * Сколько строк поднимать с диска. То же число, что у `listExperiments` по
- * умолчанию: таблица на экране всё равно режется до 40 строк, а держать в
- * памяти весь потолок в 2000 записей незачем — переиспользование точек плана
- * работает по самым свежим.
+ * How many rows to load from disk. The same number as the `listExperiments`
+ * default: the on-screen table is cut to 40 rows anyway, and keeping the whole
+ * cap of 2000 records in memory is pointless — reuse of plan points
+ * works on the most recent ones.
  */
 export const EXPERIMENT_HYDRATE_LIMIT = 200;
 
 export interface ExperimentJournalSnapshot {
   journal: ExperimentJournal;
-  /** растёт при КАЖДОМ изменении: по нему React понимает, что пора перерисовать */
+  /** grows on EVERY change: by it React knows it is time to re-render */
   version: number;
-  /** гидратация завершилась (успехом или отказом) */
+  /** hydration finished (with success or failure) */
   hydrated: boolean;
-  /** сколько строк поднято с диска на старте */
+  /** how many rows were loaded from disk at start */
   restored: number;
-  /** непустая строка = журнал с диска поднять не удалось, и вот почему */
+  /** a non-empty string = the journal could not be loaded from disk, and this is why */
   error: string | null;
 }
 
@@ -67,15 +67,15 @@ const listeners = new Set<() => void>();
 let inFlight: Promise<void> | null = null;
 
 function commit(patch: Partial<ExperimentJournalSnapshot>): void {
-  // ССЫЛКА обязана смениться: `useSyncExternalStore` сравнивает снимки по `===`,
-  // и мутация на месте не разбудила бы ни одного подписчика
+  // the REFERENCE must change: `useSyncExternalStore` compares snapshots by `===`,
+  // and an in-place mutation would wake no subscriber
   snapshot = { ...snapshot, ...patch, version: snapshot.version + 1 };
   for (const l of [...listeners]) l();
 }
 
 /**
- * Поднять журнал с диска. Идемпотентно: параллельные вызовы ждут одну и ту же
- * загрузку, повторные после завершения не делают ничего.
+ * Loads the journal from disk. Idempotent: parallel calls wait for the same
+ * load, repeated calls after completion do nothing.
  */
 export async function ensureExperimentJournalHydrated(): Promise<void> {
   if (snapshot.hydrated) return;
@@ -84,19 +84,19 @@ export async function ensureExperimentJournalHydrated(): Promise<void> {
     try {
       const recs = await listExperiments(EXPERIMENT_HYDRATE_LIMIT);
       /*
-       * 🔴 ПОРЯДОК: ГИДРАТАЦИЯ ПРОТИВ ПЕРВОГО ПРОГОНА. Кнопка «Прогнать план»
-       * доступна с первого кадра, а чтение IndexedDB асинхронно. Если план
-       * успел закончиться раньше загрузки, `hydrate` НЕ трогает уже
-       * посчитанные ключи (см. `ExperimentJournal.hydrate`) — результат,
-       * который человек видит на экране, не может быть затёрт диском.
+       * 🔴 ORDER: HYDRATION AGAINST THE FIRST RUN. The "run the plan" button
+       * is available from the first frame, while the IndexedDB read is asynchronous. If the plan
+       * finished before the load, `hydrate` does NOT touch keys already
+       * computed (see `ExperimentJournal.hydrate`) — a result
+       * the person sees on screen cannot be overwritten by the disk.
        */
       const restored = snapshot.journal.hydrate(recs);
       commit({ hydrated: true, restored, error: null });
     } catch (e) {
       /*
-       * Отказ хранилища НЕ должен ронять панель: приватный режим, отключённый
-       * IndexedDB, гонка апгрейда схемы. Журнал остаётся рабочим в памяти, а
-       * причина уходит на экран — «пусто» и «сломалось» обязаны различаться.
+       * A storage failure must NOT bring the panel down: private mode, disabled
+       * IndexedDB, a schema upgrade race. The journal stays usable in memory, and
+       * the reason goes to the screen — "empty" and "broken" must be distinguishable.
        */
       commit({ hydrated: true, restored: 0, error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -106,7 +106,7 @@ export async function ensureExperimentJournalHydrated(): Promise<void> {
   return inFlight;
 }
 
-/** Подписка для `useSyncExternalStore`. Сам факт подписки запускает гидратацию. */
+/** The subscription for `useSyncExternalStore`. The very fact of subscribing starts hydration. */
 export function subscribeExperimentJournal(cb: () => void): () => void {
   listeners.add(cb);
   void ensureExperimentJournalHydrated();
@@ -114,32 +114,32 @@ export function subscribeExperimentJournal(cb: () => void): () => void {
 }
 
 /**
- * Снимок для `useSyncExternalStore`.
+ * The snapshot for `useSyncExternalStore`.
  *
- * ⚠ Возвращает КЭШИРОВАННУЮ ссылку (React требует стабильности между
- * изменениями) и попутно взводит гидратацию. Побочный эффект здесь намеренный:
- * так «прочитать журнал» и «поднять журнал с диска» становятся одним действием,
- * и второе невозможно забыть, не отказавшись от первого.
+ * ⚠ Returns a CACHED reference (React requires stability between
+ * changes) and arms hydration on the way. The side effect here is deliberate:
+ * so "read the journal" and "load the journal from disk" become one action,
+ * and the second cannot be forgotten without giving up the first.
  */
 export function getExperimentJournalSnapshot(): ExperimentJournalSnapshot {
   void ensureExperimentJournalHydrated();
   return snapshot;
 }
 
-/** Журнал как объект — тот же экземпляр, что лежит в снимке. */
+/** The journal as an object — the same instance that lies in the snapshot. */
 export function experimentJournal(): ExperimentJournal {
   return snapshot.journal;
 }
 
 /**
- * Сказать подписчикам, что журнал изменили снаружи (`runPlan` пишет в него
- * напрямую — так он и задуман, журнал не знает про React).
+ * Tells subscribers that the journal was changed from outside (`runPlan` writes to it
+ * directly — that is its design, the journal does not know about React).
  */
 export function notifyExperimentJournalChanged(): void {
   commit({});
 }
 
-/** Только для тестов: вернуть store в исходное состояние. */
+/** For tests only: returns the store to its initial state. */
 export function resetExperimentJournalStoreForTests(records: readonly ExperimentRecord[] = []): void {
   snapshot = {
     journal: new ExperimentJournal(records),

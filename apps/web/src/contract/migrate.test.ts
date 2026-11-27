@@ -1,10 +1,10 @@
 /**
- * П1 шаг 1.2 — замки миграции 0.x ⇄ 1.0.0:
- *  1. каждая сеть корпуса после миграции проходит схему контракта;
- *  2. обратный путь без потерь: та же сеть (глубокое равенство + тот же hashNetwork), раскладка и «Люди»;
- *  3. миграция ничего не прогоняет и не меняет числа: прогон до и после круга — бит-в-бит;
- *  4. честный смысл: поправленный после замера параметр уезжает «условно», а не «замер»;
- *  5. детерминизм: тот же вход — те же байты пакета.
+ * Locks on the 0.x ⇄ 1.0.0 migration:
+ *  1. every network of the corpus passes the contract schema after migration;
+ *  2. the way back is lossless: the same network (deep equality + the same hashNetwork), layout and people;
+ *  3. migration runs nothing and changes no numbers: a run before and after the round trip is bit for bit;
+ *  4. honest meaning: a parameter corrected after a measurement goes out as "conditional", not "measurement";
+ *  5. determinism: the same input — the same package bytes.
  */
 import { describe, it, expect } from 'vitest';
 import { hashNetwork, simulate } from '@ops/core';
@@ -26,7 +26,7 @@ const exp = (net: SandboxNet, extra: Partial<SandboxExport> = {}): SandboxExport
   ({ kind: SANDBOX_EXPORT_KIND, version: SANDBOX_EXPORT_VERSION, net, positions: {}, ...extra });
 
 const est = (value: number, half: number, n = 400) => ({ value, ci: { lo: value - half, hi: value + half }, n });
-/** сеть «как из журнала»: provenance с допущениями и диагнозами + метки журнала + ручные метки всех видов */
+/** a network "as from the journal": provenance with assumptions and diagnoses + journal marks + manual marks of all kinds */
 function journalNet(): SandboxNet {
   const base: SandboxNet = {
     source: { lambda: 0.8, cv: 1, route: 'S1' },
@@ -50,8 +50,8 @@ function journalNet(): SandboxNet {
       'S2.serviceMean': { tag: 'interview', sources: [{ kind: 'interview', role: 'мастер', date: '2026-11-03' }], lo: 0.4, hi: 0.9 },
       'S2.serviceCv': { tag: 'gap' },
       'S1.to.S2': { tag: 'assumed', source: 'доля на глаз', hi: 0.95, decided: true },
-      'S2.servers': { tag: 'measured', at: 2, sources: [{ kind: 'observation', note: 'хронометраж', date: '2026-10-30' }] }, // поправлен: в сети 1
-      'S9.serviceMean': { tag: 'measured' }, // сирота: шага S9 нет
+      'S2.servers': { tag: 'measured', at: 2, sources: [{ kind: 'observation', note: 'хронометраж', date: '2026-10-30' }] }, // corrected: 1 in the network
+      'S9.serviceMean': { tag: 'measured' }, // an orphan: there is no step S9
     },
   };
 }
@@ -144,7 +144,7 @@ describe('П1.2 миграция 0.x ⇄ «Пакет модели» 1.0.0', () 
     });
     it('🔴 поправленный после замера (at=2, в сети 1) → «условно», а не «замер»', () => {
       expect(P['S2.servers']).toMatchObject({ source: 'assumed', status: 'assumed', legacy0x: { tag: 'measured', at: 2 } });
-      // ревью 71fcdcb MED-3: улики о прежнем числе (источник, дата) — только в сырье, не в живых полях
+      // evidence of the earlier number (source, date) lives only in the raw data, not in the live fields
       expect(P['S2.servers']).not.toHaveProperty('sources');
       expect(P['S2.servers']).not.toHaveProperty('date');
     });

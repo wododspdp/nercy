@@ -1,38 +1,38 @@
 /**
- * Ф51-Б6, ПОЧИНКА ПО РЕВЬЮ — 🔴 ЗАМОК ПРОВОДКИ: ЖУРНАЛ ПЕРЕЖИВАЕТ ПЕРЕЗАГРУЗКУ.
+ * WIRING LOCK: THE JOURNAL SURVIVES A RELOAD.
  *
- * ── ЧТО БЫЛО ─────────────────────────────────────────────────────────────────
+ * ── WHAT IT WAS ─────────────────────────────────────────────────────────────────
  *
- * `db.listExperiments()` была написана и экспортирована — и НЕ ВЫЗЫВАЛАСЬ НИГДЕ:
- * греп по всему `src` давал единственное вхождение имени, её собственное
- * определение. Панель заводила журнал `useRef(new ExperimentJournal())`, то есть
- * ПУСТЫМ. Живой замер: прогнать план (9 записей на экране) → F5 → таблицы нет,
- * `exp-journal-count` отсутствует, а в IndexedDB лежат те же 9 строк с ключами
- * `1.1.0|0a0a814b…`. Хранилище было write-only: `putExperiments`/`trimExperiments`
- * писали и УДАЛЯЛИ данные, которых никто не читает.
+ * `db.listExperiments()` was written and exported — and was CALLED NOWHERE:
+ * a grep over the whole `src` gave a single occurrence of the name, its own
+ * definition. The panel created the journal as `useRef(new ExperimentJournal())`, i.e.
+ * EMPTY. A live measurement: run a plan (9 records on screen) → F5 → no table,
+ * `exp-journal-count` is absent, while IndexedDB holds the same 9 rows with keys
+ * `1.1.0|0a0a814b…`. The storage was write-only: `putExperiments`/`trimExperiments`
+ * wrote and DELETED data nobody reads.
  *
- * Третий случай «функция написана и ни разу не позвана» в фазе.
+ * The third case of "a function written and never called".
  *
- * ── ПОЧЕМУ ЗАМОК ИМЕННО ТАКОЙ ────────────────────────────────────────────────
+ * ── WHY THE LOCK IS EXACTLY THIS ────────────────────────────────────────────────
  *
- * 🔴 НЕ ГРЕП ПО ИСХОДНИКУ. Прежний замок такого класса (`balance-wip.test.ts`,
- * первая редакция) искал подстроку в тексте `.tsx`. Такой замок слеп к
- * `{false && <Таблица/>}` и к закомментированной строке: имя в файле есть,
- * на экране пусто, тест зелен.
+ * 🔴 NOT A GREP OVER THE SOURCE. An earlier lock of this class (`balance-wip.test.ts`,
+ * first version) looked for a substring in the `.tsx` text. Such a lock is blind to
+ * `{false && <Table/>}` and to a commented-out line: the name is in the file,
+ * the screen is empty, the test is green.
  *
- * 🔴 НЕ ОБЩИЙ ПОИСК ПО ВСЕЙ РАЗМЕТКЕ. Значение вынимается ИЗ КОНКРЕТНОГО УЗЛА
- * (`data-testid`), а не ищется подстрокой по всей странице: та же строка могла
- * бы встретиться в соседнем тексте, и замок пережил бы мутацию.
+ * 🔴 NOT A GENERAL SEARCH OVER THE WHOLE MARKUP. The value is taken FROM A SPECIFIC NODE
+ * (`data-testid`), not searched as a substring over the whole page: the same string could
+ * occur in neighbouring text, and the lock would survive a mutation.
  *
- * 🔴 РЕНДЕРИТСЯ НАСТОЯЩАЯ ПАНЕЛЬ, а не вынесенная «чистая вьюха». Это возможно
- * потому, что журнал НЕ в zustand (тот на серверном рендере отдаёт начальное
- * состояние и замок вышел бы фиктивным), а во внешнем store с честным
- * `getServerSnapshot`. То есть проверяется ровно та цепочка, что работает в
- * браузере: рендер → чтение снимка → загрузка с диска → перерисовка.
+ * 🔴 THE REAL PANEL IS RENDERED, not an extracted "pure view". This is possible
+ * because the journal is NOT in zustand (which returns the initial state on a server
+ * render, and the lock would be fake) but in an external store with an honest
+ * `getServerSnapshot`. So exactly the chain that works in the browser is
+ * checked: render → read the snapshot → load from disk → re-render.
  *
- * ⚠ Замок ПОВЕДЕНИЯ не заменяет живого пруфа: «перерисовалось после F5»
- * доказано CDP-прогоном (числа в отчёте). Здесь доказано, что данные с диска
- * доезжают до конкретных ячеек разметки.
+ * ⚠ A BEHAVIOUR lock does not replace a live proof: "re-rendered after F5"
+ * was proven by a CDP run. Here it is proven that data from disk
+ * reaches specific markup cells.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createElement } from 'react';
@@ -42,7 +42,7 @@ import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from './logic/sandbox.js'
 import type { RunExportMeta } from './logic/export-run.js';
 import { makeRecord, journalRows, ExperimentJournal, type ExperimentRecord } from './logic/experiment.js';
 
-/* ── подставное хранилище: диск, который мы контролируем ── */
+/* ── a fake storage: a disk we control ── */
 
 const disk: { rows: ExperimentRecord[]; fail: string | null; reads: number } = { rows: [], fail: null, reads: 0 };
 
@@ -77,7 +77,7 @@ const {
 } = await import('./experiment-journal-store.js');
 const { ExperimentPanel } = await import('./components/ExperimentPanel.js');
 
-/* ── сцены и помощники ── */
+/* ── scenes and helpers ── */
 
 const NET: SandboxNet = {
   source: { lambda: 0.5, cv: 1 },
@@ -90,14 +90,14 @@ const record = (seed: number, ts: number): ExperimentRecord => {
   return makeRecord({ net: NET, meta, reps, ts, label: `сид ${seed}` });
 };
 
-/** Отдать поток микрозадач: гидратация — это один `await` на чтение диска. */
+/** Yields the microtask queue: hydration is one `await` on a disk read. */
 const settle = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 
 /**
- * Содержимое КОНКРЕТНОГО узла разметки по `data-testid`.
+ * The content of a SPECIFIC markup node by `data-testid`.
  *
- * Поиск подстроки по всей странице не годится: то же значение могло бы стоять
- * в соседнем абзаце, и мутация «таблица не отрисовалась» прошла бы мимо замка.
+ * A substring search over the whole page will not do: the same value could stand
+ * in a neighbouring paragraph, and the mutation "the table was not drawn" would pass the lock.
  */
 function nodeText(html: string, testid: string): string | null {
   const at = html.indexOf(`data-testid="${testid}"`);
@@ -129,7 +129,7 @@ beforeEach(() => {
   resetExperimentJournalStoreForTests();
 });
 
-/* ═══════════ 1. ПРОВОДКА: диск → экран ═══════════ */
+/* ═══════════ 1. WIRING: disk → screen ═══════════ */
 
 describe('Ф51-Б6 🔴 проводка: журнал поднимается с диска и доезжает до разметки', () => {
   it('пустой диск — таблицы нет вовсе (иначе следующий замок ничего не доказывает)', async () => {
@@ -144,14 +144,14 @@ describe('Ф51-Б6 🔴 проводка: журнал поднимается с
     const recs = [record(1, 1000), record(2, 2000), record(3, 3000)];
     disk.rows = recs;
 
-    // ДО: журнал пуст, но САМ рендер обязан взвести чтение диска
+    // BEFORE: the journal is empty, but the render ITSELF must arm the disk read
     const before = render();
     expect(disk.reads, 'рендер панели не позвал listExperiments — проводки нет').toBeGreaterThanOrEqual(1);
     expect(nodeText(before, 'exp-journal-count'), 'диск ещё не прочитан — таблицы быть не должно').toBeNull();
 
     await settle();
 
-    // ПОСЛЕ: числа с диска стоят в КОНКРЕТНЫХ ячейках
+    // AFTER: the numbers from disk stand in SPECIFIC cells
     const after = render();
     expect(nodeText(after, 'exp-journal-count')).toBe('3');
     expect(nodeText(after, 'exp-journal-restored')).toBe('3');
@@ -166,9 +166,9 @@ describe('Ф51-Б6 🔴 проводка: журнал поднимается с
 
   it('🔴 мутация проводки: диск отдал пусто → тех же строк на экране НЕТ', async () => {
     /*
-     * Обратная сторона предыдущего замка. Без неё «строка нашлась» могло бы
-     * означать что угодно: например, что панель рисует её из своего состояния.
-     * Здесь тот же рендер при пустом диске обязан остаться без этих строк.
+     * The reverse side of the previous lock. Without it "the row was found" could
+     * mean anything: for example, that the panel draws it from its own state.
+     * Here the same render with an empty disk must stay without these rows.
      */
     const r = record(1, 1000);
     disk.rows = [];
@@ -193,7 +193,7 @@ describe('Ф51-Б6 🔴 проводка: журнал поднимается с
     const off = subscribeExperimentJournal(() => seen.push(getExperimentJournalSnapshot().version));
     await settle();
     expect(disk.reads).toBe(1);
-    // подписчик разбужен — именно так React перерисовывает таблицу после F5
+    // the subscriber is woken — that is exactly how React re-renders the table after F5
     expect(seen.length).toBeGreaterThanOrEqual(1);
     expect(getExperimentJournalSnapshot().journal.size).toBe(1);
     off();
@@ -208,14 +208,14 @@ describe('Ф51-Б6 🔴 проводка: журнал поднимается с
     notifyExperimentJournalChanged();
     const after = getExperimentJournalSnapshot();
     expect(woken).toBe(1);
-    // useSyncExternalStore сравнивает снимки по ===; мутация на месте его не разбудит
+    // useSyncExternalStore compares snapshots by ===; an in-place mutation will not wake it
     expect(after).not.toBe(before);
     expect(after.version).toBeGreaterThan(before.version);
     off();
   });
 });
 
-/* ═══════════ 2. ПОРЯДОК: гидратация против первого прогона ═══════════ */
+/* ═══════════ 2. ORDER: hydration against the first run ═══════════ */
 
 describe('Ф51-Б6 гидратация не затирает уже посчитанное', () => {
   it('🔴 план, закончившийся РАНЬШЕ загрузки, остаётся на экране', async () => {
@@ -223,9 +223,9 @@ describe('Ф51-Б6 гидратация не затирает уже посчи�
     const freshKeySeed = 2;
     disk.rows = [fromDisk];
 
-    // первый рендер взвёл чтение диска, но оно ещё не доехало
+    // the first render armed the disk read, but it has not arrived yet
     render();
-    // …а план уже закончился и положил свою точку в журнал
+    // …while the plan has already finished and put its point into the journal
     const fresh = record(freshKeySeed, 9999);
     getExperimentJournalSnapshot().journal.put(fresh);
     notifyExperimentJournalChanged();
@@ -233,7 +233,7 @@ describe('Ф51-Б6 гидратация не затирает уже посчи�
     await settle();
 
     const html = render();
-    // обе строки на месте: диск ДОБАВИЛ, а не заменил
+    // both rows are in place: the disk ADDED, not replaced
     expect(nodeText(html, 'exp-journal-count')).toBe('2');
     expect(nodeText(html, `exp-row-${fresh.runHash.slice(0, 8)}`)).not.toBeNull();
     expect(nodeText(html, `exp-row-${fromDisk.runHash.slice(0, 8)}`)).not.toBeNull();
@@ -265,7 +265,7 @@ describe('Ф51-Б6 гидратация не затирает уже посчи�
   });
 });
 
-/* ═══════════ 3. ВЕРСИЯ ДВИЖКА В КЛЮЧЕ ═══════════ */
+/* ═══════════ 3. THE ENGINE VERSION IN THE KEY ═══════════ */
 
 describe('Ф51-Б6 записи чужого движка: подняты, помечены, но НЕ переиспользуются', () => {
   it('🔴 строка прошлой версии движка не может быть выдана за сегодняшнюю', async () => {
@@ -283,7 +283,7 @@ describe('Ф51-Б6 записи чужого движка: подняты, по�
 
     const j = getExperimentJournalSnapshot().journal;
     expect(j.size, 'запись обязана быть поднята, а не выброшена').toBe(1);
-    // …и при этом lookup её НЕ находит: ключ считается с текущей версией
+    // …and yet lookup does NOT find it: the key is computed with the current version
     expect(j.lookup(NET, { seed: 1, replications: 1, warmup: 100, horizon: 900 })).toBeUndefined();
     expect(ENGINE_VERSION).not.toBe('0.0.1-старый');
   });
@@ -301,12 +301,12 @@ describe('Ф51-Б6 записи чужого движка: подняты, по�
     expect(row).not.toBeNull();
     expect(row!, 'строка чужого движка обязана нести ⚠ прямо в ячейке хэша').toContain('⚠');
     expect(journalRows([alien], 'leadP95')[0]!.stale).toBe(true);
-    // а своя — не помечена, иначе метка обесценивается
+    // and its own is not flagged, otherwise the flag loses its value
     expect(journalRows([mine], 'leadP95')[0]!.stale).toBe(false);
   });
 });
 
-/* ═══════════ 4. ОТКАЗ ХРАНИЛИЩА ═══════════ */
+/* ═══════════ 4. STORAGE FAILURE ═══════════ */
 
 describe('Ф51-Б6 отказ хранилища отличим от «журнал пуст»', () => {
   it('🔴 IndexedDB упал → панель жива, причина НА ЭКРАНЕ, и это не «пусто»', async () => {
@@ -320,7 +320,7 @@ describe('Ф51-Б6 отказ хранилища отличим от «журн�
     expect(err!).toContain('InvalidStateError');
     expect(err!).toContain('НЕ «журнал пуст»');
     expect(getExperimentJournalSnapshot().error).toContain('InvalidStateError');
-    // журнал остался рабочим: прогон в этой вкладке считается и показывается
+    // the journal stayed usable: a run in this tab is computed and shown
     getExperimentJournalSnapshot().journal.put(record(1, 1));
     notifyExperimentJournalChanged();
     expect(nodeText(render(), 'exp-journal-count')).toBe('1');

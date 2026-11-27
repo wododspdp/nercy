@@ -1,9 +1,9 @@
 /**
- * Миграция Dexie v4 → v5 (Проектировщик): старые данные переживают апгрейд.
+ * The Dexie v4 → v5 migration (the Designer): old data survives the upgrade.
  *
- * БД v4 создаётся ОТДЕЛЬНЫМ объявлением Dexie — копией схем v1..v4 из db.ts,
- * — затем тот же файл открывается классом приложения `OpsDB` (v5). Фабрика
- * IndexedDB своя на каждый тест (fake-indexeddb), глобальная не трогается.
+ * The v4 database is created by a SEPARATE Dexie declaration — a copy of the v1..v4 schemas from db.ts,
+ * — then the same file is opened by the application class `OpsDB` (v5). The IndexedDB
+ * factory is separate for every test (fake-indexeddb), the global one is untouched.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { makeCommit, refKey, MAIN_BRANCH, takeSnapshot, snapshotHash } from './l
 import { layerKey } from './logic/layers/types.js';
 import { defaultSandboxNet } from './logic/sandbox.js';
 
-/** Схемы v1..v4 — ровно как в db.ts (сверяются замком ниже). */
+/** The v1..v4 schemas — exactly as in db.ts (checked by the lock below). */
 const V1 = { journal: '++id, taskId, ts', configs: 'taskId' };
 const V2 = { ...V1, capstone: 'caseId' };
 const V3 = { ...V2, sandboxNets: 'name' };
@@ -83,7 +83,7 @@ describe('Dexie v4 → v5', () => {
 
     const db = new OpsDB(name, { indexedDB: idb, IDBKeyRange });
     await db.open();
-    expect(db.verno).toBe(7); // v4 открывается сразу в последней схеме
+    expect(db.verno).toBe(7); // v4 opens straight in the latest schema
     expect(JSON.stringify(await db.sandboxNets.orderBy('name').toArray())).toBe(before.nets);
     expect(JSON.stringify(await db.journal.toArray())).toBe(before.journal);
     expect(JSON.stringify(await db.experiments.toArray())).toBe(before.experiments);
@@ -113,22 +113,22 @@ describe('Dexie v4 → v5', () => {
 });
 
 /*
- * ── замок: схемы v1–v4 в db.ts не менялись, v5 повторяет v4 ──────────────
+ * ── lock: the v1–v4 schemas in db.ts did not change, v5 repeats v4 ──────────────
  *
- * ЗАЧЕМ СТРУКТУРНЫЙ ЗАМОК, если есть поведенческий тест выше. Замер мутацией
- * (28.09): таблица, ПРОПУЩЕННАЯ в v5, Dexie 4 переносит из v4 сама — данные
- * целы, поведенческий тест зелёный. Теряет данные только явный `sandboxNets:
- * null` (его ловят оба теста). Правило db.ts «повторять схемы байт-в-байт»
- * поведением не проверяется — его стережёт только этот замок.
+ * WHY A STRUCTURAL LOCK when there is a behavioural test above. A mutation
+ * measurement: a table OMITTED in v5 is carried over from v4 by Dexie 4 itself — the data
+ * is intact, the behavioural test is green. Only an explicit `sandboxNets:
+ * null` loses data (both tests catch it). The db.ts rule "repeat schemas byte for byte"
+ * is not checked by behaviour — only this lock guards it.
  */
 
-/** Исходник db.ts без комментариев (замок не должен читать свои же комментарии). */
+/** The db.ts source without comments (the lock must not read its own comments). */
 function dbSource(): string {
   const src = readFileSync(fileURLToPath(new URL('./db.ts', import.meta.url)), 'utf8');
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
-/** Схема `this.version(n).stores({...})` из исходника → объект. */
+/** The `this.version(n).stores({...})` schema from the source → an object. */
 function storesOf(src: string, n: number): Record<string, string> {
   const m = new RegExp(`this\\.version\\(${n}\\)\\.stores\\(\\{([\\s\\S]*?)\\}\\)`).exec(src);
   if (!m) throw new Error(`version(${n}) не найдена в db.ts`);
@@ -230,9 +230,9 @@ describe('Dexie v7 (фаза 5, история модели)', () => {
     const h = await loadHistory('net:A', db);
     expect(h.commits.map((c) => c.why).sort()).toEqual(['вторая', 'первая']);
     expect(h.refs).toEqual([{ key: branch, systemId: 'net:A', kind: 'branch', name: MAIN_BRANCH, commit: c2.id }]);
-    expect(await db.snapshots.count()).toBe(1); // одинаковый снимок — без дубля
+    expect(await db.snapshots.count()).toBe(1); // an identical snapshot — no duplicate
     expect(await loadSnapshot(hash, db)).toEqual(snap);
-    // ветка ушла вперёд (вторая вкладка), а мы пишем от старой головы — громкий отказ, ничего не записано
+    // the branch moved ahead (a second tab) while we write from the old head — a loud refusal, nothing written
     const stale = makeCommit({ systemId: 'net:A', parents: [c1.id], snapshot: hash, why: 'устаревшая', what: '', ts: 3 });
     await expect(commitVersion({ hash, snapshot: snap }, stale, branch, c1.id, db)).rejects.toThrow(/ушла вперёд/);
     expect(await db.commits.count()).toBe(2);

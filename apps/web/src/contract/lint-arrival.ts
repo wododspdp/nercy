@@ -1,34 +1,34 @@
 /**
- * Б-291 / Б-290 / Б-11: КОГДА заявки реально доходят до шага — для L004 («людей 0, а заявки приходят»).
+ * WHEN items actually reach a step — for L004 ("0 people while items arrive").
  *
- * Раньше L004 сравнивал смену шага с приходом В СИСТЕМУ (`arrivalAt` источника): в черновике колл-центра «вторая
- * линия: с 0 до 9 людей 0» — но с 0 до 8 нет людей и у операторов, до второй линии ночью не доходит ничего (Б-291).
- * С маршрутами по времени суток (`when`) L004 молчал целиком (Б-290), у шагов общего пула — тоже (Б-11).
+ * Earlier L004 compared the step's shift with arrival INTO THE SYSTEM (the source's `arrivalAt`): in a call-centre draft "second
+ * line: 0 people from 0 to 9" — but from 0 to 8 the operators have no people either, and nothing reaches the second line at night.
+ * With time-of-day routes (`when`) L004 was silent altogether, and so it was for shared-pool steps.
  *
- * Здесь — окна прихода по времени, без чисел потока: множество моментов, в которые на узел МОЖЕТ прийти заявка.
- * Прогоняем по сети от входа на прямой оси времени [0; H) (система стартует пустой, как прогон), до неподвижной точки:
- *  · вход — моменты, где интенсивность профиля > 0 (класс со своим профилем — свой поток), минус закрытый календарь;
- *  · шаг — выпускает, только когда на нём есть люди (свои смены с перерывами; у шага пула — хоть один человек с
- *    навыком в смене, «по звонку» тоже считается); пришедшее без людей копится и выходит в первый же отрезок со
- *    сменой (дальше считаем, что очередь разобрана: загрузку здесь не знаем). Б-350: начатая работа доделывается —
- *    выпуск продлевается за конец смены и за конец прихода на опору длительности работы (среднее·(1 + 2·cv));
- *    `finishQueue` (сколько дорабатывают очередь, без загрузки не знаем) — не дальше той же опоры;
- *  · дорога — сдвиг на время в пути (опора: среднее·(1 ± 2·cv)), партия — ещё ожидание рейса / таймаута;
- *  · fork — каждой ветви всё, что пришло; join — выпускает в моменты прихода ветвей;
- *  · ребро с окнами времени (`when`) пропускает только в своих окнах; ребро, закрытое классу, — не пропускает.
+ * Here — arrival windows in time, without flow numbers: the set of moments at which an item CAN arrive at a node.
+ * We propagate through the network from the entry on the straight time axis [0; H) (the system starts empty, like a run), to a fixed point:
+ *  · entry — moments where the profile rate > 0 (a class with its own profile is its own flow), minus the closed calendar;
+ *  · step — releases only while it has people (its own shifts with breaks; for a pool step — at least one person with
+ *    the skill on shift, "on call" counts too); what arrived without people accumulates and leaves in the very first interval with
+ *    a shift (after that we assume the queue is cleared: the load is unknown here). Started work is finished —
+ *    the release is extended past the shift end and past the arrival end by the support of the work duration (mean·(1 + 2·cv));
+ *    `finishQueue` (how long the queue is worked off, unknown without the load) — no further than the same support;
+ *  · road — a shift by the travel time (support: mean·(1 ± 2·cv)), a batch — plus waiting for a trip / timeout;
+ *  · fork — every branch gets all that arrived; join — releases at the moments branches arrive;
+ *  · an edge with time windows (`when`) passes only in its windows; an edge closed to a class does not pass.
  *
- * Чего здесь НЕТ (окна от этого только у́же реальных — L004 может промолчать, но не солжёт «заявки приходят» там,
- * где их нет — кроме дорог с очень длинным хвостом): задержек согласований / планёрок, повторов с паузой, записи
- * с опозданием, правил «придержать запуск», расписаний совместных ресурсов. Отрезок со сменой после накопления
- * помечен целиком — при длинной очереди хвост выпуска может уйти дальше (тоже у́же реального).
+ * What is NOT here (so the windows are only narrower than real — L004 may stay silent but will not lie "items arrive" where
+ * there are none — except roads with a very long tail): delays of approvals / stand-up meetings, retries with a pause, late
+ * appointments, "hold the start" rules, schedules of shared resources. An interval with a shift after accumulation
+ * is marked whole — with a long queue the release tail may go further (also narrower than real).
  *
- * Не сошлось (больше `MAX_ITER` проходов) или сеть не разобрать — `null`: вызывающий берёт прежнее поведение. Не сошёлся
- * только расчёт с хвостом работы (`spill`) — `spill` = `at` (ревью В3: иначе пропадал весь L004).
+ * No convergence (more than `MAX_ITER` passes) or the network cannot be parsed — `null`: the caller takes the earlier behaviour. If only
+ * the computation with the work tail (`spill`) did not converge — `spill` = `at` (otherwise all of L004 vanished).
  */
 import { calendarClosed, expandBreaks, inTimeWindows, type RateProfile } from '@ops/core';
 import { sourceRoute, SANDBOX_SINK, SANDBOX_DLQ, type SandboxNet, type SandboxStation, type SandboxEdge } from '../logic/sandbox.js';
 
-/** отрезки [a; b) по возрастанию, не пересекаются */
+/** intervals [a; b) in ascending order, non-overlapping */
 export type Iv = Array<[number, number]>;
 
 const EPS = 1e-9;
@@ -67,7 +67,7 @@ function minus(a: Iv, b: Iv, H: number): Iv {
 const same = (a: Iv, b: Iv): boolean => a.length === b.length && a.every(([x, y], k) => Math.abs(x - b[k]![0]) < 1e-7 && Math.abs(y - b[k]![1]) < 1e-7);
 const clip = (xs: Iv, H: number): Iv => norm(xs.map(([a, b]): [number, number] => [Math.max(0, a), Math.min(H, b)]));
 
-/** ступени «до until» (с периодом — по циклу) → отрезки, где значение > 0 */
+/** steps "until `until`" (with a period — over the cycle) → intervals where the value > 0 */
 function stepsOn(steps: Array<{ until: number; on: boolean }>, period: number | undefined, H: number, tailOn = false): Iv {
   const out: Iv = [];
   const last = steps[steps.length - 1]?.until ?? 0;
@@ -84,21 +84,21 @@ function stepsOn(steps: Array<{ until: number; on: boolean }>, period: number | 
 }
 
 function profileOn(p: RateProfile, H: number): Iv {
-  if (p.kind !== 'piecewise') return [[0, H]]; // синусоида: amp ≤ base — нули только в точках
+  if (p.kind !== 'piecewise') return [[0, H]]; // sinusoid: amp ≤ base — zeros only at points
   const steps = p.steps.map((s) => ({ until: s.until, on: s.rate > 0 }));
   const last = p.steps[p.steps.length - 1]!;
   if (p.after === 'repeat') return stepsOn(steps, last.until, H);
   return stepsOn(steps, undefined, H, p.after === 'hold' && last.rate > 0);
 }
 
-/** смена → отрезки, где в смене есть хоть кто-то (перерывы учтены; «по звонку» — доступен) */
+/** shift → intervals where at least someone is on shift (breaks counted; "on call" — available) */
 function staffOn(s: { steps: Array<{ until: number; servers: number; onCall?: unknown }>; period?: number; breaks?: Array<{ from: number; to: number; servers?: number }> }, H: number): Iv {
   const x = expandBreaks(s as Parameters<typeof expandBreaks>[0]);
   return stepsOn(x.steps.map((st) => ({ until: st.until, on: st.servers > 0 || (st as { onCall?: unknown }).onCall !== undefined })), x.period, H);
 }
 
 function gcd(a: number, b: number): number { while (b > 0) [a, b] = [b, a % b]; return a; }
-/** НОК периодов (с точностью до 1/1000); слишком длинный — наибольший период */
+/** LCM of the periods (to 1/1000 precision); too long — the largest period */
 function lcmOf(ps: number[]): number {
   const q = ps.filter((p) => p > 0).map((p) => Math.round(p * 1000));
   if (q.length === 0) return 0;
@@ -109,20 +109,20 @@ function lcmOf(ps: number[]): number {
 
 export interface ArrivalWindows {
   H: number;
-  /** окна прихода на узел (объединение по потокам) */
+  /** arrival windows at a node (the union over flows) */
   at: Record<string, Iv>;
   /**
-   * Б-350: то же, но выпуск шага продлён на хвост работы (начатое доделывается после конца смены / прихода). Шире
-   * `at`; части, которых нет в `at`, — только «доделанное к концу» (по DES — единицы заявок за недели).
+   * The same, but the step release is extended by the work tail (started work is finished after the shift / arrival end). Wider than
+   * `at`; the parts absent from `at` are only "finished towards the end" (by DES — a few items over weeks).
    */
   spill: Record<string, Iv>;
-  /** когда на шаге есть люди (свои смены / люди пула с навыком), закрытый календарь вычтен */
+  /** when the step has people (its own shifts / pool people with the skill), the closed calendar subtracted */
   staffed: Record<string, Iv>;
-  /** Б-11: то же без календаря — смены как они есть (для поиска часов «ни у кого нет смены») */
+  /** the same without the calendar — shifts as they are (to find the hours "nobody has a shift") */
   crew: Record<string, Iv>;
 }
 
-/** отрезки окна `when` на [0; H) */
+/** intervals of the `when` window on [0; H) */
 function whenOn(w: NonNullable<SandboxEdge['when']>, H: number): Iv {
   const out: Iv = [];
   for (let off = 0; off < H; off += w.period) {
@@ -139,17 +139,17 @@ function edgePasses(e: SandboxEdge, cid: string | undefined): boolean {
   if (e.classes !== undefined && (cid === undefined || !e.classes.includes(cid))) return false;
   const own = cid !== undefined && e.probByClass !== undefined && Object.hasOwn(e.probByClass, cid) ? e.probByClass[cid]! : e.prob;
   const tag = Object.values(e.probByTag ?? {}).some((v) => v > 0);
-  // ребро с окном может оказаться единственным открытым — движок берёт его и при весе 0
+  // an edge with a window may turn out to be the only open one — the engine takes it even with weight 0
   return own > 0 || tag || e.when !== undefined;
 }
 
 /**
- * выпуск шага по отрезкам: со сменой — то, что пришло, и накопленное без людей; без смены — копится.
- * Б-350: начатая работа доделывается (движок не отнимает её ни в конец смены, ни в обед, ни при закрытом календаре;
- * у «дорабатывающих очередь» `finishQueue` — тем более), и заявка, взятая в последний миг прихода, выходит позже.
- * Поэтому выпуск продлеваем за конец каждого отрезка начала работ на `tail` — опору длительности работы (как у
- * дороги: среднее·(1 + 2·cv), с самым медленным темпом и исполнителем). Хвост дальше опоры не берём: окна остаются
- * у́же реальных там, где очередь на шаге длинная (её без загрузки не знаем).
+ * the step release by intervals: with a shift — what arrived plus what accumulated without people; without a shift — it accumulates.
+ * Started work is finished (the engine does not take it away at the shift end, at lunch or under a closed calendar;
+ * with `finishQueue` — all the more so), and an item taken at the last moment of arrival leaves later.
+ * So the release is extended past the end of every work-start interval by `tail` — the support of the work duration (as for
+ * a road: mean·(1 + 2·cv), with the slowest pace and performer). The tail is not taken beyond the support: the windows stay
+ * narrower than real where the queue at the step is long (unknown without the load).
  */
 function stationOut(inp: Iv, staffed: Iv, H: number, tail: number): Iv {
   const cuts = [...new Set([0, H, ...inp.flat(), ...staffed.flat()])].filter((x) => x >= 0 && x <= H).sort((a, b) => a - b);
@@ -170,9 +170,9 @@ function stationOut(inp: Iv, staffed: Iv, H: number, tail: number): Iv {
 }
 
 /**
- * Б-350: опора длительности работы шага для потока `cid` — среднее·(1 + 2·cv) (как у дороги), умноженное на самый
- * медленный темп (`servicePace`, за ступенями — 1) и делённое на самую малую скорость человека пула с навыком шага.
- * Время класса — как в движке: своё у класса (`serviceMean` / `serviceCv`) — на всех шагах, иначе — шага.
+ * The support of the step's work duration for flow `cid` — mean·(1 + 2·cv) (as for a road), multiplied by the slowest
+ * pace (`servicePace`, beyond its steps — 1) and divided by the lowest speed of a pool person with the step's skill.
+ * The class time — as in the engine: the class's own (`serviceMean` / `serviceCv`) — at all steps, otherwise — the step's.
  */
 function serviceTail(net: SandboxNet, st: SandboxStation, cid: string | undefined): number {
   const entry = net.stations.find((s) => s.id === sourceRoute(net));
@@ -187,7 +187,7 @@ function serviceTail(net: SandboxNet, st: SandboxStation, cid: string | undefine
   return Number.isFinite(t) && t > 0 ? t : 0;
 }
 
-/** выпуск шага по отрезкам (прежний, без хвоста работы): со сменой — то, что пришло, и накопленное без людей; без смены — копится */
+/** the step release by intervals (the earlier one, without the work tail): with a shift — what arrived plus what accumulated without people; without a shift — it accumulates */
 function stationOutCore(inp: Iv, staffed: Iv, H: number, finishQueue: number): Iv {
   const cuts = [...new Set([0, H, ...inp.flat(), ...staffed.flat()])].filter((x) => x >= 0 && x <= H).sort((a, b) => a - b);
   const has = (xs: Iv, m: number): boolean => xs.some(([a, b]) => m >= a && m < b);
@@ -242,7 +242,7 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
     const H = 4 * Math.max(L, flat, 1) + delay;
     const closed = net.calendar !== undefined ? clip(calendarClosed(net.calendar), H) : [];
 
-    // смены шагов: свои или пул (хоть один человек с навыком)
+    // step shifts: its own or the pool (at least one person with the skill)
     const staffed: Record<string, Iv> = Object.create(null) as Record<string, Iv>;
     const crew: Record<string, Iv> = Object.create(null) as Record<string, Iv>;
     for (const st of net.stations) {
@@ -250,7 +250,7 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
       if (st.staffedBy === 'pool') {
         on = [];
         for (const r of people) {
-          if (r.skills[st.id] === undefined) continue; // скорость > 0 проверяет валидатор
+          if (r.skills[st.id] === undefined) continue; // speed > 0 is checked by the validator
           on = union(on, r.staffing === undefined ? [[0, H]] : staffOn(r.staffing, H));
         }
       } else on = st.staffing === undefined ? [[0, H]] : staffOn(st.staffing, H);
@@ -258,7 +258,7 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
       staffed[st.id] = minus(on, closed, H);
     }
 
-    // потоки: без классов — один; с классами — каждый класс (свой профиль или общий поток)
+    // flows: without classes — one; with classes — each class (its own profile or the shared flow)
     const mainOn = (): Iv => (prof !== undefined ? profileOn(prof, H) : net.source.lambda > 0 ? [[0, H]] : []);
     const streams: Array<{ cid: string | undefined; src: Iv }> = [];
     const cls = net.source.classes ?? [];
@@ -274,10 +274,10 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
     const jnById = new Map((net.joins ?? []).map((j) => [j.id, j] as const));
     const whenCache = new Map<SandboxEdge, Iv>();
     const entry = sourceRoute(net);
-    // ревью В3 (Б-350): узлы на петле (переделка, возврат). Хвост работы на петле прибавлялся на каждом проходе —
-    // окно росло на хвост за проход и при долгой паузе прихода не сходилось за MAX_ITER. На петле приход ограничиваем
-    // окнами без хвоста, продлёнными на сумму хвостов шагов ВЫШЕ по пути (кроме самого узла): каждый шаг прибавляет
-    // свой хвост один раз на выпуск; цепочки без петель — как были.
+    // nodes on a loop (rework, return). The work tail on a loop was added on every pass —
+    // the window grew by a tail per pass and with a long arrival pause did not converge within MAX_ITER. On a loop the arrival is limited
+    // to the windows without the tail, extended by the sum of the tails of the steps UPSTREAM (except the node itself): each step adds
+    // its tail once per release; chains without loops — as they were.
     const succ = (id: string): string[] => {
       const st = stById.get(id); if (st !== undefined) return st.out.map((e) => e.to);
       const tr = trById.get(id); if (tr !== undefined) return tr.out.map((e) => e.to);
@@ -285,7 +285,7 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
       const fk = fkById.get(id); if (fk !== undefined) return [...fk.branches];
       return [];
     };
-    /** куда доходит каждый узел (без него самого, если он не на петле) */
+    /** where each node reaches (without itself, unless it is on a loop) */
     const reach = new Map<string, Set<string>>();
     for (const id of [...stById.keys(), ...trById.keys(), ...jnById.keys(), ...fkById.keys()]) {
       const seen = new Set<string>(); const todo = succ(id);
@@ -299,8 +299,8 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
     const onLoop = (id: string): boolean => reach.get(id)?.has(id) === true;
     const tailOf = (st: SandboxStation, cid: string | undefined): number => Math.max(serviceTail(net, st, cid), st.finishQueue === true ? st.serviceMean : 0);
     /**
-     * окна прихода по всем потокам (и по каждому потоку — приход на узлы); `withTail` — Б-350: выпуск шага продлён на
-     * хвост работы; `base` — приход без хвоста по потокам (для узлов на петле)
+     * arrival windows over all flows (and per flow — arrival at nodes); `withTail` — the step release is extended by the
+     * work tail; `base` — arrival without the tail per flow (for nodes on a loop)
      */
     const run = (withTail: boolean, base?: Array<Map<string, Iv>>): { at: Record<string, Iv>; per: Array<Map<string, Iv>> } | null => {
       const at: Record<string, Iv> = Object.create(null) as Record<string, Iv>;
@@ -351,7 +351,7 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
           }
           for (const [id, xs] of next) if (!same(xs, inp.get(id) ?? [])) changed = true;
           for (const id of inp.keys()) if (!next.has(id)) changed = true;
-          // монотонно: окна только растут (накопленное не исчезает) — иначе неподвижной точки может не быть
+          // monotone: the windows only grow (what accumulated does not vanish) — otherwise there may be no fixed point
           for (const [id, xs] of inp) next.set(id, union(next.get(id) ?? [], xs));
           inp.clear();
           for (const [id, xs] of next) inp.set(id, xs);
@@ -364,9 +364,9 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
     const core = run(false);
     if (core === null) return null;
     const at = core.at;
-    // ревью В3: хвостовой расчёт не сошёлся — окна без хвоста (не null: иначе пропадает весь L004)
+    // the tail computation did not converge — the windows without the tail (not null: otherwise all of L004 vanishes)
     const spill = run(true, core.per)?.at ?? at;
-    // проверка, что inTimeWindows и whenOn говорят одно (дешёвая страховка от ошибки в окнах через полночь)
+    // a check that inTimeWindows and whenOn agree (a cheap guard against an error in windows across midnight)
     for (const e of whenCache.keys()) {
       const w = whenCache.get(e)!;
       for (const t of [0.25, e.when!.period / 2]) if (inTimeWindows(e.when!, t) !== w.some(([a, b]) => t >= a && t < b)) return null;
@@ -378,8 +378,8 @@ export function arrivalWindows(net: SandboxNet): ArrivalWindows | null {
 }
 
 /**
- * Где окно приёма шага пересекается с приходом: части [a; b) в координатах цикла (с периодом — по всем копиям
- * цикла на оси; без периода — только сама [a; b)). Пусто — в эти часы на шаг ничего не приходит.
+ * Where the step's intake window overlaps the arrival: parts of [a; b) in cycle coordinates (with a period — over all copies
+ * of the cycle on the axis; without a period — only [a; b) itself). Empty — nothing arrives at the step in these hours.
  */
 export function arrivingIn(w: ArrivalWindows, id: string, a: number, b: number, period: number | undefined): Iv {
   const xs = w.at[id] ?? [];
@@ -393,10 +393,10 @@ export function arrivingIn(w: ArrivalWindows, id: string, a: number, b: number, 
 }
 
 /**
- * Б-350: как `arrivingIn`, но часть прихода продлена на хвост работы выше по пути (`spill`): начатое доделывается после
- * конца смены, и заявка доходит до шага позже («с 18 до 22.3», а не «до 22»). Берём только отрезки `spill`, которые
- * касаются прихода `at`: окно, куда доходит лишь «доделанное к концу» (по DES — единицы заявок за недели), новой
- * находки не рождает. Прихода по `at` нет — пусто, как раньше.
+ * Like `arrivingIn`, but part of the arrival is extended by the work tail upstream (`spill`): started work is finished after
+ * the shift end, and an item reaches the step later ("from 18 to 22.3", not "to 22"). Only the `spill` intervals that
+ * touch the `at` arrival are taken: a window reached only by "finished towards the end" (by DES — a few items over weeks) gives
+ * no new finding. No arrival by `at` — empty, as before.
  */
 export function arrivingWithTail(w: ArrivalWindows, id: string, a: number, b: number, period: number | undefined): Iv {
   const core = arrivingIn(w, id, a, b, period);
@@ -406,8 +406,8 @@ export function arrivingWithTail(w: ArrivalWindows, id: string, a: number, b: nu
 }
 
 /**
- * Б-11: цикл смен людей пула с навыком шага — НОК их периодов; у кого-то смена без периода (после последней
- * ступени его нет до конца прогона) — `undefined`, цикла нет.
+ * The shift cycle of pool people with the step's skill — the LCM of their periods; if someone has a shift without a period (after the last
+ * step it is absent until the end of the run) — `undefined`, there is no cycle.
  */
 export function poolCycle(net: SandboxNet, stationId: string): number | undefined {
   const ps: number[] = [];
@@ -419,7 +419,7 @@ export function poolCycle(net: SandboxNet, stationId: string): number | undefine
   return ps.length === 0 ? 0 : lcmOf(ps);
 }
 
-/** дополнение отрезков на [a; b) */
+/** the complement of the intervals on [a; b) */
 export function gaps(xs: Iv, a: number, b: number): Iv {
   const out: Iv = [];
   let prev = a;

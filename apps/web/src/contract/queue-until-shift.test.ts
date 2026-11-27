@@ -1,11 +1,11 @@
 /**
- * Б-354 (решение владельца «а», 24.11.2026): на складе (PICK) и в банке (MANUAL) ночная очередь до утра — норма.
- * Это принятое допущение модели (`stations[].queueUntilShift`):
- *  • L004 у такого шага НЕ исчезает — те же находки на тех же путях, но с пометкой «принятое допущение» и причиной;
- *  • без пометки L004 прежний (контроль: пометка — не от заготовки, а от поля);
- *  • список допущений (А7) называет его — «условно»;
- *  • не физика: хэш сценария тот же, что без поля (числа движка — замки заготовок `template-lock.*`);
- *  • круг через файл поле сохраняет; мусор вместо текста — громкий отказ.
+ * Owner decision: at the warehouse (PICK) and at the bank (MANUAL) a night queue until morning is normal.
+ * It is an accepted model assumption (`stations[].queueUntilShift`):
+ *  • L004 at such a step does NOT vanish — the same findings on the same paths, but with the "accepted assumption" note and the reason;
+ *  • without the note L004 is the earlier one (a control: the note comes from the field, not from the template);
+ *  • the assumptions list names it — "conditional";
+ *  • not physics: the scenario hash is the same as without the field (engine numbers — the template locks `template-lock.*`);
+ *  • a round trip through a file keeps the field; garbage instead of text is a loud refusal.
  */
 import { describe, it, expect } from 'vitest';
 import { lintPackage, L004_ACCEPTED_MARK } from './lint.js';
@@ -28,16 +28,16 @@ describe('Б-354: «очередь до утра — норма» на скла�
       expect(st.queueUntilShift ?? '').toMatch(/\p{L}/u);
       const marked = l004(net).filter((i) => i.text.startsWith(`«${step}»`));
       const plain = l004(strip(net)).filter((i) => i.text.startsWith(`«${step}»`));
-      // не исчезло молча: те же находки на тех же путях
+      // it did not vanish silently: the same findings on the same paths
       expect(marked.length).toBeGreaterThan(0);
       expect(marked.map((i) => [i.level, i.path])).toEqual(plain.map((i) => [i.level, i.path]));
       for (const [k, i] of marked.entries()) {
         expect(i.text).toBe(`${plain[k]!.text} — ${L004_ACCEPTED_MARK} («${st.queueUntilShift}»)`);
         expect(i.hint).toContain('queueUntilShift');
       }
-      // контроль: без поля — прежний L004, без слова «допущение»
+      // a control: without the field — the earlier L004, without the word "assumption"
       for (const i of plain) { expect(i.text).not.toContain('допущение'); expect(i.hint).not.toContain('queueUntilShift'); }
-      // прочие шаги заготовки пометку не получили
+      // the other steps of the template did not get the note
       for (const i of l004(net).filter((x) => !x.text.startsWith(`«${step}»`))) expect(i.text).not.toContain(L004_ACCEPTED_MARK);
     });
 

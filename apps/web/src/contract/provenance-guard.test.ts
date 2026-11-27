@@ -1,11 +1,11 @@
 /**
- * U3-П2 (этап 7, критерий финала 3): СТОРОЖ ПРОИСХОЖДЕНИЯ — каждая команда `ops` на настоящих кейсах docs/cases/*;
- * число-вывод без интервала/источника и вне белого списка — провал. Белый список — `provenance-whitelist.ts`
- * (у каждой строки причина; известные дыры — `gap` с Б-номером). Полная матрица (тяжёлые команды на всех кейсах) —
+ * THE PROVENANCE GUARD — every `ops` command on the real cases in docs/cases/*;
+ * an output number without an interval/source and outside the whitelist is a failure. The whitelist is `provenance-whitelist.ts`
+ * (every row has a reason; known gaps are `gap` with a backlog id). The full matrix (heavy commands on all cases) is
  * `provenance-guard.slow.test.ts`.
  *
- * Чего тест НЕ доказывает: что интервал верен, что источник назван правильно; числа внутри текста (Markdown/HTML
- * страницы собственника, строки отчёта) не разбираются.
+ * What the test does NOT prove: that the interval is right, that the source is named correctly; numbers inside text (Markdown/HTML
+ * of the owner page, report lines) are not parsed.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -35,10 +35,10 @@ describe('U3-П2: механика сторожа', () => {
       e: { elasticity: 0.5, elasticitySe: 0.01 },
       f: { value: 4, ci: null, source: { kind: 'journal' } },
       g: { value: 4, point: 'count', source: { kind: 'computed', from: 'журнал' } },
-      h: { n: 10, lo: 1, hi: 9, width: 2 }, // гистограмма: lo/hi — границы, не интервал значения
-      i: { value: 4, source: { kind: 'assumption' } }, // ни ci, ни point
+      h: { n: 10, lo: 1, hi: 9, width: 2 }, // histogram: lo/hi are bounds, not an interval of the value
+      i: { value: 4, source: { kind: 'assumption' } }, // neither ci nor point
       j: { leadP95: 5 },
-      k: { hist: {}, mean: 3, sd: 2 }, // распределение заявок: sd — о разбросе заявок
+      k: { hist: {}, mean: 3, sd: 2 }, // the distribution of items: sd is about the spread of items
     };
     const cov = (p: string) => autoCover(leaf(d, p));
     expect(cov('.a.timePerPass')).toMatch(/сосед/);
@@ -47,7 +47,7 @@ describe('U3-П2: механика сторожа', () => {
     expect(cov('.b.lo')).toBe('край интервала');
     expect(cov('.c.diff')).toBe('значение с интервалом');
     expect(cov('.c.ciLo')).toBe('край интервала');
-    expect(cov('.c.mean')).toBeNull(); // ДИ строки — у разности, не у среднего варианта
+    expect(cov('.c.mean')).toBeNull(); // the row's CI belongs to the difference, not to the variant's mean
     expect(cov('.c.relDiff')).toBeNull();
     expect(cov('.d.mean')).toBe('значение ± разброс');
     expect(cov('.e.elasticity')).toMatch(/сосед/);
@@ -72,8 +72,8 @@ describe('U3-П2: механика сторожа', () => {
     expect([...r1.openGaps]).toEqual([0]);
     const r2 = guardDoc('run', { result: { leadP95: 5, leadP95Ci: { lo: 4, hi: 6 } } }, rows);
     expect(r2.uncovered).toEqual([]);
-    expect([...r2.closedGaps]).toEqual([0]); // поток добавил интервал — строку белого списка пора снять
-    expect(guardDoc('compare', { result: { leadP95: 5 } }, rows).uncovered).toHaveLength(1); // строка — только своей команды
+    expect([...r2.closedGaps]).toEqual([0]); // someone added the interval — time to remove the whitelist row
+    expect(guardDoc('compare', { result: { leadP95: 5 } }, rows).uncovered).toHaveLength(1); // a row applies only to its own command
   });
   it('интеграция с U3-П1: значение + noise {lo, hi} — форма; noise: null — нет (без ослабления)', () => {
     expect(autoCover(leaf({ b: { mean: 5, noise: { lo: 4, hi: 6 }, ranges: null } }, '.b.mean'))).toMatch(/noise/);
@@ -84,7 +84,7 @@ describe('U3-П2: механика сторожа', () => {
     const rows: WhiteRow[] = [{ cmd: 'diff', path: '.result.**', kind: 'input', why: 'тест', only: ['.result.a'] }];
     const r = guardDoc('diff', { result: { a: 1, b: 2 } }, rows);
     expect(r.uncovered.map((u) => u.path)).toEqual(['.result.b']);
-    // сами широкие строки белого списка: у каждой `**`-строки дыры/точного/счёта/части — список `only`
+    // the wide whitelist rows themselves: every `**` row of a gap/exact/count/part has an `only` list
     const wide = WHITELIST.filter((w) => w.path.includes('**') && ['gap', 'exact', 'count', 'part'].includes(w.kind) && !/\*\*\.[A-Za-z]+$/.test(w.path) && !/\.(pred|reps\[\]|timeline\[\]|hist)\.?\*\*/.test(w.path) && w.only === undefined);
     expect(wide.map((w) => `${w.cmd} ${w.path}`)).toEqual([]);
   });
@@ -93,8 +93,8 @@ describe('U3-П2: механика сторожа', () => {
     const check = ajv.compile({ $schema: 'https://json-schema.org/draft/2020-12/schema', $defs: schema.$defs, $ref: '#/$defs/provNum' } as object);
     expect(check({ value: 4, ci: { lo: 3, hi: 5 }, level: 0.95, source: { kind: 'journal', from: 'events.csv' } })).toBe(true);
     expect(check({ value: 7, point: 'count', source: { kind: 'computed', from: 'журнал' } })).toBe(true);
-    expect(check({ value: 4, source: { kind: 'journal' } })).toBe(false); // ни интервала, ни причины точки
-    expect(check({ value: 4, ci: null, point: 'exact', source: { kind: 'journal' } })).toBe(false); // одно из двух
+    expect(check({ value: 4, source: { kind: 'journal' } })).toBe(false); // neither an interval nor a reason for a point
+    expect(check({ value: 4, ci: null, point: 'exact', source: { kind: 'journal' } })).toBe(false); // one of the two
     expect(check({ value: 4, ci: null, source: { kind: 'guess' } })).toBe(false);
   });
 });
@@ -119,10 +119,10 @@ describe('🔴 U3-П2: сторож происхождения по всем к�
   it('каждое число вывода — с интервалом/источником или в белом списке с причиной', async () => {
     const { acc, tools, bad } = await runGuard(false);
     expect(guardProblems(acc, tools, bad).join('\n\n')).toBe('');
-    // для отчёта: сколько чисел покрыто формой, сколько — списком, сколько известных дыр
+    // for the report: how many numbers are covered by a form, how many by the list, how many known gaps
     const forms = [...acc.covered.values()].filter((v) => !/^(exact|count|input|meta|shape|part|gap):/.test(v)).length;
     const gaps = [...acc.covered.values()].filter((v) => v.startsWith('gap:')).length;
     expect(forms).toBeGreaterThan(20);
-    expect(gaps).toBeGreaterThan(0); // известные дыры названы, а не спрятаны
+    expect(gaps).toBeGreaterThan(0); // known gaps are named, not hidden
   }, 600_000);
 });

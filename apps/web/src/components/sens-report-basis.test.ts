@@ -32,7 +32,7 @@ const SMALL: SandboxNet = setMark({
   ],
 }, 'A.serviceMean', { tag: 'interview', lo: 0.5, hi: 0.8 });
 
-/** More levers than the limit: all numbers are measured, except the time of the LAST step ("tentative"). */
+/** More levers than the limit: all numbers are measured, except the time of the LAST step ("conditional"). */
 function wide(): SandboxNet {
   const n = 7;
   let net: SandboxNet = {

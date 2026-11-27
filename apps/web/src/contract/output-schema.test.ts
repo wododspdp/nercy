@@ -1,6 +1,6 @@
 /**
- * П1.5: схема вывода команд агента (`contract/output.schema.json`) — примеры в `contract/examples/output/` и ЖИВЫЕ
- * конверты каждой команды ей соответствуют; испорченный конверт схема отвергает (схема что-то стережёт).
+ * The output schema of agent commands (`contract/output.schema.json`) — the examples in `contract/examples/output/` and the LIVE
+ * envelopes of every command conform to it; the schema rejects a broken envelope (the schema guards something).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -17,7 +17,7 @@ const schema = JSON.parse(readFileSync(join(ROOT, 'output.schema.json'), 'utf8')
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 const check = ajv.compile(schema);
 const ok = (doc: unknown): string | true => (check(doc) ? true : ajv.errorsText(check.errors));
-/** как пишет CLI: NaN/±∞ строкой */
+/** as the CLI writes it: NaN/±∞ as a string */
 const asWritten = (d: OpsDoc): unknown => JSON.parse(JSON.stringify(d, (_k, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v)));
 
 const RUN = { net: 'n.json', out: '-', full: false, seed: 3, replications: 3, warmup: 100, horizon: 3000 };
@@ -77,7 +77,7 @@ describe('П1.5: contract/output.schema.json', () => {
     const bad = structuredClone(asWritten(docs[1]!)) as { result: { motivation: { roles: Array<{ verdict: unknown }> } } };
     bad.result.motivation.roles[0]!.verdict = 'плохо';
     expect(ok(bad)).not.toBe(true);
-    // Б-271: «не различимо» — законный вердикт схемы
+    // "indistinguishable" is a legitimate verdict of the schema
     const indistinct = structuredClone(asWritten(docs[1]!)) as typeof bad;
     indistinct.result.motivation.roles[0]!.verdict = 'indistinct';
     expect(ok(indistinct)).toBe(true);
@@ -130,7 +130,7 @@ describe('П1.5: contract/output.schema.json', () => {
   });
 
   it('П3/П9: блок robustness — живой переворот и разброс входа проходят схему; испорченный блок схема отвергает', async () => {
-    // база — быстрый мастер, вариант — два медленных; вилка потока переворачивает вердикт на верхнем краю
+    // base — one fast worker, variant — two slow ones; the flow range flips the verdict at the upper edge
     const mm = (servers: number, tau: number): SandboxNet => ({
       source: { lambda: 0.3, cv: 1, route: 'S1' },
       stations: [{ id: 'S1', serviceMean: tau, serviceCv: 1, servers, out: [{ to: SANDBOX_SINK, prob: 1 }] }],

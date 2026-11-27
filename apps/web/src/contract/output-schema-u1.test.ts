@@ -1,8 +1,8 @@
 /**
- * Б-600 / Б-683 (сливающий U1): новые выходы волны U1 описаны в `contract/output.schema.json` — ЖИВЫЕ конверты команд
- * (общий журнал событий в calibrate-journal, восстановленные работы, метрика прогноза по шаблону, ops calibrate --log,
- * «ждут место/прибор» в explain, ops apply-fit) проходят схему; испорченные — нет (схема что-то стережёт).
- * Вход — настоящие производители: визиты движка → общий журнал (eventsCsv), журнал бота-фикстура, кейс автосервиса.
+ * The newer outputs are described in `contract/output.schema.json` — LIVE command envelopes
+ * (the shared event journal in calibrate-journal, restored work items, the forecast metric by template, ops calibrate --log,
+ * "waiting for a place/server" in explain, ops apply-fit) pass the schema; broken ones do not (the schema guards something).
+ * The input comes from real producers: engine visits → the shared journal (eventsCsv), the bot journal fixture, the autoservice case.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ const ok = (doc: unknown): string | true => (check(doc) ? true : ajv.errorsText(
 const written = (d: unknown): any => JSON.parse(JSON.stringify(d, (_k, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v)));
 const FX = fileURLToPath(new URL('../cli/__fixtures__/', import.meta.url));
 
-/** клиника в минутах: M/M/1, приём 15 мин */
+/** a clinic in minutes: M/M/1, a 15-minute visit */
 const clinic = (mean = 15, assumed = false): SandboxNet => ({
   source: { lambda: 0.05, cv: 1, shape: 'gamma' },
   stations: [{ id: 'priem', label: 'Приём', serviceMean: mean, serviceCv: 1, shape: 'gamma', servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -42,7 +42,7 @@ async function cli(argv: string[]): Promise<{ code: number; doc: any }> {
 }
 
 describe('Б-600: calibrate-journal — общий журнал событий и восстановленные работы', () => {
-  // 20 работ по 30 мин + 5 с восстановленным концом (как в ops-journal-events.test)
+  // 20 work items of 30 min + 5 with a restored end (as in ops-journal-events.test)
   const ev = (i: number, workMin: number, restored?: JEvent['restored']): JEvent => {
     const a = Date.parse('2026-11-02T08:00:00Z') / 1000 + i * 3600;
     return { case: `k${i}`, step: 'Приём', by: 'Врач-1', arrival: a, start: a + 600, end: a + 600 + workMin * 60, ...(restored ? { restored } : {}) };

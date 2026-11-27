@@ -1,12 +1,12 @@
 /**
- * П1 шаг 1.6 — замок «метки сквозь цепочку»: пакет с метками всех видов → вариант → подгонка → оптимизация → отчёт.
+ * The "marks through the chain" lock: a package with marks of all kinds → variant → fit → optimisation → report.
  *
- * Ожидание считается НЕЗАВИСИМО от `carryMarks`: какие числа изменил каждый шаг, тест узнаёт сам — сравнением чисел
- * сети до и после шага (файлы, которые отдали команды CLI). Дальше:
- *   • число, которое ни один шаг не тронул, в отчёте — с той же меткой, что в исходном пакете (бит-в-бит);
- *   • тронутое — со следом: шаги по порядку, было → стало каждого шага, и метка ДО первого шага (вид, источники).
- * До П1.6 подгонка снимала источники («эксперт», «MES») и молча перенормировала соседнюю долю, вариант и оптимизация
- * не оставляли ни слова о том, кто поменял число, а отчёт перечислял лишь «Допущений 22: … и ещё 16».
+ * The expectation is computed INDEPENDENTLY of `carryMarks`: which numbers each step changed the test finds out itself — by comparing the
+ * network numbers before and after the step (the files the CLI commands returned). Then:
+ *   • a number no step touched is in the report with the same mark as in the source package (bit for bit);
+ *   • a touched one — with a trail: steps in order, was → became for each step, and the mark BEFORE the first step (kind, sources).
+ * Earlier the fit dropped the sources ("expert", "MES") and silently renormalised the neighbouring share, the variant and the optimisation
+ * left no word about who changed the number, and the report listed only "22 assumptions: … and 16 more".
  */
 import { describe, it, expect } from 'vitest';
 import { BUSINESS_TEMPLATES } from '../logic/business-templates.js';
@@ -22,7 +22,7 @@ import { opsReport } from '../cli/ops-more.js';
 const RUN: OpsRunArgs = { net: 'n.json', out: '-', full: false, seed: 3, replications: 3, warmup: 100, horizon: 3000 };
 const CREATED = { packageId: 'chain-1.6', createdAt: '2026-11-21T00:00:00Z' };
 
-/** Мастерская с метками всех видов: замер (2 источника, подтверждено), эксперт с вилкой, интервью, пробел, «решено», система с вилкой у доли. */
+/** A workshop with marks of all kinds: a measurement (2 sources, confirmed), an expert with a range, an interview, a gap, "decided", a system with a range at a share. */
 function startNet(): SandboxNet {
   let n: SandboxNet = BUSINESS_TEMPLATES.find((t) => t.id === 'biz-workshop')!.make();
   n = setMark(n, 'ORD.serviceMean', { tag: 'measured', sources: [{ kind: 'observation', note: 'хронометраж', date: '2026-11-10' }, { kind: 'document', note: 'регламент' }] });
@@ -31,15 +31,15 @@ function startNet(): SandboxNet {
   n = setMark(n, 'PACK.serviceMean', { tag: 'gap' });
   n = setMark(n, 'PACK.serviceCv', { tag: 'assumed', decided: true, source: 'решили на планёрке' });
   n = setMark(n, 'QC.to.MAKE', { tag: 'assumed', lo: 0.05, hi: 0.3, sources: [{ kind: 'system', note: 'MES' }] });
-  // «решено» у числа, которое потом тронет рычаг оптимизации
+  // "decided" on a number the optimisation lever will touch later
   n = setMark(n, 'MAKE.servers', { ...n.params!['MAKE.servers']!, decided: true });
   return {
     ...n,
     calibration: [{ metric: 'leadP50', target: 5, tol: 0.5 }],
     levers: [
-      // вариант: «замер», пробел и число эксперта (его потом двигает подгонка — след из двух шагов)
+      // variant: "measurement", a gap and the expert's number (the fit moves it later — a trail of two steps)
       { id: 'ordfix', cost: 10, ops: [{ set: 'ORD.serviceMean', value: 0.08 }, { set: 'PACK.serviceMean', value: 0.12 }, { set: 'MAKE.serviceMean', value: 2.2 }] },
-      // оптимизация выбирает из этих
+      // the optimisation chooses among these
       { id: 'hire', cost: 100, ops: [{ scale: 'MAKE.servers', by: 1.5 }] },
       { id: 'fastqc', cost: 30, ops: [{ set: 'QC.serviceMean', value: 0.15 }] },
     ],
@@ -48,13 +48,13 @@ function startNet(): SandboxNet {
 }
 
 const startPackage = (): string => JSON.stringify(migrate(JSON.parse(exportSandbox(startNet())), CREATED));
-/** Б-23: вариант пакета — снова пакет (было: файл конструктора); сеть шага — через обратную миграцию */
+/** a package variant is a package again (it used to be a constructor file); the step's network — through the reverse migration */
 const netOf = (text: string): SandboxNet => {
   const raw = JSON.parse(text) as { kind?: string };
   return importSandbox(raw.kind === PACKAGE_KIND ? JSON.stringify(unmigrate(raw as ModelPackage)) : text).net;
 };
 
-/** Что изменил шаг — по числам, не по меткам (независимо от реализации следа). */
+/** What a step changed — by numbers, not by marks (independent of the trail implementation). */
 function changedPaths(a: SandboxNet, b: SandboxNet): string[] {
   const paths = [...new Set([...markablePaths(a), ...markablePaths(b), ...Object.keys(a.params ?? {})])];
   return paths.filter((p) => {
@@ -89,9 +89,9 @@ describe('П1.6: метки сквозь цепочку вариант → по�
   it('нетронутые числа — та же метка, тронутые — след каждого шага и метка до него', async () => {
     const ch = await runChain();
     const n0 = ch.steps[0]!.before;
-    // каждый шаг что-то изменил — иначе замок ничего не стережёт на этом шаге
+    // every step changed something — otherwise the lock guards nothing at this step
     for (const s of ch.steps) expect(changedPaths(s.before, s.after).length, `шаг ${s.kind} ничего не изменил`).toBeGreaterThan(0);
-    // сценарий держит то, что стерегут мутации: число с двумя шагами и «решено», тронутое шагом
+    // the scenario holds what the mutations guard: a number with two steps and a "decided" one touched by a step
     expect(changedPaths(ch.steps[0]!.before, ch.steps[0]!.after)).toContain('MAKE.serviceMean');
     expect(changedPaths(ch.steps[1]!.before, ch.steps[1]!.after)).toContain('MAKE.serviceMean');
     expect(n0.params!['MAKE.servers']!.decided).toBe(true);
@@ -99,7 +99,7 @@ describe('П1.6: метки сквозь цепочку вариант → по�
     for (const s of ch.steps) for (const p of changedPaths(s.before, s.after)) {
       touched.set(p, [...(touched.get(p) ?? []), { kind: s.kind, from: markedNumber(s.before, p), to: markedNumber(s.after, p)! }]);
     }
-    // ожидаемые точки цепочки: замер и пробел — вариантом, эксперт и система — подгонкой, соседняя доля — вслед, интервью — рычагом
+    // expected chain points: the measurement and the gap — by the variant, the expert and the system — by the fit, the neighbouring share — following it, the interview — by the lever
     for (const p of ['ORD.serviceMean', 'PACK.serviceMean', 'MAKE.serviceMean', 'QC.to.MAKE', 'QC.to.PACK', 'MAKE.servers']) {
       expect(touched.has(p), `${p} не тронут цепочкой — сценарий замка разошёлся с ожиданием`).toBe(true);
     }
@@ -107,7 +107,7 @@ describe('П1.6: метки сквозь цепочку вариант → по�
     for (const [p, label] of Object.entries(ch.reportLabels)) {
       const t = touched.get(p);
       if (t === undefined) {
-        // нетронутое: метка отчёта = метка исходного пакета
+        // untouched: the report mark = the source package mark
         expect(label, p).toEqual(meaningOf(n0, p));
         continue;
       }
@@ -118,26 +118,26 @@ describe('П1.6: метки сквозь цепочку вариант → по�
         expect(e.to, `${p}: стало на шаге ${k}`).toBe(t[k]!.to);
         expect(e.note.length, `${p}: что сделано на шаге ${k}`).toBeGreaterThan(0);
       });
-      // метка ДО первого шага — та, что была в пакете
+      // the mark BEFORE the first step is the one that was in the package
       const m0 = start[p];
       expect(trail[0]!.was.tag, `${p}: прежний вид`).toBe(m0?.tag ?? null);
       expect(trail[0]!.was.sources, `${p}: прежние источники`).toEqual(m0?.sources);
-      // ревью П1.6 (LOW-11): без источников сравнение undefined с undefined пусто — тогда «источников не было» проверяется явно
+      // without sources a comparison of undefined with undefined is empty — then "there were no sources" is checked explicitly
       if (m0?.sources === undefined) expect(trail[0]!.was, `${p}: источников не было`).not.toHaveProperty('sources'); else expect(trail[0]!.was.sources!.length).toBeGreaterThan(0);
       if (m0?.decided === true) expect(trail[0]!.was.decided).toBe(true);
-      // новое число не замерено и не «решено»
+      // the new number is neither measured nor "decided"
       expect(label.status, p).not.toBe('confirmed');
       expect(label.source, `${p}: новое число — не замер`).not.toBe('measurement');
-      // число поставил шаг — это уже не пробел
+      // a step set the number — it is no longer a gap
       expect(label.status, `${p}: не пробел`).not.toBe('gap');
       expect(label.value, `${p}: число есть`).not.toBeNull();
       expect(label.confidence, p).not.toBe('decided');
-      // каждая запись следа — строкой в разделе отчёта
+      // every trail entry is a line in the report section
       for (const e of trail) expect(ch.reportLines, p).toContain(`  ↳ ${trailLine(e)}`);
     }
-    // все пути исходных меток — в отчёте (ни одна не выпала)
+    // all paths of the source marks are in the report (none dropped out)
     for (const p of Object.keys(start)) expect(ch.reportLabels[p], p).toBeDefined();
-    // и в Markdown — раздел меток
+    // and in Markdown — the marks section
     expect(ch.markdown).toContain('## Откуда числа (метки)');
   }, 600_000);
 

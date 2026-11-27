@@ -1,15 +1,15 @@
 /**
- * П1 шаг 1.8 — приёмка П1: агент ТОЛЬКО через CLI собирает «клинику» с нуля по тексту и пакету данных.
+ * Acceptance: an agent builds the "clinic" from scratch from a text and a data package, ONLY through the CLI.
  *
- * Вход агента — `contract/acceptance/clinic/description.md` + `data/measurements.json`. Записанный путь агента —
- * `scenario.json` (команды CLI по порядку) и пакеты `steps/*.json`, которые агент написал. Тест прогоняет каждую
- * команду через `opsMain` (тот же вход, что `pnpm ops …`) и сверяет код выхода и конверт.
+ * The agent's input — `contract/acceptance/clinic/description.md` + `data/measurements.json`. The recorded agent path —
+ * `scenario.json` (CLI commands in order) and the `steps/*.json` packages the agent wrote. The test runs every
+ * command through `opsMain` (the same entry as `pnpm ops …`) and checks the exit code and the envelope.
  *
- * Главный замок: модель, собранная агентом из текста и замеров, — бит-в-бит встроенная заготовка «клиника»
- * (`biz-clinic`): тот же хэш конфигурации движка. Метки — из замеров (не «условно» у ядра: readiness уверен).
+ * The main lock: the model the agent built from the text and measurements is bit for bit the built-in "clinic" template
+ * (`biz-clinic`): the same engine config hash. Marks come from measurements (the core is not "conditional": readiness is confident).
  *
- * Чего тест НЕ доказывает: что свежий агент без подсказок пройдёт этот путь сам — путь записан один раз (Claude в
- * роли агента, 21.11.2026). Доказано: путь существует целиком в CLI, каждый шаг даёт машинный ответ с кодом.
+ * What the test does NOT prove: that a fresh agent without hints will walk this path by itself — the path was recorded once (Claude in
+ * the agent role). Proven: the path exists entirely in the CLI, every step gives a machine answer with a code.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -40,10 +40,10 @@ describe('П1.8: приёмка — клиника только через CLI',
   });
 
   it('СЛЕПОЙ агент (21.11, без доступа к steps/ и заготовке) собрал ту же модель: отличия — только законные', () => {
-    // blind/clinic.json — пакет свежего агента, которому были доступны лишь описание, замеры, рецепты и CLI.
-    // Законные отличия: явный вход = первый шаг (то же по умолчанию), точка замера ожидания записи (вопрос владельца —
-    // «сколько ждут после времени записи»), слова в подписи ветки. Всё прочее — числа, шаги, смены, профиль,
-    // опоздания, доли — бит-в-бит заготовка.
+    // blind/clinic.json — the package of a fresh agent that had only the description, the measurements, the recipes and the CLI.
+    // Legitimate differences: an explicit entry = the first step (the same by default), the measurement point of appointment waiting (the owner's
+    // question — "how long do they wait after the appointment time"), the words in a branch label. Everything else — numbers, steps, shifts, profile,
+    // lateness, shares — is the template bit for bit.
     const blind = JSON.parse(readFileSync(join(A, 'blind', 'clinic.json'), 'utf8')) as ModelPackage;
     expect(checkPackageShape(blind).ok).toBe(true);
     const norm = (n0: SandboxNet): SandboxNet => {
@@ -67,7 +67,7 @@ describe('П1.8: приёмка — клиника только через CLI',
       expect(imp.net.params!['source.lambda']!.at, f).toBe(markedNumber(imp.net, 'source.lambda'));
       expect(markStale(imp.net, 'source.lambda'), f).toBe(false);
     }
-    // число модели не совпадает со значением метки — привязки нет, предупреждение остаётся
+    // the model number does not match the mark value — no binding, the warning stays
     const bad = JSON.parse(readFileSync(join(A, 'steps', '02-fixed.json'), 'utf8')) as ModelPackage;
     (bad.parameters['DOC.serviceMean']!.value as { value: number }).value = 0.5;
     const imp = importSandbox(JSON.stringify(unmigrate(bad)));

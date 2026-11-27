@@ -1,27 +1,27 @@
 /**
- * Б-14 / Б-18: поток на шаг для ρ (L005/L006) там, где раньше был только L014 «загрузка не проверена»:
- *  · приход по ПРОФИЛЮ — средняя λ профиля (а не `source.lambda`-ориентир) и пиковая λ;
- *  · ДОРОГИ, развилки (fork) и сборки (join) — уравнения потока по всем узлам, а не только по станциям.
+ * The flow onto a step for ρ (L005/L006) where earlier there was only L014 "load not checked":
+ *  · arrival by a PROFILE — the mean λ of the profile (not the `source.lambda` reference) and the peak λ;
+ *  · ROADS, forks and joins — flow equations over all nodes, not only over stations.
  *
- * Средняя ρ = λ̄·v·τ / c — закон сохранения: в установившемся режиме поток на шаг в среднем равен λ̄·v при любом
- * профиле и любых задержках (дорога, партия, ожидание сборки поток не создают и не теряют). Поэтому ρ̄ ≥ 1 —
- * очередь растёт без предела и при профиле. Пиковая λ — граница сверху для потока на ВХОД: на шаг дальше пик
- * приходит сглаженным очередями выше, поэтому «перегруз в пик» говорим только на шагах, куда поток идёт без
- * очереди выше по пути (вход, после дорог и развилок, после шагов с бесконечными приборами нет — только эти).
+ * Mean ρ = λ̄·v·τ / c is a conservation law: in steady state the flow onto a step equals λ̄·v on average for any
+ * profile and any delays (a road, a batch, waiting for a join neither create nor lose flow). So ρ̄ ≥ 1 means
+ * the queue grows without bound under a profile too. The peak λ is an upper bound for the flow at the ENTRY: further on, the peak
+ * arrives smoothed by the queues upstream, so "overload at the peak" is said only for steps the flow reaches without
+ * a queue upstream (the entry, after roads and forks; after steps with infinite servers — no, only these).
  *
- * Где эти формулы не держатся — причина для L014 (честно, а не выдуманная ρ):
- *  · профиль «после последней ступени — ноль» (`after: 'zero'`, по умолчанию): средняя зависит от горизонта;
- *  · у классов свой профиль и своё время обслуживания: смесь времён по долям `share` неверна;
- *  · сборка, к которой ведёт не ровно одна развилка, ветка, уходящая мимо сборки (заявка ждёт ветвь вечно),
- *    развилка внутри ветки другой развилки;
- *  · вместимость дороги (`capacity`): полная дорога отказывает или блокирует — поток теряется.
+ * Where these formulas do not hold is a reason for L014 (honestly, not an invented ρ):
+ *  · a profile "zero after the last step" (`after: 'zero'`, the default): the mean depends on the horizon;
+ *  · classes have their own profile and their own service time: a mix of times by the `share` values is wrong;
+ *  · a join that not exactly one fork leads to, a branch that bypasses the join (the item waits for the branch forever),
+ *    a fork inside a branch of another fork;
+ *  · road capacity (`capacity`): a full road refuses or blocks — flow is lost.
  */
 import { rateAt, type RateProfile } from '@ops/core';
 import { effectiveRetryProb, sourceRoute, SANDBOX_SINK, type SandboxNet, type SandboxEdge } from '../logic/sandbox.js';
 
 export type Flow = { v: Record<string, number>; lamMean: number; lamPeak: number; direct: Set<string> } | { why: string };
 
-/** средняя и пиковая λ потока входа; null — средняя не определена (профиль без повтора и без удержания) */
+/** the mean and peak λ of the entry flow; null — the mean is undefined (a profile without repeat and without hold) */
 function rates(net: SandboxNet): { mean: number; peak: number } | { why: string } {
   const cls = net.source.classes ?? [];
   const own = cls.filter((c) => c.profile !== undefined);
@@ -50,10 +50,10 @@ function rates(net: SandboxNet): { mean: number; peak: number } | { why: string 
     if (after === 'zero') return { why: 'приход по профилю без повтора (после последней ступени — ноль): средний поток зависит от горизонта' };
     let prev = 0; let area = 0;
     for (const s of p.steps) { area += s.rate * (s.until - prev); prev = s.until; cuts.add(s.until); }
-    mean += after === 'repeat' ? area / last.until : last.rate; // hold: в долгую — λ последней ступени
+    mean += after === 'repeat' ? area / last.until : last.rate; // hold: in the long run — the λ of the last step
     horizon = Math.max(horizon, last.until);
   }
-  // пик суммы — по серединам отрезков между всеми изломами (у синусоид — частая сетка), на нескольких циклах
+  // the peak of the sum — at the midpoints of the intervals between all breakpoints (for sinusoids — a fine grid), over several cycles
   const pts = [...cuts].sort((a, b) => a - b);
   let peak = constant;
   for (let rep = 0; rep < 2; rep++) {
@@ -66,7 +66,7 @@ function rates(net: SandboxNet): { mean: number; peak: number } | { why: string 
   return { mean, peak };
 }
 
-/** доля ребра для уравнений потока: само-петля с повторами — с уходом в DLQ (как `visitRatios`) */
+/** the edge share for the flow equations: a self-loop with retries — with the exit to the DLQ (as in `visitRatios`) */
 const edgeP = (from: string, e: SandboxEdge): number => (e.retry && e.to === from ? effectiveRetryProb(e.prob, e.retry.maxAttempts) : e.prob);
 
 export function flowVisits(net: SandboxNet): Flow {
@@ -83,9 +83,9 @@ export function flowVisits(net: SandboxNet): Flow {
   const ids = [...outs.keys(), ...forks.keys()];
   const idx = new Map(ids.map((id, i) => [id, i] as const));
 
-  // сборка ↔ развилка: из каждой ветви ровно эта сборка с вероятностью 1, других развилок по пути нет
+  // join ↔ fork: from every branch exactly this join with probability 1, no other forks on the way
   const joinOf = new Map<string, string>();
-  const inside = new Map<string, Set<string>>(); // сборка → узлы ветвей её развилки
+  const inside = new Map<string, Set<string>>(); // join → the branch nodes of its fork
   for (const [f, branches] of forks) {
     let target: string | undefined;
     for (const b of branches) {
@@ -100,11 +100,11 @@ export function flowVisits(net: SandboxNet): Flow {
         if (joins.has(id)) { if (hit !== undefined && hit !== id) return { why: 'ветка развилки ведёт к разным сборкам' }; hit = id; continue; }
         for (const e of outs.get(id) ?? []) if (e.prob > 0 && e.to !== SANDBOX_SINK) stack.push(e.to);
       }
-      if (hit === undefined) continue; // ветка без сборки — просто копия заявки
+      if (hit === undefined) continue; // a branch without a join — just a copy of the item
       const box = inside.get(hit) ?? new Set<string>();
       for (const id of seen) box.add(id);
       inside.set(hit, box);
-      // вероятность поглощения сборкой (итерация по ветке; петли возвратов сходятся)
+      // the probability of absorption by the join (iteration over the branch; return loops converge)
       const x = new Map<string, number>([...seen].map((id) => [id, joins.has(id) ? 1 : 0]));
       for (let it = 0; it < 20_000; it++) {
         let d = 0;
@@ -124,14 +124,14 @@ export function flowVisits(net: SandboxNet): Flow {
       joinOf.set(target, f);
     }
   }
-  // в сборку — только из ветвей её развилки
+  // into a join — only from the branches of its fork
   for (const j of joins) {
     if (!joinOf.has(j)) return { why: 'сборка без развилки' };
     const box = inside.get(j)!;
     for (const [id, es] of outs) if (!box.has(id) && es.some((e) => e.to === j && e.prob > 0)) return { why: 'в сборку ведёт ребро не из ветвей её развилки' };
   }
 
-  // уравнения: v_n − Σ v_m·p(m→n) − Σ_{fork∋n} v_F = [n = вход];  у сборки: v_J − v_F = 0
+  // equations: v_n − Σ v_m·p(m→n) − Σ_{fork∋n} v_F = [n = entry];  for a join: v_J − v_F = 0
   const n = ids.length;
   const A: number[][] = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i === j ? 1 : 0)));
   const b: number[] = new Array<number>(n).fill(0);
@@ -169,7 +169,7 @@ export function flowVisits(net: SandboxNet): Flow {
   const v: Record<string, number> = Object.create(null) as Record<string, number>;
   ids.forEach((id, i) => { v[id] = x[i]!; });
 
-  // «прямые» шаги: поток доходит без очереди выше — по пути от входа только дороги, развилки и сборки
+  // "direct" steps: the flow arrives without a queue upstream — only roads, forks and joins on the way from the entry
   const direct = new Set<string>();
   const stIds = new Set(net.stations.map((s) => s.id));
   const stack = [sourceRoute(net)];
@@ -179,7 +179,7 @@ export function flowVisits(net: SandboxNet): Flow {
     if (seen.has(id)) continue;
     seen.add(id);
     if (stIds.has(id)) { direct.add(id); continue; }
-    // партия копит и выпускает пачкой — мгновенный поток за ней не ограничен пиком входа
+    // a batch accumulates and releases in a bunch — the instantaneous flow behind it is not bounded by the entry peak
     if ((net.transits ?? []).some((t) => t.id === id && t.batch !== undefined)) continue;
     for (const br of forks.get(id) ?? []) stack.push(br);
     for (const e of outs.get(id) ?? []) if (e.prob > 0 && e.to !== SANDBOX_SINK) stack.push(e.to);

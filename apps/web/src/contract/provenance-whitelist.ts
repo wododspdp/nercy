@@ -1,40 +1,40 @@
 /**
- * U3-П2: БЕЛЫЙ СПИСОК сторожа происхождения (`provenance-guard.ts`). Сюда — только числа вывода, у которых нет формы
- * «интервал/источник» рядом, с причиной у КАЖДОЙ строки:
- *   · законные точки — exact (точное из данных), count (счётчик), input (эхо входа), meta (служебное), shape (описание
- *     распределения/ряда — разброс виден из самой формы), part (часть числа, у которого интервал есть рядом/выше);
- *   · ИЗВЕСТНЫЕ ДЫРЫ — `gap` + Б-номер: вывод без интервала, который НАДО чинить. Поток, добавивший интервал, увидит
- *     провал «дыра закрыта — снимите строку» и снимет её (так слияние с U3-П1 и др. — одна удалённая строка).
+ * THE WHITELIST of the provenance guard (`provenance-guard.ts`). Only output numbers that have no "interval/source" form
+ * next to them go here, with a reason on EVERY row:
+ *   · legitimate points — exact (exact from data), count (a counter), input (an echo of the input), meta (service data), shape (a description
+ *     of a distribution/series — the spread is visible from the form itself), part (a part of a number that has an interval next to it/above);
+ *   · KNOWN GAPS — `gap` + a backlog id: output without an interval that MUST be fixed. Whoever adds the interval will see
+ *     the failure "the gap is closed — remove the row" and remove it (so a merge costs one deleted row).
  *
- * Правило: новое число-вывод без формы и без строки здесь — провал сторожа. Строку gap без Б-номера тест не примет.
- * Пути — как печатает сторож: `[]` — элемент массива, `*` — ключ-словарь (id шага/человека/параметра), `**` — что угодно.
+ * The rule: a new output number without a form and without a row here fails the guard. The test rejects a gap row without a backlog id.
+ * Paths are as the guard prints them: `[]` — an array element, `*` — a dictionary key (step/person/parameter id), `**` — anything.
  */
 import type { WhiteRow } from './provenance-guard.js';
 
-/** Б-номера дыр (docs/backlog.md) */
-const RUN_CI = 'Б-920'; // ops run / scenes: главные метрики прогона — среднее по повторам без ДИ
-const MONEY = 'Б-921'; // деньги точкой (потери, деньги стыков/ролей, денежный вердикт)
-const DECOMP = 'Б-922'; // explain/report: разложения (причины ожидания, доли времени, отделы, роли) без ДИ
-const CMP_MEAN = 'Б-923'; // compare/agent-step/voi: среднее варианта без своего ДИ (ДИ — только у разности)
-const VOI_CI = 'Б-924'; // voi: EVPPI/потеря/доля переключения — без интервала по шуму прогона
-const JOURNAL_EST = 'Б-925'; // calibrate-journal: новое число модели из журнала — медиана/среднее без ДИ (только n)
-const MODULES = 'Б-926'; // модули П7 (воронка-формула, люди, проекты-CPM): числа от входа без вилок входа
-const MEASURE_HEUR = 'Б-700'; // «что измерить» — эвристика размах × вес (уже в бэклоге)
+/** backlog ids of the gaps */
+const RUN_CI = 'Б-920'; // ops run / scenes: the main run metrics — a mean over replications without a CI
+const MONEY = 'Б-921'; // money as a point (losses, money of hand-offs/roles, the money verdict)
+const DECOMP = 'Б-922'; // explain/report: breakdowns (waiting causes, time shares, departments, roles) without a CI
+const CMP_MEAN = 'Б-923'; // compare/agent-step/voi: the variant's mean without its own CI (only the difference has a CI)
+const VOI_CI = 'Б-924'; // voi: EVPPI/loss/switch share — without an interval for run noise
+const JOURNAL_EST = 'Б-925'; // calibrate-journal: a new model number from the journal — a median/mean without a CI (only n)
+const MODULES = 'Б-926'; // modules (the funnel formula, people, CPM projects): numbers from the input without input ranges
+const MEASURE_HEUR = 'Б-700'; // "what to measure" — the heuristic range × weight
 const P1 = 'U3-П1 чинит';
-const SINGLE_AT = 'Б-937'; // U3-П2 (интеграция): порог «держится на одном допущении» (single.items[].at) — точкой
-const RISKS = 'Б-938'; // ops risks: доля от вилок входа, сдвиг ожидания события — точкой
-const MONEY_ABC = 'Б-939'; // ops money: доли ABC без ДИ
-const TWIN_RHO = 'Б-1160'; // ops twin: лаг-1 связь окон модели — точкой
+const SINGLE_AT = 'Б-937'; // the "rests on one assumption" threshold (single.items[].at) — as a point
+const RISKS = 'Б-938'; // ops risks: the share from input ranges, the shift of the event expectation — as a point
+const MONEY_ABC = 'Б-939'; // ops money: ABC shares without a CI
+const TWIN_RHO = 'Б-1160'; // ops twin: the lag-1 correlation of model windows — as a point
 
 export const WHITELIST: readonly WhiteRow[] = [
-  /* ── всё ── */
+  /* ── all commands ── */
   { cmd: '*', path: '.code', kind: 'meta', why: 'код выхода процесса' },
   { cmd: '*', path: '.meta.**', kind: 'input', why: 'эхо входа и настроек прогона (файл, сид, R, окно, бюджет, единица) — источник = вход команды' },
 
-  /* ── ops run (и сцены — тот же результат прогона) ── */
+  /* ── ops run (and scenes — the same run result) ── */
   ...['run', 'scenes'].flatMap((cmd): WhiteRow[] => [
     { cmd, path: '.result.replications', kind: 'input', why: 'число повторов — настройка прогона' },
-    // ревью U3-П2 (п.2): `run --full` — сырые повторы, ряд по времени и контекст прогона
+    // `run --full` — raw replications, the time series and the run context
     { cmd, path: '.result.reps[].**', kind: 'shape', why: 'сырые повторы (--full): значения ОДНОГО повтора — разброс виден по самим повторам; вывод-оценка — агрегат выше' },
     { cmd, path: '.result.ctx.reps[].**', kind: 'shape', why: 'сырые повторы в контексте (--full) — значения одного повтора' },
     { cmd, path: '.result.timeline[].**', kind: 'shape', why: 'ряд по времени (--full): траектория очередей/загрузки по корзинам — описание, не оценка' },
@@ -100,10 +100,10 @@ export const WHITELIST: readonly WhiteRow[] = [
     { cmd, path: '.result.money.losses.lostCount', kind: 'gap', why: 'потерянных заявок за окно — счётчик прогона, усреднён по повторам: оценка модели без ДИ (ревью U3-П2 п.4)', b: RUN_CI },
     { cmd, path: '.result.money.losses.*', kind: 'gap', why: 'потери в деньгах (ожидание + потерянные) — точкой', b: MONEY, owner: P1 },
   ]),
-  // сцены: строка — сводка прогона сцены
+  // scenes: a row is the summary of a scene run
   { cmd: 'scenes', path: '.result.scenes[].*', kind: 'gap', why: 'сцена: p50/p95/выпуск — без ДИ (как ops run)', b: RUN_CI },
 
-  /* ── explain / report (общий разбор) ── */
+  /* ── explain / report (the shared analysis) ── */
   ...['explain', 'report'].flatMap((cmd): WhiteRow[] => [
     { cmd, path: '.result.bottleneck.rho', kind: 'gap', why: 'загрузка узкого места — без ДИ', b: DECOMP },
     { cmd, path: '.result.waitCauses.*', kind: 'gap', why: 'доли причин ожидания — без ДИ', b: DECOMP },
@@ -135,13 +135,13 @@ export const WHITELIST: readonly WhiteRow[] = [
     { cmd, path: '.result.motivation.**', kind: 'gap', why: 'роли: ожидание, доли — без ДИ', b: DECOMP, only: ['.result.motivation.roles[].entryWait', '.result.motivation.roles[].waitPerPass', '.result.motivation.roles[].waitShare'] },
     { cmd, path: '.result.mainFactor.bottleneckElasticity', kind: 'gap', why: 'эластичность узкого места — без СО (у главной — elasticitySe есть)', b: DECOMP },
   ]),
-  // U3-П2 (интеграция с U3-П1): деньги с интервалом (money-trust) — bands[].mean покрыт формой «значение + noise»
+  // money with an interval (money-trust) — bands[].mean is covered by the "value + noise" form
   { cmd: 'report', path: '.result.money.replications', kind: 'input', why: 'повторов для интервала денег' },
   { cmd: 'report', path: '.result.money.inputs[].value', kind: 'input', why: 'денежный вход модели (цена/ставка) — эхо входа; источник (source) и вилка lo/hi — рядом' },
   { cmd: 'report', path: '.result.labels.**', kind: 'input', why: 'метки чисел модели (значение, вилка) — эхо входа' },
   { cmd: 'report', path: '.result.decision.baseMean', kind: 'gap', why: 'среднее базы — без своего ДИ (ДИ — у разности)', b: CMP_MEAN },
 
-  /* ── сравнение (compare, report --vs, agent-step) ── */
+  /* ── comparison (compare, report --vs, agent-step) ── */
   ...([['compare', '.result'], ['report', '.result.decision'], ['agent-step', '.result.time'], ['agent-step', '.result.money']] as const).flatMap(([cmd, at]): WhiteRow[] => [
     { cmd, path: `${at}.rows[].mean`, kind: 'gap', why: 'среднее варианта — без своего ДИ (ДИ ciLo/ciHi — у разности с базой)', b: at.endsWith('money') ? MONEY : CMP_MEAN, ...(at.endsWith('money') ? { owner: P1 } : {}) },
     { cmd, path: `${at}.rows[].relDiff`, kind: 'part', why: 'разность в долях среднего базы — ДИ у разности (ciLo/ciHi рядом)' },
@@ -155,7 +155,7 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'report', path: '.result.decision.row.loss.share', kind: 'gap', why: 'доля потерянных — без ДИ', b: CMP_MEAN },
   ...(['compare', 'report'] as const).flatMap((cmd): WhiteRow[] => [
     { cmd, path: `${cmd === 'report' ? '.result.decision' : '.result'}.precision.reps`, kind: 'input', why: 'повторов' },
-    // U3-П2 (интеграция с U3-П1): «держится на одном допущении» у вердикта
+    // "rests on one assumption" at the verdict
     { cmd, path: `${cmd === 'report' ? '.result.decision' : '.result'}.single.checked`, kind: 'count', why: 'чисел с вилкой, проверенных по одному (точный счёт)' },
     { cmd, path: `${cmd === 'report' ? '.result.decision' : '.result'}.single.unchecked`, kind: 'count', why: 'чисел без проверки (без вилки, лимит, отказ края) — точный счёт' },
     { cmd, path: `${cmd === 'report' ? '.result.decision' : '.result'}.single.items[].at`, kind: 'gap', why: 'порог переворота вывода по одному числу — середина бисекции, скобка и шум прогона не выданы', b: SINGLE_AT },
@@ -230,7 +230,7 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'readiness', path: '.result.counts.*', kind: 'count', why: 'чисел модели по меткам' },
   { cmd: 'readiness', path: '.result.params[].value', kind: 'input', why: 'число модели — эхо входа с меткой (tag) рядом' },
   { cmd: 'readiness', path: '.result.unread[].value', kind: 'input', why: 'мёртвое число модели — эхо входа (Б-701)' },
-  /* readiness --voi и report (decisionVoi, U3-П1) — одна и та же форма VOI */
+  /* readiness --voi and report (decisionVoi) — one and the same VOI form */
   ...([['readiness', '.result.voi'], ['report', '.result.decisionVoi']] as const).flatMap(([cmd, at]): WhiteRow[] => [
     { cmd, path: `${at}.seed`, kind: 'input', why: 'сид' },
     { cmd, path: `${at}.R`, kind: 'input', why: 'повторов' },
@@ -250,7 +250,7 @@ export const WHITELIST: readonly WhiteRow[] = [
     { cmd, path: `${at}.joint.samples`, kind: 'input', why: 'наборов «все вилки сразу»' },
     { cmd, path: `${at}.joint.valid`, kind: 'count', why: 'посчитанных наборов' },
     { cmd, path: `${at}.**`, kind: 'gap', why: 'EVPPI/EVPI, потеря в точке, доля переключения — без интервала по шуму прогона и числу точек сетки', b: VOI_CI, only: [`${at}.items[].evppi`, `${at}.items[].evppiRel`, `${at}.items[].grid[].regret`, `${at}.items[].switchShare`, `${at}.joint.evpi`, `${at}.joint.evpiRel`, `${at}.joint.switchShare`] },
-    // U3-П2 (интеграция с U3-П1): стоп VOI, «держится на одном допущении», цена рычага
+    // the VOI stop, "rests on one assumption", the lever price
     { cmd, path: `${at}.stop.threshold.pct`, kind: 'input', why: 'порог существенности, % (--min-effect) — правило' },
     { cmd, path: `${at}.stop.threshold.value`, kind: 'gap', why: 'порог существенности в единицах метрики = % × среднее базы — среднее базы без ДИ', b: CMP_MEAN },
     { cmd, path: `${at}.single.checked`, kind: 'count', why: 'чисел с вилкой, проверенных по одному (точный счёт)' },
@@ -260,12 +260,12 @@ export const WHITELIST: readonly WhiteRow[] = [
     { cmd, path: `${at}.leverCost[].perWindow`, kind: 'input', why: 'цена рычага за окно = в неделю × окно / costs.unitsPerWeek — пересчёт входа' },
   ]),
 
-  /* ── directions (агент в пуле) ── */
+  /* ── directions (an agent in the pool) ── */
   { cmd: 'directions', path: '.result.rows[].*', kind: 'gap', why: 'направление: среднее — без своего ДИ', b: CMP_MEAN },
   { cmd: 'directions', path: '.result.**', kind: 'gap', why: 'направления: числа без интервала', b: CMP_MEAN, only: ['.result.materiality.minEffectPct', '.result.precision.display.*', '.result.precision.display.*.*', '.result.precision.reps', '.result.rows[].loss.share'] },
 
-  /* ── U3-П2 (интеграция): команды этапов 8–10 ── */
-  // ops risks (U3-П3): сценарии узла — {value, lo, hi} (форма); вход и счёт — точки
+  /* ── commands added to the hub later ── */
+  // ops risks: node scenarios — {value, lo, hi} (a form); the input and counts are points
   ...['seed', 'R', 'warmup', 'horizon', 'window', 'samples', 'defaultRel'].map((k): WhiteRow => ({ cmd: 'risks', path: `.result.${k}`, kind: 'input', why: 'настройка прогона рисков (сид, повторы, окно, миров, ±доля без вилки)' })),
   { cmd: 'risks', path: '.result.worlds', kind: 'count', why: 'миров посчитано' },
   { cmd: 'risks', path: '.result.worldsSkipped', kind: 'count', why: 'миров, не прошедших проверку сети' },
@@ -276,12 +276,12 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'risks', path: '.result.chaos.byNode[].cv', kind: 'input', why: 'cv узла в модели — вход; откуда — cvOrigin рядом' },
   { cmd: 'risks', path: '.result.chaos.byNode[].cvTwin', kind: 'input', why: 'cv двойника = cv × множитель — пересчёт входа' },
   { cmd: 'risks', path: '.result.events[].topNode.dWait', kind: 'gap', why: 'сдвиг ожидания на главном шаге события — разность средних без ДИ (ДИ — у gain рядом)', b: RISKS },
-  // ops money (U3-П4): деньги по слоям — значения {value, lo, hi}; доли ABC — без ДИ
+  // ops money: money by layers — values {value, lo, hi}; ABC shares — without a CI
   ...['seed', 'R', 'warmup', 'horizon'].map((k): WhiteRow => ({ cmd: 'money', path: `.result.${k}`, kind: 'input', why: 'настройка прогона' })),
   { cmd: 'money', path: '.result.economics.abc[].rows[].share', kind: 'gap', why: 'доля класса в итоге ABC — отношение средних без ДИ (значение класса value — с ДИ)', b: MONEY_ABC },
   { cmd: 'money', path: '.result.economics.abc[].rows[].stable', kind: 'shape', why: 'доля повторов, где класс в той же группе ABC — сама мера устойчивости по повторам' },
   { cmd: 'money', path: '.result.economics.cash[].terms.*', kind: 'input', why: 'условия оплаты (предоплата, отсрочка, безнадёжный долг) — вход модели; assumed рядом' },
-  // ops search (U3-П7): экран вариантов — ДИ разности diffLo/diffHi; среднее варианта без своего ДИ (как compare)
+  // ops search: the variants screen — the CI of the difference diffLo/diffHi; the variant's mean without its own CI (as in compare)
   { cmd: 'search', path: '.result.gate.threshold.*', kind: 'input', why: 'порог гейта рекомендаций (contract/search-gate.json) — правило' },
   { cmd: 'search', path: '.result.screen.seed', kind: 'input', why: 'сид' },
   { cmd: 'search', path: '.result.screen.R', kind: 'input', why: 'повторов' },
@@ -300,11 +300,11 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'search', path: '.result.screen.overBudget', kind: 'count', why: 'вариантов сверх бюджета событий' },
   { cmd: 'search', path: '.result.screen.events.budget', kind: 'input', why: 'бюджет событий — настройка' },
   { cmd: 'search', path: '.result.screen.events.spent', kind: 'meta', why: 'событий потрачено — служебное' },
-  // ops lab (U3-П11)
+  // ops lab
   { cmd: 'lab', path: '.result.knobs[].now', kind: 'input', why: 'значение ручки в модели сейчас — эхо входа' },
   { cmd: 'lab', path: '.result.cells', kind: 'count', why: 'сочетаний ручек' },
   { cmd: 'lab', path: '.result.cost', kind: 'meta', why: 'объём счёта (приходов клиентов) — служебное, для потолка --budget' },
-  // ops priors (U3-П9): счёт карточек и гейт отрасли
+  // ops priors: the card count and the industry gate
   { cmd: 'priors build', path: '.result.cases[].points', kind: 'count', why: 'чисел в карточке кейса' },
   { cmd: 'priors build', path: '.result.cases[].measured', kind: 'count', why: 'из них замеров' },
   { cmd: 'priors build', path: '.result.cases[].skipped', kind: 'count', why: 'пропущено чисел' },
@@ -318,7 +318,7 @@ export const WHITELIST: readonly WhiteRow[] = [
     { cmd, path: '.result.gate.counted', kind: 'count', why: 'засчитано кейсов' },
     { cmd, path: '.result.gate.need', kind: 'input', why: 'нужно кейсов — правило гейта' },
   ]),
-  // ops twin (U3-П8): полоса модели по окнам — форма; окна журнала — точные
+  // ops twin: the model band by windows — a form; the journal windows are exact
   { cmd: 'twin', path: '.result.period.windows', kind: 'count', why: 'окон журнала' },
   { cmd: 'twin', path: '.result.period.windowDays', kind: 'input', why: 'длина окна, сут (--window-days)' },
   { cmd: 'twin', path: '.result.run.**', kind: 'input', why: 'настройки прогона модели и единица времени', only: ['.result.run.replications', '.result.run.seed', '.result.run.warmup', '.result.run.horizon', '.result.run.windowsPerRep', '.result.run.modelUnit.unitsPerWeek', '.result.run.modelUnit.perHour'] },
@@ -331,17 +331,17 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'twin', path: '.result.series[].windows[].win', kind: 'count', why: 'номер окна' },
   { cmd: 'twin', path: '.result.series[].windows[].v', kind: 'exact', why: 'значение окна журнала — точное из данных' },
   { cmd: 'twin', path: '.result.series[].windows[].n', kind: 'count', why: 'событий в окне журнала' },
-  // ops draft (U3-П5): этапы конвейера — служебное; сверка с прошлым — факт журнала против модели с ДИ
+  // ops draft: pipeline stages — service data; the check against the past — the journal fact against the model with a CI
   { cmd: 'draft', path: '.result.stages[].code', kind: 'meta', why: 'код выхода этапа' },
   { cmd: 'draft', path: '.result.stages[].ms', kind: 'meta', why: 'время этапа, мс — служебное' },
   { cmd: 'draft', path: '.result.timing.totalMs', kind: 'meta', why: 'время всего конвейера, мс — служебное' },
   { cmd: 'draft', path: '.result.verified.rows[].log', kind: 'exact', why: 'факт отложенной части журнала — точный из данных (модель — с ДИ lo/hi рядом)' },
   { cmd: 'draft', path: '.result.gaps.nodes', kind: 'count', why: 'узлов черновика' },
   { cmd: 'draft', path: '.result.gaps.counts.*', kind: 'count', why: 'чисел черновика по видам пробелов (допущение, без метки, расхождение…)' },
-  // ops priors apply (U3-П9)
+  // ops priors apply
   { cmd: 'priors apply', path: '.result.items[].value', kind: 'input', why: 'значение приора отрасли из карточки — вход с источником (карточка, синтетика помечена)' },
   { cmd: 'priors apply', path: '.result.applied', kind: 'count', why: 'применено приоров' },
-  // ops field-questions / field-answers (U3-П6): задание полю по VOI и импорт ответов
+  // ops field-questions / field-answers: the field assignment by VOI and the import of answers
   { cmd: 'field-questions', path: '.result.plan.questions[].priority', kind: 'meta', why: 'очередь вопроса (1 — меняет выбор)' },
   { cmd: 'field-questions', path: '.result.plan.questions[].was.*', kind: 'input', why: 'число модели сейчас — эхо входа' },
   { cmd: 'field-questions', path: '.result.plan.questions[].asked', kind: 'gap', why: 'сколько наблюдений просить — из VOI sample.n (без интервала) или правило по умолчанию (askedFrom рядом)', b: VOI_CI },
@@ -353,10 +353,10 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'field-answers', path: '.result.import.applied[].n', kind: 'count', why: 'ответов принято по вопросу' },
   { cmd: 'field-answers', path: '.result.import.applied[].asked', kind: 'input', why: 'сколько просили — эхо задания' },
   { cmd: 'field-answers', path: '.result.import.diff[].before.value', kind: 'input', why: 'число модели до ответов — эхо входа' },
-  // ops ask (U3-П10): план — номера шагов; числа считают выполненные команды (их конверты — под сторожем отдельно)
+  // ops ask: the plan — step numbers; the numbers are computed by the executed commands (their envelopes are under the guard separately)
   { cmd: 'ask', path: '.result.plan.steps[].n', kind: 'count', why: 'номер шага плана' },
 
-  /* ── модули П7 ── */
+  /* ── modules ── */
   { cmd: 'funnel', path: '.result.formula.**', kind: 'gap', why: 'воронка по формуле — от входа без вилок входа', b: MODULES, only: ['.result.formula.classes[].revenueRate', '.result.formula.classes[].share', '.result.formula.classes[].winProb', '.result.formula.classes[].wonRate', '.result.formula.cycle', '.result.formula.cycleNoQueue', '.result.formula.leadTime', '.result.formula.leadTimeNoQueue', '.result.formula.maxRho', '.result.formula.revenueRate', '.result.formula.stages[].arrivalRate', '.result.formula.stages[].load', '.result.formula.stages[].reach', '.result.formula.stages[].rho', '.result.formula.stages[].sellers', '.result.formula.stages[].time', '.result.formula.stages[].wq', '.result.formula.winProb', '.result.formula.wip', '.result.formula.wipNoQueue', '.result.formula.wonRate'] },
   { cmd: 'funnel', path: '.result.sim.run.**', kind: 'input', why: 'настройки прогона' },
   { cmd: 'funnel', path: '.result.sim.littleGap', kind: 'meta', why: 'самопроверка закона Литтла' },
@@ -394,5 +394,5 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'project', path: '.result.load[].**', kind: 'shape', why: 'загрузка по корзинам — среднее и вероятность перегруза по прогонам Монте-Карло' },
 ];
 
-/** команды хаба без прогона сторожа — с причиной (пусто: все команды прогоняются) */
+/** hub commands without a guard run — with a reason (empty: all commands are run) */
 export const GUARD_EXEMPT: Readonly<Record<string, string>> = {};

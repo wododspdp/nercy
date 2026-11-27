@@ -1,6 +1,6 @@
 /**
- * П1 шаг 1.1 — замок контракта: каждый валидный пример принят, каждый невалидный отклонён СВОЕЙ причиной.
- * «Отклонён» без причины — слабый замок: пример мог упасть по чужому правилу, а своё правило — сломано.
+ * The contract lock: every valid example is accepted, every invalid one is rejected for ITS OWN reason.
+ * "Rejected" without a reason is a weak lock: the example could fail on another rule while its own rule is broken.
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const ROOT = fileURLToPath(new URL('../../../../contract/examples/', import.meta
 const load = (dir: string, f: string): unknown => JSON.parse(readFileSync(join(ROOT, dir, f), 'utf8'));
 const files = (dir: string): string[] => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.json')).sort();
 
-/** невалидный пример → какая ошибка обязана быть среди причин (путь + ключевое слово [+ поле]) */
+/** an invalid example → which error must be among the reasons (path + keyword [+ field]) */
 const EXPECT: Record<string, Partial<ContractError>> = {
   'legacy-0x-kind.json': { path: '/kind', keyword: 'const' },
   'contract-major-2.json': { path: '/contractVersion', keyword: 'pattern' },
