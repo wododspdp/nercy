@@ -1,10 +1,22 @@
 # Nercy
 
-**A discrete-event simulator and command-line toolkit for designing business operations from data, with an interval and a source attached to every number it reports.**
+**Give this repository to your AI agent. It will map your operations, run the numbers, and tell you what is missing — and what it cannot claim yet.**
 
 ![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue) ![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-lightgrey)
 ![CI](https://img.shields.io/badge/CI-pending-lightgrey)
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
+
+Your business feels like a mess: work waits somewhere, people are busy but things are late, and everyone says "put an AI agent on it". Nercy is a toolkit your AI agent (Claude Code, Codex, Cursor, or a chat app over MCP) uses on your behalf:
+
+- **The method is the agent's skill.** It interviews you in a fixed order: boundaries of each step, exceptions, the map of work, where each performer (rule, script, agent, person) fits, and control that does not depend on someone watching. See [docs/method](docs/method/README.md).
+- **The simulator is the agent's tool.** Your answers and exports become a process model, and a discrete-event simulation shows where the queue is, what it costs, and what a change would do.
+- **The trust layer is the agent's guardrail.** Every number comes with an interval and a source. Unknowns stay unknown. "Recommend" appears only when the data supports it; otherwise you get a hypothesis and the name of the number to measure first.
+
+You answer questions, drop in exports and turn knobs. The agent shows a completeness score and the next few "quests" — the one question or file that would change the picture most.
+
+**Start here:** point your agent at [AGENTS.md](AGENTS.md) (or install [skills/nercy](skills/nercy/SKILL.md) as a skill). For a hands-on look without an agent, see the [Quickstart](#quickstart).
+
+**Honest limits.** Alpha, single maintainer. Every case shipped in this repository is synthetic: its numbers are labelled assumptions, not client data. The method has not yet been validated on a live business (see [docs/method](docs/method/README.md#limits)). A model built only from what you say is labelled as such, and Nercy says so instead of pretending to be sure.
 
 ## Why
 
@@ -138,7 +150,7 @@ Nercy builds on ideas from these projects and sits next to them:
 
 - **[SimPy](https://simpy.readthedocs.io/), [Ciw](https://ciw.readthedocs.io/), [salabim](https://www.salabim.org/)**: general DES libraries in Python. Nercy is narrower. It has a fixed business-process model format and a CLI whose outputs are checked for intervals and sources, where those libraries give you a general framework to write your own model in code.
 - **[Simod](https://github.com/AutomatedProcessImprovement/Simod) / [Prosimos](https://github.com/AutomatedProcessImprovement/Prosimos)**: discovery of BPMN simulation models from event logs, and their simulator. They are more mature in process mining. Nercy's data→model path is simpler, and it adds recommendation gates, value of information and a forecast registry on top.
-- **Text2Sim MCP**: DES exposed to LLMs over MCP, with confidence intervals. It has a similar motivation. Nercy is CLI-first today (an MCP server is on the roadmap) and puts more weight on provenance and gating than on breadth of model types.
+- **Text2Sim MCP**: DES exposed to LLMs over MCP, with confidence intervals. It has a similar motivation. Nercy is CLI-first, with an MCP server (`apps/mcp`) over the same commands, and puts more weight on provenance and gating than on breadth of model types.
 - **[Simio](https://www.simio.com/), [AnyLogic](https://www.anylogic.com/)**: mature commercial simulation suites, now with AI/MCP integrations, 3D and much wider modelling scope. Nercy is a small open alternative for the specific case of service and back-office processes. It does not try to compete on scope.
 
 ## Status & roadmap
@@ -157,7 +169,6 @@ Roadmap (no dates promised):
 
 - English CLI output (ru/en).
 - Readability: module split, English comments.
-- MCP server exposing the same commands and envelopes.
 - Plugins and industry packs (templates, adapters, priors cards).
 - Live cases and a public forecast registry, so the track record can be checked by anyone.
 
