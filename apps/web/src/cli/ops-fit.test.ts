@@ -1,6 +1,6 @@
 /**
- * П5.4 — `ops discover --fit-out / --plot`: форма времени работы по шагам (кандидаты, AIC, KS, хвост) и график
- * «журнал против подобранного». Схема (черновик) от флагов не меняется; с --holdout подбор — по обучающей части.
+ * `ops discover --fit-out / --plot`: service-time shape per step (candidates, AIC, KS, tail) and the "journal versus
+ * fitted" chart. The model draft does not change with the flags; with --holdout the fit uses the training part.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,9 +17,9 @@ import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from '../logic/sandbox.js
 const net: SandboxNet = {
   source: { lambda: 1, cv: 1 },
   stations: [
-    // A — гамма с cv 1 = экспонента (без shape движок берёт логнормаль)
+    // A — gamma with cv 1 = exponential (without shape the engine takes lognormal)
     { id: 'A', serviceMean: 0.5, serviceCv: 1, shape: 'gamma', servers: 1, out: [{ to: 'B', prob: 1 }] },
-    // B — логнормаль с большим разбросом: тяжёлый хвост
+    // B — lognormal with a large spread: heavy tail
     { id: 'B', serviceMean: 1.2, serviceCv: 2, servers: 3, out: [{ to: SANDBOX_SINK, prob: 1 }] },
   ],
 };
@@ -88,7 +88,7 @@ describe('П5.4: ops discover --fit-out / --plot', () => {
     const log: string[] = [];
     const code = await opsMain(['discover', join(dir, 'l.csv'), '--out', join(dir, 'd.json'), '--unit', 'hour', '--fit-out', join(dir, 'f.json'), '--plot', join(dir, 'f.svg')], (s) => log.push(s));
     expect(code).toBe(0);
-    // Б-330: в конверте (единственный вид, Б-263) подбор формы тоже пишется — раньше только с --legacy
+    // the shape fit is also written into the envelope (the only output form)
     expect(JSON.parse(readFileSync(join(dir, 'd.json'), 'utf-8')).net.stations).toHaveLength(2);
     const doc = JSON.parse(readFileSync(join(dir, 'f.json'), 'utf-8'));
     expect(doc.meta.tool).toBe('ops discover --fit-out');

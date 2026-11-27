@@ -1,8 +1,8 @@
 /**
- * Б-186 (ревью ветки fix-b189-lint, LOW): тупик прогона виден в CLI. Раньше `deadlock` ядра жил только в RunResult:
- * `ops run` на «двух своих станциях без буфера с возвратом» отдавал throughput 0 и p50 = NaN без слова «тупик».
- * Теперь — предупреждение `E_DEADLOCK` в `warnings` у run / explain / report (аддитивно: вид конверта прежний) и
- * рядом находка линтера L030 (Б-189) с рычагом. Без тупика предупреждения нет.
+ * A run deadlock is visible in the CLI. The core's `deadlock` flag lives only in RunResult: without surfacing it,
+ * `ops run` on "two own stations without a buffer and with a return loop" would print throughput 0 and p50 = NaN
+ * without the word "deadlock". So run / explain / report add an `E_DEADLOCK` warning to `warnings` (additive: the
+ * envelope shape is unchanged) next to linter finding L030 with a lever. No deadlock — no warning.
  */
 import { describe, it, expect } from 'vitest';
 import { simulate } from '@ops/core';
@@ -59,9 +59,9 @@ describe('E_DEADLOCK: тупик прогона в конверте', () => {
 });
 
 /**
- * Б-242 (ревью слияния 23.11, LOW): `ops scenes` терял тупик — строка сцены (SceneRow) несла только p50/p95/узкое
- * место. Теперь у строки со вставшим прогоном — `warnings` с тем же `E_DEADLOCK`, что у `ops run`, и в конверте
- * `warnings` — то же с путём сцены. Без тупика строки и конверт прежние (ключа `warnings` у строки нет).
+ * `ops scenes` must not lose a deadlock: a scene row (SceneRow) carries only p50/p95/bottleneck. A row whose run
+ * stalled gets `warnings` with the same `E_DEADLOCK` as `ops run`, and the envelope `warnings` repeat it with the
+ * scene path. Without a deadlock rows and envelope are unchanged (the row has no `warnings` key).
  */
 describe('E_DEADLOCK: тупик сцены в ops scenes', () => {
   const SET = JSON.stringify({ kind: 'ops-scenes', axes: [{ name: 'вариант', values: { 'как есть': [], 'медленнее': [{ scale: 'A.serviceMean', by: 1.5 }] } }] });

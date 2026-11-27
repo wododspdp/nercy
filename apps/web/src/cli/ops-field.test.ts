@@ -1,10 +1,10 @@
 /**
- * U3-П6 (этап 9): вопросы для поля и обратный импорт ответов — на настоящих моделях кейсов разных отраслей
- * (клиника, автосервис, склад-доставка, b2b-продажи, sales-team case без единицы времени). Ценность информации — настоящим
- * `ops readiness --voi` (`opsReadinessVoi` / CLI); бланк — настоящий выход `ops field-questions`, заполненный
- * синтетикой той же формы; импорт — настоящим `ops field-answers`.
+ * Field questions and the import of answers back — on real case models from different industries (clinic, car
+ * service, warehouse delivery, b2b sales, a sales-team case without a time unit). Value of information comes from the
+ * real `ops readiness --voi` (`opsReadinessVoi` / CLI); the form is real `ops field-questions` output filled with
+ * synthetic data of the same shape; the import is the real `ops field-answers`.
  *
- * Запуск: npx vitest run apps/web/src/cli/ops-field.test.ts --minWorkers=1 --maxWorkers=1
+ * Run: npx vitest run apps/web/src/cli/ops-field.test.ts --minWorkers=1 --maxWorkers=1
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
@@ -33,7 +33,7 @@ const netOf = (t: string): SandboxNet => (loadNet(t) as { net: SandboxNet }).net
 const W = { replications: 2, seed: 1, warmup: 100, horizon: 600 };
 const qargs = (file: string, extra: Partial<FieldQArgs> = {}): FieldQArgs => ({ nets: [file], out: '-', ...W, ...extra });
 
-/** Ответ исполнителя: синтетика той же формы, что бланк (значение в единице ответа). */
+/** Performer's answer: synthetic data of the same shape as the form (value in the answer unit). */
 function fill(plan: FieldPlan, o: { scale?: number; only?: string[]; take?: (q: FieldQuestion) => number } = {}): FieldRow[] {
   const s = o.scale ?? 1.2;
   const rows: FieldRow[] = [];
@@ -59,7 +59,7 @@ function fill(plan: FieldPlan, o: { scale?: number; only?: string[]; take?: (q: 
 }
 const toCsv = (rows: FieldRow[]): string => ['бланк;вопрос;№;значение;единица;дата;заметка', ...rows.map((r) => [r.blank, r.question, r.n, r.value, r.unit, r.date, r.note].join(';'))].join('\n');
 
-/** Независимая проверка «нет чисел модели»: дробные числа модели (как их печатают) не встречаются в документе. */
+/** Independent "no model numbers" check: fractional model numbers (as printed) do not occur in the document. */
 function modelNumbersIn(md: string, plan: FieldPlan): string[] {
   const hits: string[] = [];
   for (const q of plan.questions) for (const v of Object.values(q.was)) {
@@ -90,18 +90,18 @@ describe('U3-П6: ops field-questions — документ исполнител�
       const net = netOf(inputs[0]!.text);
       const plan = r.plan;
       expect(plan.questions.length).toBeGreaterThan(0);
-      // настоящий производитель: тот же расчёт ценности информации тем же путём
+      // the real producer: the same value-of-information calculation along the same path
       const ref = await opsReadinessVoi(inputs, { net: c.file, out: '-', ...W } as never);
       const order = voiOrder(ref.result!.voi).map((x) => x.path);
-      // порядок вопросов — порядок первых путей по ценности (каждый вопрос стоит там, где его первое число)
+      // question order = order of first paths by value (each question sits where its first number is)
       const firstIdx = plan.questions.map((q) => Math.min(...q.paths.map((p) => order.indexOf(p)).filter((i) => i >= 0)));
       expect(firstIdx.every((x) => x >= 0)).toBe(true);
       expect([...firstIdx].sort((a, b) => a - b)).toEqual(firstIdx);
-      // каждое число из порядка — в вопросе или в «не спрошено» с причиной (не молча)
+      // every number of the order is in a question or in "not asked" with a reason (never silently)
       const covered = new Set([...plan.questions.flatMap((q) => q.paths), ...plan.notAsked.map((n) => n.path)]);
       for (const p of order) expect(covered.has(p), p).toBe(true);
       for (const n of plan.notAsked) expect(n.why.length).toBeGreaterThan(10);
-      // документ: каждый вопрос с кем/что/сколько/формой; ни утечек, ни чисел модели, ни путей
+      // document: every question with who/what/how many/form; no leaks, no model numbers, no paths
       const md = r.markdown;
       for (const q of plan.questions) {
         expect(md).toContain(`## ${q.id}. ${q.question}`);
@@ -115,13 +115,13 @@ describe('U3-П6: ops field-questions — документ исполнител�
       for (const q of plan.questions) for (const p of q.paths) expect(md.includes(p), p).toBe(false);
       expect(md).not.toMatch(/модел|формул|ценност|симуляц|VOI|EVPI|±|=|λ|σ|cv\b/i);
       for (const st of net.stations) if (st.label !== undefined && st.label.trim() !== st.id) expect(new RegExp(`(?<![\\w-])${st.id}(?![\\w-])`).test(md), st.id).toBe(false);
-      // бланк: строк — Σ min(наблюдений, предел), номер бланка и вопроса в каждой; разбирается обратно
+      // form: rows = Σ min(observations, limit), form and question number in each; parses back
       const f = parseFieldForm(r.form);
       expect('rows' in f).toBe(true);
       const rows = (f as { rows: FieldRow[] }).rows;
       expect(rows.length).toBe(plan.questions.reduce((a, q) => a + Math.min(q.asked, FIELD_PREFILL_MAX), 0));
       expect(rows.every((x) => x.blank === plan.blank && plan.questions.some((q) => q.id === x.question))).toBe(true);
-      // детерминировано: второй раз — бит-в-бит
+      // deterministic: the second time is bit-for-bit identical
       const again = await opsFieldQuestions(inputs, qargs(c.file));
       expect(JSON.stringify(again.result)).toBe(JSON.stringify(r));
     }, 600_000);
@@ -159,7 +159,7 @@ describe('U3-П6: план из настоящего отчёта voi — вет
     const stopped = fieldPlan(net, { ...live, stop: { stop: true, why: 'x' } }, { hoursPerUnit: 1 });
     expect(stopped.questions.every((q) => q.priority === 2)).toBe(true);
     expect(fieldMarkdown(stopped)).not.toContain('в первую очередь');
-    // лимит сетки (excluded kind limit) — после меняющих выбор, раньше «двигающих только итог»
+    // grid limit (excluded kind limit) — after choice-changing ones, before those "moving only the total"
     const lim = v.items.find((i) => i.path !== it0.path && /\.serviceMean$/.test(i.path))!;
     const withLimit: VoiReport = { ...live, items: live.items.filter((i) => i.path !== lim.path), excluded: [...v.excluded, { path: lim.path, kind: 'limit', why: 'лимит' }] };
     const pl = fieldPlan(net, withLimit, { hoursPerUnit: 1 });
@@ -170,7 +170,7 @@ describe('U3-П6: план из настоящего отчёта voi — вет
   it('пробелы черновика (gaps.json ops draft, формат U3-П5) — хвостом после ценности: не хватает → раньше; метрики сверки и вопросы выгрузки — «не спрошено»', async () => {
     const v = await getVoi();
     const sid = net.stations[0]!.id;
-    // формат — DraftGaps U3-П5 (ops-draft.ts, ветка u3p5): kind, nodes[].unknowns[{path, kind, …}]
+    // format — DraftGaps (ops-draft.ts): kind, nodes[].unknowns[{path, kind, …}]
     const gapsFile = { kind: 'ops-architect/draft-gaps', version: 1, model: 'm.json', journal: 'j.csv', nodes: [
       { node: sid, kind: 'step', unknowns: [
         { path: `${sid}.wq`, what: 'сколько ждут', why: 'не сошлось', kind: 'mismatch', source: 'backtest' },
@@ -196,9 +196,9 @@ describe('U3-П6: план из настоящего отчёта voi — вет
     const p = fieldPlan(net, v, { hoursPerUnit: 1, max: 1 });
     expect(p.questions.length).toBe(1);
     expect(p.notAsked.some((n) => /лимит вопросов \(1\)/.test(n.why))).toBe(true);
-    // человек «Иван Петров» в пуле, его имя — в подписи шага, о котором вопрос
-    // подпись шага — название бизнеса (её слова не имя, как на странице собственника); подпись этапа-задержки — нет:
-    // имя человека в ней ловит фильтр, вопрос в документ не идёт
+    // a named person is in the pool, and the name is in the label of the step the question is about;
+    // a step label is a business name (its words are not a person name, as on the owner page); a delay-stage label is
+    // not: the filter catches the person name in it and the question does not reach the document
     const all = fieldPlan(net, v, { hoursPerUnit: 1, max: 99 });
     const tq = all.questions.find((q) => q.node.kind === 'transit')!;
     expect(tq).toBeDefined();
@@ -252,7 +252,7 @@ describe('U3-П6: ops field-answers — ответы обратно в моде�
         expect(src[0]!.note).toMatch(new RegExp(`^замер в поле: ${a!.n} набл\\. `));
         expect(src[0]!.date).toMatch(/^2026-11-0\d$/);
       }
-      // время: среднее ответов (в единице ответа) × k
+      // time: mean of answers (in the answer unit) × k
       if (q.kind === 'duration' || q.kind === 'flow') {
         const xs = rows.filter((x) => x.question === q.id).map((x) => Number(x.value.replace(',', '.')));
         expect(a!.values[q.paths[0]!]!.value).toBeCloseTo(meanCi(xs).mean * q.k!, 4);
@@ -260,12 +260,12 @@ describe('U3-П6: ops field-answers — ответы обратно в моде�
     }
     expect(r.diff.length).toBeGreaterThan(0);
     for (const d of r.diff) expect(d.after.tag).toBe('measured');
-    // повторный импорт того же бланка в модель с ответами — ничего не меняет, текст модели бит-в-бит
+    // re-importing the same form into the model with answers changes nothing, the model text is bit-for-bit the same
     const again = opsFieldAnswers(netText!, questionsText, toCsv(rows), { modelFile: inp.file });
     expect(again.doc.result!.import.diff.filter((d) => JSON.stringify(d.before) !== JSON.stringify(d.after))).toEqual([]);
     expect(again.doc.result!.import.diff).toEqual([]);
     expect(again.netText).toBe(netText);
-    // числа, о которых не спрашивали, — как были
+    // numbers that were not asked about stay as they were
     const net0 = netOf(inp.text);
     const asked = new Set(plan.questions.flatMap((q) => q.paths));
     for (const p of Object.keys(net0.params ?? {})) if (!asked.has(p)) expect(net1.params?.[p]).toEqual(net0.params![p]);
@@ -286,12 +286,12 @@ describe('U3-П6: ops field-answers — ответы обратно в моде�
       { line: 906, blank: plan.blank, question: q0.id, n: '905', value: base[0]!.value, unit: q0.unit, date: '31.02.2026', note: '' },
       { line: 907, blank: plan.blank, question: q0.id, n: '', value: '', unit: q0.unit, date: '', note: '' },
     ];
-    // второй вопрос — одно наблюдение (меньше минимума)
+    // the second question has one observation (below the minimum)
     const one = fill(plan, { only: [q1.id], take: () => 1 });
     const all = [...base, ...bad, ...one];
     const { doc } = opsFieldAnswers(inp.text, questionsText, toCsv(all), { modelFile: inp.file });
     const r = doc.result!.import;
-    // номер строки в бланке: шапка — 1, строки — по порядку
+    // row number in the form: header is 1, rows follow in order
     const why = (line: number): string => r.rejectedRows.find((x) => x.line === all.findIndex((y) => y.line === line) + 2)?.why ?? '';
     expect(why(900)).toMatch(/«много» — нуж(но|ен)/);
     expect(why(901)).toMatch(/единица изменена/);
@@ -300,7 +300,7 @@ describe('U3-П6: ops field-answers — ответы обратно в моде�
     expect(why(904)).toMatch(/только заметка: «врач ушёл на обед/);
     expect(why(905)).toMatch(/повторена/);
     expect(why(906)).toMatch(/дата «31\.02\.2026» не разобрана/);
-    expect(r.rejectedRows.some((x) => x.line === all.findIndex((y) => y.line === 907) + 2)).toBe(false); // пустая заготовка — не ответ
+    expect(r.rejectedRows.some((x) => x.line === all.findIndex((y) => y.line === 907) + 2)).toBe(false); // an empty template row is not an answer
     expect(r.applied.map((a) => a.question)).toEqual([q0.id]);
     expect(r.notImported.find((x) => x.question === q1.id)!.why).toMatch(/наблюдений 1 — меньше 2/);
     for (const q of plan.questions.slice(2)) expect(r.notImported.find((x) => x.question === q.id)!.why).toMatch(/ответа нет/);
@@ -348,7 +348,7 @@ describe('U3-П6: ревью — единицы, устаревший план, 
   it('перевод единиц — независимым счётом: 30 мин → 0,5 ч модели; 3 ч → 3; поток 100 в день → λ × 100 / (λ̄·24)', async () => {
     await prep();
     const net0 = netOf(inp.text);
-    expect(plan.hoursPerUnit).toBe(1); // клиника: timeUnit hour
+    expect(plan.hoursPerUnit).toBe(1); // clinic: timeUnit hour
     const qm = plan.questions.find((q) => q.kind === 'duration' && q.unit === 'мин')!;
     const qh = plan.questions.find((q) => q.kind === 'duration' && q.unit === 'ч')!;
     const qf = plan.questions.find((q) => q.kind === 'flow')!;
@@ -360,8 +360,8 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     const net1 = netOf(netText!);
     expect(paramValue(net1, qm.paths.find((p) => p.endsWith('.serviceMean'))!)).toBeCloseTo(0.5, 9);
     expect(paramValue(net1, qh.paths.find((p) => p.endsWith('.meanTime'))!)).toBeCloseTo(3, 9);
-    // ожидалось в день по модели — среднее профиля прихода × 24 ч (профиль клиники — по часам, единица — час)
-    // независимо от кода: площадь ступенчатого профиля из файла кейса за сутки (последняя ступень — до 24 ч)
+    // expected per day by the model — mean of the arrival profile × 24 h (the clinic profile is hourly, the unit is an hour);
+    // independent of the code: area of the step profile from the case file over a day (the last step runs to 24 h)
     const steps = (JSON.parse(inp.text) as { source?: { profile?: { steps: Array<{ until: number; rate: number }> } }; model?: { source?: { profile?: { steps: Array<{ until: number; rate: number }> } } } });
     const st = (steps.model?.source ?? steps.source)!.profile!.steps;
     expect(st.at(-1)!.until).toBe(24);
@@ -380,7 +380,7 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     const { doc } = opsFieldAnswers(inp.text, JSON.stringify(d), toCsv(rows), { modelFile: inp.file });
     const r = doc.result!.import;
     expect(r.notImported.find((x) => x.question === q.id)!.why).toMatch(/единица времени модели изменилась/);
-    expect(r.applied.map((a) => a.question)).toEqual([qr.id]); // доли от единицы не зависят
+    expect(r.applied.map((a) => a.question)).toEqual([qr.id]); // shares do not depend on the unit
   }, 600_000);
 
   it('полностью чужой бланк — отказ, модель не записывается', async () => {
@@ -404,13 +404,13 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     d.result.plan.blank = 'other123';
     const half = fill(d.result.plan, { only: [q.id], take: (x) => Math.floor(x.asked / 2), scale: 2 });
     const second = opsFieldAnswers(first.netText!, JSON.stringify(d), toCsv(half), { modelFile: inp.file });
-    expect(second.doc.status).toBe('refused'); // ничего не перенесено
+    expect(second.doc.status).toBe('refused'); // nothing transferred
     expect(second.netText).toBeUndefined();
     expect(second.doc.warnings.some((w) => w.code === 'E_FIELD_NOT_IMPORTED' && w.text.startsWith(q.id) && /уже замерено другим источником/.test(w.text))).toBe(true);
   }, 600_000);
 
   it('ветки порядка и объёма на краях отчёта voi: ценность > 0 без смены выбора — в первую очередь; разброс «если будет время» не раздувает объём числа выбора', () => {
-    // край, который настоящий voi на кейсах не даёт стабильно (evppi > 0 при доле смены 0) — отчёт той же формы собран вручную
+    // an edge the real voi does not produce reliably on the cases (evppi > 0 with switch share 0) — a report of the same shape built by hand
     const net0 = netOf(inp.text);
     const a = 'THER'; const b = 'CARD';
     expect(net0.stations.some((s) => s.id === a) && net0.stations.some((s) => s.id === b)).toBe(true);
@@ -420,7 +420,7 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     } as unknown as VoiReport);
     const o = voiOrder(rep([{ path: `${a}.serviceMean`, evppi: 0.1, switchShare: 0, n: null }, { path: `${b}.serviceMean`, evppi: 0, switchShare: 0, n: null }]));
     expect(o.map((x) => x.priority)).toEqual([1, 2]);
-    // ревью слияния U3 (M2, стык П2×П6): переключение только пробой внутри вилки (--voi-interior) — VOI велит мерить первым → приоритет 1
+    // the choice switches only at a probe inside the range (--voi-interior) — VOI says measure first → priority 1
     const ri = rep([{ path: `${b}.serviceMean`, evppi: 0, switchShare: 0, n: null }, { path: `${a}.serviceMean`, evppi: 0, switchShare: 0, n: null }]);
     (ri.items[1] as { interiorSwitch?: unknown }).interiorSwitch = { value: 0.3, recommended: 'v1' };
     expect(voiOrder(ri).map((x) => [x.path, x.priority])).toEqual([[`${a}.serviceMean`, 1], [`${b}.serviceMean`, 2]]);
@@ -428,7 +428,7 @@ describe('U3-П6: ревью — единицы, устаревший план, 
     expect(p.questions.length).toBe(1);
     expect(p.questions[0]!.asked).toBe(4);
     expect(p.questions[0]!.priority).toBe(1);
-    // пробелы черновика: «не хватает» — раньше прочих, порядок внутри вида — как в файле
+    // draft gaps: "missing" comes before the rest, order within a kind follows the file
     const dg = draftGapPaths({ kind: 'ops-architect/draft-gaps', nodes: [{ node: a, kind: 'step', unknowns: [
       { path: `${a}.service`, kind: 'assumed' }, { path: `${b}.servers`, kind: 'missing' }, { path: `${a}.servers`, kind: 'missing' },
     ] }] });
@@ -517,7 +517,7 @@ describe('U3-П6: CLI целиком — readiness --voi → field-questions →
     expect(check(qd), JSON.stringify(check.errors)).toBe(true);
     expect(qd.result.voiFrom).toBe('file');
     expect(readFileSync(md, 'utf8')).toBe(qd.result.markdown);
-    // исполнитель заполнил бланк (тот, что выдан)
+    // the performer filled in the form (the one that was issued)
     const plan: FieldPlan = qd.result.plan;
     writeFileSync(join(dir, 'ответы.csv'), toCsv(fill(plan)), 'utf8');
     const outNet = join(dir, 'model-field.json');
@@ -528,14 +528,14 @@ describe('U3-П6: CLI целиком — readiness --voi → field-questions →
     expect(existsSync(outNet)).toBe(true);
     const v = await run(['validate', outNet]);
     expect(JSON.parse(v.out).status).toBe('ok');
-    // после замеров эти числа больше не «неизмеренные»: повторная ценность информации их не берёт
+    // after the measurements these numbers are no longer "unmeasured": a repeated value-of-information run skips them
     const voi2 = await opsReadinessVoi([{ text: readFileSync(outNet, 'utf8'), file: outNet }], { net: outNet, out: '-', ...W } as never);
     const measured = new Set(ad.result.import.applied.filter((x: { full: boolean }) => x.full).flatMap((x: { paths: string[] }) => x.paths));
     for (const it of voi2.result!.voi.items) expect(measured.has(it.path), it.path).toBe(false);
-    // вход не перезаписывается
+    // the input is not overwritten
     expect(parseFieldAArgs(['field-answers', model, '--questions', q, '--answers', form, '--net-out', model])).toMatchObject({ ok: false });
     expect(parseFieldQArgs(['field-questions', model, '--voi', voi, '--R', '3'])).toMatchObject({ ok: false });
-    // конверт voi от другой модели — отказ
+    // a voi envelope from another model is refused
     const other = await run(['field-questions', join(CASES, 'clinic/model.json'), '--voi', voi]);
     expect(JSON.parse(other.out).status).toBe('refused');
   }, 600_000);

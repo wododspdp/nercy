@@ -1,7 +1,7 @@
 /**
- * П7б: `ops funnel` и `ops staff-dynamics` — общий конверт (contract/output.schema.json), схемы входа
- * (contract/funnel.schema.json, contract/staff-dynamics.schema.json), примеры — живой выход бит-в-бит,
- * отказ на перегрузе, ошибки аргументов и чтения, метки → допущения.
+ * `ops funnel` and `ops staff-dynamics` — shared envelope (contract/output.schema.json), input schemas
+ * (contract/funnel.schema.json, contract/staff-dynamics.schema.json), examples equal live output bit for bit,
+ * refusal on overload, argument and read errors, marks → assumptions.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { validateFunnel } from '../logic/b2b-funnel.js';
 import { validateStaff } from '../logic/staff-dynamics.js';
 
 const ROOT = fileURLToPath(new URL('../../../../contract/', import.meta.url));
-// git на Windows выкладывает образцы с CRLF (autocrlf) — сравниваем по LF, как пишет команда
+// git on Windows checks samples out with CRLF (autocrlf) — compare by LF, as the command writes
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 const outSchema = ajv.compile(JSON.parse(read('output.schema.json')) as object);

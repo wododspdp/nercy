@@ -1,8 +1,8 @@
 /**
- * U3-П1 (этап 7, критерий 3 «ни одного вывода без интервала и источника»): деньги, «держится на одном допущении»,
- * стоп-критерий VOI с порогом из конфига, цена рычага в решении (Б-702), VOI в report --vs (Б-700), --date (Б-805).
- * Вход — настоящие кейсы `docs/cases/*` (ресторан, клиника, автосервис, b2b) через настоящие `ops report` /
- * `ops compare` / `ops readiness --voi` / `ops report --onepager`; метки — настоящим `setMark`.
+ * "No conclusion without an interval and a source": money, "rests on a single assumption", the VOI stop criterion with
+ * a threshold from the config, the lever price in the decision, VOI in report --vs, --date.
+ * The input is the real `docs/cases/*` cases (restaurant, clinic, car service, b2b) through the real `ops report` /
+ * `ops compare` / `ops readiness --voi` / `ops report --onepager`; marks are set by the real `setMark`.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const netOf = (t: string): SandboxNet => (loadNet(t) as { net: SandboxNet }).net
 const RUN = { out: '-', full: false, ...W } as const;
 const report = (net: SandboxNet): Promise<OpsDoc<ReportResult>> => opsReport(exportSandbox(net), 'model.json', { net: 'model.json', ...RUN });
 const band = (d: OpsDoc<ReportResult>, f: string) => d.result!.money!.bands.find((b) => b.field === f)!;
-const sp = (x: string): string => x.replace(/[\u00a0\u202f]/g, ' '); // разряды — неразрывным пробелом
+const sp = (x: string): string => x.replace(/[\u00a0\u202f]/g, ' '); // digit groups are separated by a non-breaking space
 const close = (a: number, b: number): void => { expect(Math.abs(a - b)).toBeLessThanOrEqual(1e-6 * Math.max(1, Math.abs(b))); };
 
 const REST = netOf(rd('restaurant/model.json').text);
@@ -39,14 +39,14 @@ describe('U3-П1: деньги отчёта — интервал и источн
     expect(p.noise!.lo).toBeLessThan(p.mean);
     expect(p.noise!.hi).toBeGreaterThan(p.mean);
     close(p.mean, band(doc, 'revenue').mean - band(doc, 'totalCost').mean);
-    // вилок у цен нет — интервала по ценам нет, и это сказано, а не точка
+    // prices have no ranges — there is no price interval, and that is said instead of printing a point
     expect(p.ranges).toBeNull();
     expect(p.assumedNoRange).toContain('costs.revenuePerUnit');
     expect(p.training).toContain('costs.costPerServer');
     const lines = doc.result!.sections.find((s) => s.title === 'Деньги за окно прогона')!.lines.map(sp);
     expect(lines.some((l) => /^Прибыль ≈ .*по повторам \(95 %, 3\) от .* до .*⚠ держится на допущениях \(по ним интервала нет\): допущение без вилки — costs\.revenuePerUnit; учебная цена — /.test(l))).toBe(true);
     expect(lines.some((l) => l.startsWith('Откуда цены:') && l.includes('выручка с заявки 3 200 RUB (costs.revenuePerUnit) — допущение, вилки нет') && l.includes('учебная цена тренажёра'))).toBe(true);
-    // потери (часы ожидания по своим ценам) — тоже с интервалом и источником
+    // losses (wait hours at own prices) also come with an interval and a source
     expect(lines.some((l) => /^Потери ≈ .*по повторам/.test(l))).toBe(true);
     expect(doc.result!.markdown).toContain('Откуда цены:');
   }, 120_000);
@@ -62,10 +62,10 @@ describe('U3-П1: деньги отчёта — интервал и источн
     close(p.ranges!.lo - p.mean, rev * (2800 / 3200 - 1));
     close(p.ranges!.hi - p.mean, rev * (3600 / 3200 - 1));
     expect(p.assumedNoRange).not.toContain('costs.revenuePerUnit');
-    // настоящий производитель: отчёт по модели с ценой на краю (без меток) — та же прибыль, что нижний край
+    // the real producer: a report on the model with the price at the edge (no marks) gives the same profit as the lower edge
     const edge = await report(withParam(REST, 'costs.revenuePerUnit', 2800));
     close(band(edge, 'profit').mean, p.ranges!.lo);
-    // потери — по цене часа ожидания (замер): края = те же потери × край / цена
+    // losses use the hourly wait price (measured): edges = the same losses × edge / price
     const L = band(doc, 'losses');
     close(L.ranges!.lo, L.mean * 200 / w);
     close(L.ranges!.hi, L.mean * 400 / w);
@@ -90,7 +90,7 @@ describe('U3-П1: деньги отчёта — интервал и источн
 
   it('метка цены: только своя цена файла; перебор краёв прогона цены не берёт (назван отказом)', () => {
     expect(paramValue(REST, 'costs.revenuePerUnit')).toBe(3200);
-    expect(paramValue(REST, 'costs.costPerServer')).toBeUndefined(); // учебная — в файле её нет
+    expect(paramValue(REST, 'costs.costPerServer')).toBeUndefined(); // the training price — the file does not have it
     expect(() => withParam(REST, 'costs.costPerServer', 5)).toThrow(/своей цены в файле нет/);
     expect(() => withParam(REST, 'costs.revenuePerUnit', -1)).toThrow();
     expect(paramValue(REST, 'lever.cook4.cost')).toBe(30000);
@@ -117,7 +117,7 @@ describe('U3-П1: «вывод держится на одном допущени
     expect(doc.status, JSON.stringify(doc.errors)).toBe('ok');
     const s = doc.result!.single;
     expect(s.kind).toBe('holds-on');
-    // каждое названное — настоящий переворот того же compare (по одному), неизмеренное
+    // every named one is a real flip of the same compare (one at a time), unmeasured
     const flips = doc.result!.robustness.flips!.filter((c) => c.flips);
     expect(s.items.map((x) => x.path).sort()).toEqual([...new Set(flips.map((c) => c.path))].sort());
     expect(s.items[0]!.path).toBe('REG.serviceMean');
@@ -181,7 +181,7 @@ describe('U3-П1 (Б-702): цена рычага в решении --voi', () =>
     if ('refused' in time) throw new Error('отказ');
     expect(time.leverCost![0]).toMatchObject({ applied: false });
     expect(time.leverCost![0]!.why).toMatch(/--metric profit/);
-    // цена уже в ФОТ модели — не вычитается второй раз
+    // the price is already in the model payroll — not subtracted a second time
     const inModel = valueOfInformation(specs, { ...small, metric: 'profit', leverCosts: { v1: { ...lc.v1, inModel: true } } });
     if ('refused' in inModel) throw new Error('отказ');
     close(mean(inModel, 'v1'), mean(plain, 'v1'));
@@ -194,7 +194,7 @@ describe('U3-П1 (Б-702): цена рычага в решении --voi', () =>
       run: { scenarios: [{ id: 'v0', mean: 0, perRep: [0, 0] }, { id: 'v1', mean: diff, perRep: [diff, diff] }] },
     }) as unknown as ScenarioReport;
     const v = (c: number) => withLeverCost(rep(100, 60, 140), new Map([['v1', c]])).rows[1]!;
-    // нулевой интервал (ревью M2): точная пара (вердикт был «лучше») — по знаку; неточная с нулевым разбросом — «неразличимо»
+    // zero interval: an exact pair (verdict was "better") is judged by sign; an inexact one with zero spread is "indistinguishable"
     const zero = (verdict: string, c: number) => { const r = rep(100, 100, 100); (r.rows[1] as { verdict: string }).verdict = verdict; return withLeverCost(r, new Map([['v1', c]])).rows[1]!.verdict; };
     expect(zero('better', 150)).toBe('worse');
     expect(zero('better', 100)).toBe('indistinguishable');
@@ -213,10 +213,10 @@ describe('U3-П1 (Б-702): цена рычага в решении --voi', () =>
     expect(leverCostInModel(base, { ...base, stations: [{ ...base.stations[0]!, servers: 2 }] })).toBe(true);
     const noRate: SandboxNet = { ...base, stations: [{ ...base.stations[0]!, rate: undefined as never }] };
     expect(leverCostInModel(noRate, { ...noRate, stations: [{ ...noRate.stations[0]!, servers: 2 }] })).toBe(false);
-    // ревью M3: без ставки шага, но со своей ценой прибора в файле — ФОТ вырос, цена в модели
+    // no step rate but an own server price in the file — payroll grew, the price is in the model
     const own: SandboxNet = { ...noRate, costs: { costPerServer: 7 } };
     expect(leverCostInModel(own, { ...own, stations: [{ ...own.stations[0]!, servers: 2 }] })).toBe(true);
-    // ревью M3: шаг пула — людей шага ФОТ не читает
+    // a pool step — payroll does not read the step's people
     const pool: SandboxNet = { ...base, stations: [{ ...base.stations[0]!, staffedBy: 'pool' }], resources: [{ id: 'P', servers: 1 } as never] };
     expect(leverCostInModel(pool, { ...pool, stations: [{ ...pool.stations[0]!, servers: 2 }] })).toBe(false);
   });
@@ -235,17 +235,17 @@ describe('U3-П1 (Б-700): ops report --vs — «что измерить» по 
     const d = doc.result!.decision!;
     const voi = doc.result!.decisionVoi;
     expect(voi).toBeDefined();
-    // decision — бит-в-бит как у compare: VOI вне его
+    // decision — bit-for-bit as in compare: VOI is outside it
     expect('voi' in d).toBe(false);
     const measure = doc.result!.sections.find((s) => s.title === 'Что измерить дальше')!.lines;
     expect(measure[0]).toBe('По решению (ценность информации, как ops readiness --voi):');
-    // строка VOI «держится на одном допущении» (вилки ±25 % по умолчанию) — не в этом разделе (ревью M4)
+    // the VOI line "rests on a single assumption" (default ±25 % ranges) is not in this section
     expect(measure).toEqual(['По решению (ценность информации, как ops readiness --voi):', ...voi!.text.slice(1).filter((l) => l !== voi!.single?.text)]);
     expect(voi!.leverCost).toBeUndefined();
     expect(measure.some((l) => l.startsWith('Порог стопа: '))).toBe(true);
     const hold = doc.result!.sections.find((s) => s.title === 'На чём держится вывод')!.lines;
     expect(d.single.kind).toBe('holds-on');
-    expect(hold[0]).toBe(`${d.robustness.headline}.`); // первая строка прежняя
+    expect(hold[0]).toBe(`${d.robustness.headline}.`); // the first line is unchanged
     expect(hold[1]).toBe(`${d.single.text}.`);
     expect(hold[1]).toMatch(/^Вывод держится на допущении source\.lambda \(вилка 0\.2…0\.9, сейчас 0\.3; допущение\): при ≥ ≈0\.5\d* — «var\.json: неразличимо» вместо «хуже»/);
   }, 300_000);

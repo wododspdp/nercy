@@ -1,7 +1,7 @@
 /**
- * П1 шаг 1.5 — замки команд агента: explain, compare, diff, report, readiness; единый конверт; алиасы sweep / check-history.
- * Главный замок плана: `explain` на мастерской называет затор, причины ожидания долями и сильнейший рычаг ТЕМИ ЖЕ
- * числами, что «Сводка» (рендер экрана) и торнадо вкладки «Чувствительность».
+ * Locks for the agent commands: explain, compare, diff, report, readiness; the shared envelope; sweep / check-history aliases.
+ * The main lock: `explain` on the workshop names the bottleneck, the wait causes as shares and the strongest lever
+ * with THE SAME numbers as the summary screen (rendered) and the tornado of the sensitivity tab.
  */
 import { describe, it, expect } from 'vitest';
 import * as React from 'react';
@@ -28,7 +28,7 @@ const OVERLOAD: SandboxNet = {
   stations: [{ id: 'S1', serviceMean: 0.2, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
 };
 
-/** строка «Сводки» по ключу — из РЕНДЕРА экрана (не из той же функции, что CLI) */
+/** summary row by key — from the screen RENDER (not from the same function as the CLI) */
 function summaryRow(html: string, key: string): string | null {
   const m = new RegExp(`data-key="${key}"[^>]*>(.*?)</div>`).exec(html);
   return m === null ? null : m[1]!.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
@@ -40,10 +40,9 @@ describe('П1.5: ops explain — те же числа, что «Сводка» �
     expect(doc.status, JSON.stringify(doc.errors)).toBe('ok');
     expect(doc.code).toBe(0);
     const r = doc.result!;
-    // экран «Сводка» на том же состоянии хранилища, что оставил прогон explain
-    // экран «Сводка» на состоянии хранилища, которое оставил прогон explain: узкое место — из входа слоёв экрана
-    // (`buildLayerInput`, как `useLayerInput`), строки — функцией экрана, разметка — компонентом экрана.
-    // (SSR zustand берёт начальное состояние, поэтому подключённый компонент здесь не рендерится.)
+    // the summary screen on the store state left by the explain run: the bottleneck comes from the screen's layer input
+    // (`buildLayerInput`, like `useLayerInput`), rows from the screen's function, markup from the screen's component.
+    // (SSR zustand takes the initial state, so the connected component is not rendered here.)
     const s0 = useSandboxStore.getState();
     const h = runHeadline(s0.result!, s0.net, buildLayerInput(s0).bottleneckId);
     const html = renderToStaticMarkup(React.createElement(SystemSummaryView, { lines: h.lines, unitKnown: h.unitKnown, detail: null }));
@@ -51,13 +50,13 @@ describe('П1.5: ops explain — те же числа, что «Сводка» �
     expect(r.bottleneck?.id).toBe('MAKE');
     expect(summaryRow(html, 'bottleneck')).toContain(r.bottleneck!.label!);
     expect(summaryRow(html, 'bottleneck')).toContain(`загрузка ${Math.round(r.bottleneck!.rho! * 100)}%`);
-    // доли причин: сумма 1, и главная доля — то же число процентов, что в строке «Почему ждут»
+    // cause shares: sum is 1, and the main share is the same percentage as in the "why they wait" row
     const w = r.waitCauses!;
     expect(w.offShift + w.busy + w.blocked + w.other).toBeCloseTo(1, 12);
     expect(summaryRow(html, 'why-wait')).toContain(`все заняты — ${Math.round(w.busy * 100)}%`);
-    // строки «Сводки» — дословно
+    // summary rows — verbatim
     for (const l of r.headline) expect(summaryRow(html, l.key)).toContain(l.value);
-    // сильнейший рычаг — первый значимый в торнадо вкладки (те же настройки: сид, окно, R поля, ±10 %, вилки)
+    // the strongest lever is the first significant one in the tab's tornado (same settings: seed, window, field R, ±10 %, ranges)
     const st = useSandboxStore.getState();
     const top = tornadoTop(runTornado(st.net, tornadoCfg({ seed: RUN.seed!, R: st.replications, warmup: RUN.warmup!, horizon: RUN.horizon! })));
     expect(r.lever?.paramId).toBe(top!.param.id);
@@ -95,13 +94,13 @@ describe('П1.5: ops compare', () => {
     expect(r.precision.reps).toBe(4);
     expect(r.rows[1]!.verdict).toBe('better');
     expect(r.rows[1]!.mean).toBeLessThan(r.rows[0]!.mean);
-    // ревью П1.5 (LOW): предупреждения линтера по базе (пресет без меток — L007 одной строкой) — в выходе, как у explain
+    // linter warnings for the base (a preset without marks — L007 as one line) are in the output, as in explain
     expect(doc.warnings.map((w) => w.code)).toContain('L007_PARAM_NO_SOURCE');
   }, 120_000);
 
   it('Б1 (сквозная 24.11): большая модель (событий × R > бюджета главного потока) — compare не падает, переворот посчитан', async () => {
-    // форма private reference case: ~800 тыс. событий на повтор; при R=3 — 2,4 млн > SANDBOX_EVENT_BUDGET (2 млн). Основное
-    // сравнение бюджет не применяет, а пересчёт вердикта применял → «нет ни одного пригодного сценария» стеком.
+    // private reference case shape: a large model exceeds the event budget at R=3 > SANDBOX_EVENT_BUDGET (2M). The main
+    // comparison does not apply the budget, so the verdict recount must not either (it used to fail with "no usable scenario").
     const heavy: SandboxNet = {
       source: { lambda: 20, cv: 1, route: 'S1' },
       stations: [{ id: 'S1', label: 'Приём', serviceMean: 0.1, serviceCv: 1, servers: 3, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -125,21 +124,21 @@ describe('П1.5: ops compare', () => {
     const def = await by();
     const rel = def.rows[1]!.diff / def.rows[0]!.mean;
     expect(def.rows[1]!.relDiff).toBe(rel);
-    expect(rel * 100).toBeLessThan(-5); // сдвиг большой — порог по умолчанию (5 %) его пропускает
+    expect(rel * 100).toBeLessThan(-5); // the shift is large — the default threshold (5 %) lets it through
     expect(def.rows[1]).toMatchObject({ verdict: 'better', statVerdict: 'better' });
     expect(def.materiality).toEqual({ minEffectPct: 5, text: 'порог существенности 5 % от базы (--min-effect)' });
     expect(def.rows[0]).toMatchObject({ verdict: 'indistinguishable', statVerdict: 'indistinguishable' });
-    // порог выше сдвига — различимо, но не существенно; числа те же
+    // threshold above the shift — distinguishable but not material; the numbers are the same
     const pct = Math.ceil(-rel * 100) + 1;
     const hi = await by(pct);
     expect(hi.rows[1]).toMatchObject({ verdict: 'immaterial', statVerdict: 'better', diff: def.rows[1]!.diff, mean: def.rows[1]!.mean });
     expect(hi.materiality.text).toMatch(new RegExp(`^порог существенности ${pct} % от базы \\(--min-effect\\); различимо, но меньше порога — не существенно: b\\.json \\(−\\d+(,\\d)? %\\)$`));
-    // ровно на пороге — существенно (порог включительно)
+    // exactly at the threshold — material (the threshold is inclusive)
     expect((await by(-rel * 100)).rows[1]!.verdict).toBe('better');
   }, 120_000);
 
   it('ревью п.9: «держится» в compare — по тому же вердикту с порогом, что в строках', async () => {
-    // сцена robustness.test: два медленных против одного быстрого; при λ=0,3 вариант хуже на ~36 %, при λ=0,25 — на ~43 %
+    // the robustness.test scene: two slow against one fast; at λ=0.3 the variant is worse by ~36 %, at λ=0.25 by ~43 %
     const mm = (servers: number, tau: number): SandboxNet => ({
       source: { lambda: 0.3, cv: 1, route: 'S1' },
       stations: [{ id: 'S1', serviceMean: tau, serviceCv: 1, servers, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -211,7 +210,7 @@ describe('П1.5: ops diff', () => {
 describe('П1.5: ops readiness — «минимум для уверенного ответа»', () => {
   const marked = (net: SandboxNet, tag: 'measured' | 'interview' | 'assumed', skip?: string): SandboxNet => {
     const params: NonNullable<SandboxNet['params']> = { ...(net.params ?? {}) };
-    // Б-17 (U1 П3): время в пути дорог — тоже ядро правила
+    // road travel time is also part of the rule's core
     for (const p of ['source.lambda', ...net.stations.map((s) => `${s.id}.serviceMean`), ...(net.transits ?? []).map((t) => `${t.id}.meanTime`)]) if (p !== skip) params[p] = { tag };
     return { ...net, params };
   };
@@ -256,7 +255,7 @@ describe('П1.5: ops readiness — «минимум для уверенного 
     expect(doc.result!.confident).toBe(true);
     expect(doc.result!.unchecked).toEqual([]);
     expect(doc.warnings.filter((w) => w.code === 'R002_NOT_CHECKED')).toHaveLength(0);
-    // время в пути без замера — «не уверенно» ровно по нему
+    // travel time without a measurement — "not confident" exactly because of it
     const r = opsReadiness(exportSandbox(marked(workshop(), 'measured', `${ids[0]}.meanTime`)), 'ws.json').result!;
     expect(r.confident).toBe(false);
     expect(r.missing.map((m) => m.path)).toEqual([`${ids[0]}.meanTime`]);
@@ -300,7 +299,7 @@ describe('П1.5: CLI — разбор, stdout, алиасы, коды', () => {
       out = '';
       expect(await opsMain(['compare', f, f, '--metric', 'чушь'], () => {}, (s) => { out += s; })).toBe(2);
       expect(JSON.parse(out).errors[0].code).toBe('E_ARGS');
-      // п.9: порог существенности — только у compare/directions, 0…<100; печатается в журнал
+      // the materiality threshold exists only for compare/directions, 0…<100; it is printed to the log
       for (const bad of [['explain', f, '--min-effect', '5'], ['run', f, '--out', '-', '--R', '2', '--warmup', '100', '--horizon', '3000', '--min-effect', '5'], ['compare', f, f, '--min-effect', '100'], ['compare', f, f, '--min-effect', '-1'], ['directions', f, '--min-effect', '1,5']]) {
         expect(await opsMain(bad, () => {}, () => {}), bad.join(' ')).toBe(2);
       }
@@ -333,8 +332,8 @@ describe('П1.5: CLI — разбор, stdout, алиасы, коды', () => {
       writeFileSync(f, exportSandbox(tandem()));
       const o = join(dir, 'r.json');
       expect(await opsMain(['sweep', f, '--out', o, '--R', '2', '--warmup', '100', '--horizon', '3000'], () => {}, () => {})).toBe(0);
-      expect(Array.isArray(JSON.parse(readFileSync(o, 'utf8')).result.sweep)).toBe(true); // Б-12: конверт по умолчанию
-      // ревью П1.5 (LOW): --sweep у алиаса не дублируется; справка у алиаса
+      expect(Array.isArray(JSON.parse(readFileSync(o, 'utf8')).result.sweep)).toBe(true); // the envelope is the default
+      // --sweep is not duplicated for the alias; the alias has help
       expect(await opsMain(['sweep', f, '--sweep', '--out', o, '--R', '2', '--warmup', '100', '--horizon', '3000'], () => {}, () => {})).toBe(0);
       let help = '';
       expect(await opsMain(['sweep', '--help'], () => {}, (s) => { help += s; })).toBe(0);

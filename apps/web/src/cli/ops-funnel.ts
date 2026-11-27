@@ -1,13 +1,13 @@
 /**
- * П7 (часть Б): команды модулей «B2B-воронка» и «Люди в динамике» (план docs/plans/07-modules-b.md).
+ * Commands of the "B2B funnel" and "staff dynamics" modules.
  *
  *   ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]
  *   ops staff-dynamics <staff.json> [--out f] [--seed n] [--runs n]
  *
- * Конверт — общий (`envelope.ts`, contract/output.schema.json). Вход — contract/funnel.schema.json и
- * contract/staff-dynamics.schema.json; ошибки — машинные коды с путём и подсказкой. Числа без метки источника —
- * допущения «условно» (`result.assumptions`) и одно предупреждение `E_ASSUMED`.
- * Свой разбор аргументов — диспетчер `ops-run.ts` только перенаправляет сюда.
+ * The envelope is the shared one (`envelope.ts`, contract/output.schema.json). Input — contract/funnel.schema.json
+ * and contract/staff-dynamics.schema.json; errors are machine codes with a path and a hint. Numbers without a source
+ * mark are "conditional" assumptions (`result.assumptions`) plus one `E_ASSUMED` warning.
+ * Arguments are parsed here — the `ops-run.ts` dispatcher only forwards.
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -52,11 +52,11 @@ export function parseModuleArgs(argv: readonly string[]): { ok: true; args: Modu
   return { ok: true, args: { ...a, cmd, file: pos[0]!, out: out ?? '-' } as ModuleArgs };
 }
 
-/* ── метки и допущения ───────────────────────────────────────────────── */
+/* ── marks and assumptions ───────────────────────────────────────────── */
 
 export interface Assumption { path: string; status: 'условно' }
 
-/** все числовые листья входа (JSON Pointer), кроме служебных полей */
+/** all numeric leaves of the input (JSON Pointer), except service fields */
 function numberPaths(x: unknown, base = ''): string[] {
   if (typeof x === 'number') return [base];
   if (Array.isArray(x)) return x.flatMap((v, i) => numberPaths(v, `${base}/${i}`));
@@ -65,7 +65,7 @@ function numberPaths(x: unknown, base = ''): string[] {
   }
   return [];
 }
-/** число без метки — допущение «условно»; метка на объекте («/stages/0/work») покрывает его листья */
+/** a number without a mark is a "conditional" assumption; a mark on an object ("/stages/0/work") covers its leaves */
 function assumptionsOf(spec: { marks?: Record<string, unknown> }): Assumption[] {
   const marked = Object.keys(spec.marks ?? {});
   return numberPaths(spec).filter((p) => !marked.some((m) => p === m || p.startsWith(`${m}/`))).map((path) => ({ path, status: 'условно' as const }));
@@ -84,9 +84,9 @@ const isDoc = (x: unknown): x is OpsDoc => x !== null && typeof x === 'object' &
 
 export interface FunnelResult {
   formula: FunnelFormula;
-  /** прогон движка; null — `--no-sim` */
+  /** engine run; null — `--no-sim` */
   sim: FunnelSim | null;
-  /** формула против движка: поток выигранных, время цикла, Литтл */
+  /** formula versus engine: won-deal flow, cycle time, Little's law */
   agreement: { wonRateGap: number; wonRateZ: number; cycleGap: number | null; littleGap: number } | null;
   marks: FunnelSpec['marks'] | null;
   assumptions: Assumption[];
@@ -132,7 +132,7 @@ export function opsFunnel(text: string, file: string, o: { seed?: number; R?: nu
 
 export interface StaffResult {
   stationary: StaffStationary;
-  /** траектория; null — во входе нет `path` */
+  /** trajectory; null — the input has no `path` */
   path: StaffPath | null;
   marks: StaffSpec['marks'] | null;
   assumptions: Assumption[];
@@ -155,7 +155,7 @@ export function opsStaffDynamics(text: string, file: string, o: { seed?: number;
   return envelope('ok', meta, [], warnings, { stationary, path, marks: spec.marks ?? null, assumptions });
 }
 
-/* ── файловая обвязка ────────────────────────────────────────────────── */
+/* ── file plumbing ───────────────────────────────────────────────────── */
 
 function emit(doc: OpsDoc, out: string, log: (s: string) => void, stdout: (s: string) => void): number {
   const json = toJson(doc);

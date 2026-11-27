@@ -1,20 +1,20 @@
 /**
- * М6/М7/п.8 (сквозная private reference case 24.11): `ops migrate` — файл конструктора 0.x → пакет модели 1.0 с тем, что владелец
- * раньше дописывал руками в JSON:
+ * `ops migrate` — a 0.x designer file → a 1.0 model package with what the owner used to add to the JSON by hand:
  *
- *   ops migrate <net-0.x.json> --out <пакет.json> [--time-unit minute|hour|day|week] [--currency ₾]
- *                              [--meta <рядом.meta.json>] [--departments-draft]
+ *   ops migrate <net-0.x.json> --out <package.json> [--time-unit minute|hour|day|week] [--currency ₾]
+ *                              [--meta <sibling.meta.json>] [--departments-draft]
  *
- * - `--time-unit` → `costs.unitsPerWeek` (час — 168): итог перестаёт писать «ед. времени»; уже записанная другая
- *   единица — отказ (молча не переписываем).
- * - `--currency` → `costs.currency` — подпись денег (только подпись: ни одна цена не появляется и не меняется).
- * - `.meta.json` рядом с файлом (или `--meta`): метки чисел в форме `params` (как `net.params`: tag, lo, hi,
- *   sources) — переносятся тем же разбором, что импорт, только туда, где у числа метки нет; простые поля
- *   (строка/число/да-нет) — одним допущением «сведения построения»; вложенные объекты — названы, не перенесены.
- * - `--departments-draft` — черновик отделов по «семьям» шагов (`people[].family`): отдел на семью, человеку —
- *   семья, где у него больше навыков. Отдел — не физика: вход движка (и числа прогона) тот же.
+ * - `--time-unit` → `costs.unitsPerWeek` (hour — 168): the summary stops printing a generic "time unit"; a different
+ *   unit already recorded is refused (no silent rewrite).
+ * - `--currency` → `costs.currency` — the money label (label only: no price appears or changes).
+ * - `.meta.json` next to the file (or `--meta`): number marks in the `params` form (like `net.params`: tag, lo, hi,
+ *   sources) are transferred by the same parser as import, only where the number has no mark; simple fields
+ *   (string/number/boolean) become one "build information" assumption; nested objects are named, not transferred.
+ * - `--departments-draft` — a departments draft by step "families" (`people[].family`): one department per family, a
+ *   person goes to the family where they have the most skills. A department is not physics: the engine input (and
+ *   the run numbers) stay the same.
  *
- * Числа движка не трогаются: в модель входят только подписи и единица времени (`hashableNet` без описаний — тот же).
+ * Engine numbers are untouched: only labels and the time unit enter the model (`hashableNet` without descriptions is the same).
  */
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -30,10 +30,10 @@ const UNIT_WORD: Record<TimeUnit, string> = { minute: 'минута', hour: 'ч�
 export interface MigrateArgs {
   timeUnit?: TimeUnit;
   currency?: string;
-  /** текст сопроводительного `.meta.json` и имя файла */
+  /** text of the accompanying `.meta.json` and its file name */
   meta?: { text: string; file: string };
   departmentsDraft?: boolean;
-  /** для воспроизводимости (тесты); нет — имя файла и текущее время */
+  /** for reproducibility (tests); absent — file name and current time */
   packageId?: string;
   createdAt?: string;
 }
@@ -43,7 +43,7 @@ export interface MigrateResult {
   timeUnit: TimeUnit;
   timeUnitSource: 'file' | 'flag' | 'assumed';
   currency: string | null;
-  /** что сделано словами, по порядку */
+  /** what was done, in words, in order */
   changes: string[];
   meta: null | { file: string; adoptedMarks: string[]; keptMarks: string[]; unknownMarks: string[]; facts: string[]; notCarried: string[]; skipped: Array<{ field: string; why: string }> };
   departmentsDraft: null | Array<{ id: string; title: string; stations: string[]; people: string[] }>;
@@ -51,13 +51,13 @@ export interface MigrateResult {
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/** латиница/цифры для id отдела из названия семьи; пусто — d<n> */
+/** Latin letters/digits for a department id from the family name; empty — d<n> */
 const slug = (s: string, n: number): string => {
   const t = s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return t !== '' ? t : `d${n}`;
 };
 
-/** Черновик отделов по семьям шагов. Пусто — семей нет. Отделы уже есть — не трогаем (null). */
+/** Departments draft by step families. Empty — no families. Departments already exist — left alone (null). */
 export function departmentsDraftOf(net: SandboxNet, people: PeopleExport): MigrateResult['departmentsDraft'] {
   if ((net.departments ?? []).length > 0) return null;
   const fam = new Map<string, string>();
@@ -73,7 +73,7 @@ export function departmentsDraftOf(net: SandboxNet, people: PeopleExport): Migra
   const out = titles.map((t) => ({ id: idOf.get(t)!, title: t, stations: [...fam.entries()].filter(([, f]) => f === t).map(([s]) => s), people: [] as string[] }));
   for (const r of net.resources ?? []) {
     const count = new Map<string, number>();
-    // навык > 0 гарантирует импорт (навык 0 файл не принимает)
+    // skill > 0 is guaranteed by import (the file format rejects skill 0)
     for (const st of Object.keys(r.skills ?? {})) { const f = fam.get(st); if (f !== undefined) count.set(f, (count.get(f) ?? 0) + 1); }
     let best: string | null = null;
     for (const t of titles) if ((count.get(t) ?? 0) > 0 && (best === null || count.get(t)! > count.get(best)!)) best = t;
@@ -83,8 +83,8 @@ export function departmentsDraftOf(net: SandboxNet, people: PeopleExport): Migra
 }
 
 /**
- * Имя поля .meta.json, похожее на секрет или персональные данные: слово имени (camelCase / snake_case / kebab) из
- * списка — или «сильное» слово где угодно в имени (`apitoken`). Целыми словами: «hotel», «planning» — не «tel», не «inn».
+ * A .meta.json field name that looks like a secret or personal data: a word of the name (camelCase / snake_case /
+ * kebab) from the list — or a "strong" word anywhere in the name (`apitoken`). Whole words only: "hotel", "planning" are not "tel", "inn".
  */
 const SENSITIVE_WORD = /^(tokens?|keys?|apikey|secrets?|pass|passwords?|passwd|pwd|auth|authorization|cookies?|session|credentials?|bearer|e?mails?|phones?|tel|telephone|mobile|authors?|owners?|users?|username|login|names?|fullname|contacts?|address|iban|card|account|passport|inn|snils)$/;
 const SENSITIVE_PART = /(token|secret|password|passwd|apikey|cookie|credential|bearer|email)/;
@@ -97,12 +97,12 @@ const SENSITIVE_VALUE: Array<[RegExp, string]> = [
   [/(^|[^A-Za-z0-9])(sk-|gh[pousr]_|AIza|xox[abp]-)/, 'значение похоже на ключ API'],
   [/-----BEGIN/, 'значение похоже на закрытый ключ'],
   [/[^\s@]+@[^\s@]+\.[^\s@]+/, 'значение похоже на e-mail'],
-  [/^(?=(?:\D*\d){9})\+?[\d\s()-]+$/, 'значение похоже на телефон'], // ≥ 9 цифр: дата «2026-11-24» — не телефон
+  [/^(?=(?:\D*\d){9})\+?[\d\s()-]+$/, 'значение похоже на телефон'], // ≥ 9 digits: a date like "2026-11-24" is not a phone number
   [/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/, 'значение похоже на номер счёта (IBAN)'],
   [/^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_+/=-]{24,}$/, 'значение похоже на ключ или токен'],
 ];
 
-/** Причина не переносить поле .meta.json (секрет / персональные данные) или null. Значение в причину не попадает. */
+/** Reason not to transfer a .meta.json field (secret / personal data) or null. The value never gets into the reason. */
 export function sensitiveMetaField(key: string, value: unknown): string | null {
   if (sensitiveKey(key)) return 'имя поля';
   if (typeof value !== 'string') return null;
@@ -110,7 +110,7 @@ export function sensitiveMetaField(key: string, value: unknown): string | null {
   return null;
 }
 
-/** Чистая от ФС: текст 0.x (+ опции) → пакет 1.0 и словесный итог, либо отказ. */
+/** FS-free: 0.x text (+ options) → 1.0 package and a summary in words, or a refusal. */
 export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { doc: OpsDoc<MigrateResult>; pkgText?: string } {
   const meta = opsMeta('migrate', { file: basename(file), ...(a.timeUnit !== undefined ? { timeUnit: a.timeUnit } : {}), ...(a.currency !== undefined ? { currency: a.currency } : {}) });
   const refuse = (code: string, t: string, path = '/', hint?: string): { doc: OpsDoc<MigrateResult> } => ({ doc: envelope('invalid', meta, [issue(code, t, path, hint)]) });
@@ -124,7 +124,7 @@ export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { d
   const rawNet = raw['net'] as Record<string, unknown>;
   const fileParams = isObj(rawNet['params']) ? rawNet['params'] : {};
 
-  // метки из .meta.json — до импорта: их разбирает тот же импорт, что и метки файла
+  // marks from .meta.json — before import: they are parsed by the same import as the file's marks
   let metaRes: MigrateResult['meta'] = null;
   if (a.meta !== undefined) {
     let m: unknown;
@@ -141,7 +141,7 @@ export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { d
     const facts: string[] = []; const notCarried: string[] = []; const skipped: Array<{ field: string; why: string }> = [];
     for (const [k, v] of Object.entries(m)) {
       if (k === 'params') continue;
-      // ревью: .meta.json подхватывается сам — секрет или персональные данные открытым текстом в пакет не идут
+      // .meta.json is picked up automatically — a secret or personal data in plain text must not get into the package
       const why = sensitiveMetaField(k, v);
       if (why !== null) { skipped.push({ field: k, why }); continue; }
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') facts.push(`${k}=${String(v)}`);
@@ -155,8 +155,8 @@ export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { d
   for (const w of imp.warnings) warnings.push(warnIssue('E_IMPORT', w));
   const net: SandboxNet = structuredClone(imp.net);
   if (metaRes !== null) {
-    // метка, которую импорт отбросил (нет такого числа / битая форма), — не «перенесена»
-    // (импорт держит метку правильной формы и без числа — «NOPE.serviceMean»; такую из .meta.json не берём)
+    // a mark that import dropped (no such number / malformed) is not "transferred"
+    // (import keeps a well-formed mark even without a number — "NOPE.serviceMean"; such a mark is not taken from .meta.json)
     const lands = (p: string): boolean => net.params?.[p] !== undefined && paramValue(net, p) !== undefined;
     metaRes.unknownMarks = metaRes.adoptedMarks.filter((p) => !lands(p));
     for (const p of metaRes.unknownMarks) if (net.params?.[p] !== undefined) delete net.params[p];
@@ -168,7 +168,7 @@ export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { d
     if (metaRes.skipped.length > 0) warnings.push(warnIssue('E_META', `${metaRes.file}: не перенесены — похоже на секрет или персональные данные (значения не печатаем): ${metaRes.skipped.map((x) => `${x.field} (${x.why})`).join(', ')}`));
   }
 
-  // единица времени: из файла, из флага или допущение «час» (как у migrate)
+  // time unit: from the file, from the flag, or the "hour" assumption (as in migrate)
   const have = net.costs?.unitsPerWeek;
   const fileUnit = (Object.keys(TIME_UNIT_PER_WEEK) as TimeUnit[]).find((u) => TIME_UNIT_PER_WEEK[u] === have);
   let timeUnit: TimeUnit;
@@ -183,7 +183,7 @@ export function opsMigrateApply(text: string, file: string, a: MigrateArgs): { d
     timeUnit = 'hour'; timeUnitSource = 'assumed';
     warnings.push(warnIssue('E_TIME_UNIT', 'единица времени в файле не записана — принят час (допущение в пакете); задайте --time-unit, иначе итог пишет «ед. времени»', '/net/costs/unitsPerWeek'));
   }
-  // валюта — только подпись
+  // currency — label only
   const curHave = net.costs?.currency;
   if (a.currency !== undefined) {
     if (curHave !== undefined && curHave !== a.currency) return refuse('E_MIGRATE', `--currency ${a.currency}: в файле уже записана валюта «${curHave}» — молча не переписываем`, '/net/costs/currency');
@@ -245,10 +245,10 @@ export function parseMigrateArgs(argv: readonly string[]): Parsed {
   return { ok: true, file, out, a, ...(metaPath !== undefined ? { metaPath } : {}), noMeta };
 }
 
-/** сопроводительный файл рядом: `x.json` → `x.meta.json` */
+/** sibling file: `x.json` → `x.meta.json` */
 export const siblingMetaPath = (file: string): string => file.replace(/\.json$/i, '') + '.meta.json';
 
-/** Тот же файл? По настоящему пути (ссылки, «..») и без учёта регистра на Windows. */
+/** Same file? By the real path (links, "..") and case-insensitive on Windows. */
 export function samePath(a: string, b: string, platform: string = process.platform): boolean {
   const norm = (x: string): string => {
     let r = resolve(x);
@@ -264,7 +264,7 @@ export function opsMigrateMain(argv: readonly string[], log: (s: string) => void
   if (!p.ok) return fail(envelope('error', opsMeta('migrate'), [issue('E_ARGS', p.error)]));
   const outErr = p.out === '-' ? null : outPathError(p.out);
   if (outErr !== null) return fail(envelope('error', opsMeta('migrate'), [issue('E_ARGS', outErr)]));
-  // ревью: --out поверх входа стёр бы исходник 0.x (или его .meta.json) — отказ до чтения («-» с входом не совпадёт)
+  // --out over the input would erase the 0.x source (or its .meta.json) — refuse before reading ("-" never equals the input)
   {
     const metaGuess = p.noMeta ? undefined : p.metaPath ?? siblingMetaPath(p.file);
     for (const [what, src] of [['файл конструктора', p.file], ['.meta.json', metaGuess]] as const) {

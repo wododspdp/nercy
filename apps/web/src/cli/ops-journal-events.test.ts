@@ -1,7 +1,7 @@
 /**
- * У-2 / Б-513 / Б-54: общий журнал событий. Журнал бота — лишь один адаптер; калибратор один.
- * Судьи: сценарии генератора фикстур (`the bot's journal writer, outside this repository` — НАСТОЯЩИЙ писатель бота; --pause: работа без
- * пауз ровно 30 мин, паузы 0/10/20 мин) и арифметика восстановленных строк, заданных в тесте.
+ * Generic event journal. The bot journal is just one adapter; there is one calibrator.
+ * Judges: fixture generator scenarios (committed `__fixtures__/bot-journal-*.jsonl` — written by the bot's own journal writer, outside this repository; --pause: work without
+ * pauses is exactly 30 min, pauses 0/10/20 min) and arithmetic on restored rows defined in the test.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ const geoNet = (): SandboxNet => ({
   resources: [{ id: 'm1', label: 'Линия', skills: { P: 1, V: 1 } }],
   costs: { unitsPerWeek: 168 },
 });
-/** клиника: шаг «приём» в минутах — другой бизнес, тот же калибратор */
+/** clinic: a reception step in minutes — another business, the same calibrator */
 const clinic = (): SandboxNet => ({
   source: { lambda: 3, cv: 1 },
   stations: [{ id: 'priem', label: 'Приём', serviceMean: 20, serviceCv: 1, servers: 2, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -42,7 +42,7 @@ describe('Б-513: паузы вычитаются из работы (журна�
     expect(x.doc.status).toBe('ok');
     const p = x.doc.result!.kinds.find((k) => k.kind === 'приёмка')!;
     expect([p.work.n, p.work.mean, p.work.cv, p.wait.n, p.wait.median]).toEqual([20, 0.5, 0, 20, 0.08333]);
-    // serviceMean уже 0,5 — правится только cv (1 → 0): паузы не раздули ни среднее, ни разброс
+    // serviceMean is already 0.5 — only cv is edited (1 → 0): pauses inflated neither the mean nor the spread
     expect(x.doc.result!.changes).toEqual([{ step: 'P', field: 'serviceCv', from: 1, to: 0, n: 20 }]);
   });
   it('адаптер: длительность = закрыто − взято − паузы; без пауз — длительности нет (работа = завершено − взято)', () => {
@@ -65,7 +65,7 @@ describe('У-2: журнал бота = адаптер к общему журн�
       expect(ev.kinds.map(pick)).toEqual(bot.kinds.map(pick));
       expect(ev.changes).toEqual(bot.changes);
       expect(ev.lowData).toEqual(bot.lowData);
-      // период — нет: у бота он по всем записям (и не-задачам: показания), у журнала событий — по визитам
+      // not the period: the bot computes it over all records (including non-tasks: readings), the event journal — over visits
     });
   }
   it('формат определяется по первому символу: «{» — журнал бота, иначе CSV', () => {

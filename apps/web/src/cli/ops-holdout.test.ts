@@ -1,7 +1,7 @@
 /**
- * П5.2 — отложенная выборка в пути CSV: `ops log / discover --holdout` берут числа с ранней части журнала,
- * `ops backtest --holdout` сверяет только с поздней. Эталоны: `docs/cases/synthetic-log` (известные параметры)
- * и журнал самой модели. Без флага — выход бит-в-бит как до П5 (sha сняты с fc7e24a).
+ * Hold-out sample on the CSV path: `ops log / discover --holdout` take numbers from the early part of the journal,
+ * `ops backtest --holdout` checks against the late part only. References: `docs/cases/synthetic-log` (known
+ * parameters) and the model's own journal. Without the flag the output is bit-for-bit as without hold-out support.
  */
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -17,17 +17,17 @@ import { exportSandbox, importSandbox, toNetworkCfg, SANDBOX_SINK, type SandboxN
 
 const SYN_CSV = readFileSync('docs/cases/synthetic-log/events.csv', 'utf-8');
 const SYN_TPL = readFileSync('docs/cases/synthetic-log/net.json', 'utf-8');
-/** U3-П5 (Б-50): сеть без записанного среза — тем же exportSandbox (порядок полей прежний) */
+/** network without the recorded split — through the same exportSandbox (field order unchanged) */
 const noSplit = (t: string): string => { const x = JSON.parse(t) as { net: Record<string, unknown> }; delete x.net['logSplit']; return JSON.stringify(x, null, 2); };
 const sha = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
-/** CSV из подмножества строк того же файла (шапка + строки заявок из набора) */
+/** CSV from a subset of rows of the same file (header + rows of jobs in the set) */
 function csvOfCases(csv: string, keep: (id: string) => boolean): string {
   const lines = csv.trimEnd().split('\n');
   return [lines[0]!, ...lines.slice(1).filter((l) => keep(l.split(',')[0]!))].join('\n') + '\n';
 }
 
-/** темп прихода в час недели h по ступеням профиля (piecewise, until — конец ступени) */
+/** arrival rate at hour-of-week h from the profile steps (piecewise, until — end of the step) */
 function rateAt(profile: { kind: string; steps: Array<{ until: number; rate: number }> }, h: number): number {
   return profile.steps.find((s) => s.until > h)!.rate;
 }
@@ -71,11 +71,11 @@ describe('П5.2: синтетический журнал — известные 
     const act = gate.out.find((e) => e.to === 'ACT')!;
     expect(Math.abs(act.probByClass!['P']! - 0.9)).toBeLessThan(0.03);
     expect(Math.abs(act.probByClass!['R']! - 0.4)).toBeLessThan(0.05);
-    // это числа ОБУЧАЮЩЕЙ части: та же схема, что из журнала, где оставлены только обучающие заявки…
+    // these are numbers of the TRAINING part: the same model as from a journal with only the training jobs left…
     const onlyTrain = opsLogApply(csvOfCases(SYN_CSV, (id) => trainIds.has(id)), SYN_TPL, 0);
-    expect(noSplit(r.netText!)).toBe(onlyTrain.netText); // U3-П5 (Б-50): с --holdout в сети ещё срез — остальное бит-в-бит
+    expect(noSplit(r.netText!)).toBe(onlyTrain.netText); // with --holdout the network also carries the split — the rest is bit-for-bit the same
     expect(JSON.parse(r.netText!).net.logSplit.holdout).toBe(0.25);
-    // …и не та, что из всего журнала
+    // …and not the one from the whole journal
     expect(r.netText).not.toBe(opsLogApply(SYN_CSV, SYN_TPL, 0).netText);
   });
 
@@ -85,7 +85,7 @@ describe('П5.2: синтетический журнал — известные 
     expect(r.code).toBe(0);
     expect(r.report.some((l) => l.startsWith('числа — по ОБУЧАЮЩЕЙ части журнала'))).toBe(true);
     expect(r.report.find((l) => l.startsWith('журнал (обучающая часть)'))).toMatch(new RegExp(`${sp.train.length} записей, ${sp.trainCases} заявок`));
-    expect(noSplit(r.netText!)).toBe(opsDiscoverApply(csvOfCases(SYN_CSV, (id) => trainIds.has(id)), A).netText); // U3-П5 (Б-50)
+    expect(noSplit(r.netText!)).toBe(opsDiscoverApply(csvOfCases(SYN_CSV, (id) => trainIds.has(id)), A).netText);
     const net = importSandbox(r.netText!).net;
     for (const [id, m] of [['GATE', 0.1], ['ACT', 0.25], ['SKIP', 0.25]] as const) expect(net.stations.find((s) => s.id === id)!.serviceMean).toBeCloseTo(m, 2);
   });
@@ -97,20 +97,20 @@ describe('П5.2: синтетический журнал — известные 
     writeFileSync(join(dir, 'log.csv'), SYN_CSV);
     const lines: string[] = [];
     expect(await opsMain(['backtest', join(dir, 'n.json'), '--log', join(dir, 'log.csv'), '--out', join(dir, 'r.json'), '--R', '5', '--holdout'], (s) => lines.push(s))).toBe(0);
-    // Б-263: конверт — отчёт в result, meta.split — в meta конверта
+    // envelope — the report is in result, meta.split is in the envelope meta
     const env = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf-8'));
     expect([env.status, env.code]).toEqual(['ok', 0]);
     const doc = { ...env.result, meta: env.meta };
     expect(doc.meta.split).toEqual({ part: 'holdout', holdout: 0.25, cut: expect.stringMatching(/^2026-01-26T/), trainCases: sp.trainCases, testCases: sp.testCases, testRecords: sp.test.length, straddling: sp.straddling });
     expect(doc.notes[0]).toMatch(/^сверка — только по ОТЛОЖЕННОЙ части журнала: \d+ заявок/);
-    // строки сверки — по отложенным заявкам: время прохода по их числу, а не по всем
+    // check rows use hold-out jobs: lead time by their count, not by all
     expect(doc.rows.find((x: { metric: string }) => x.metric === 'leadP50').n).toBe(sp.testCases);
     for (const m of ['GATE.service', 'ACT.service', 'SKIP.service', 'throughput']) expect(doc.rows.find((x: { metric: string }) => x.metric === m).match).toBe(true);
-    // Б-335: итог сверки — первой строкой, общая «— ok» — второй
+    // the check summary is the first line, the generic "— ok" is the second
     expect(lines[0]).toMatch(/^ops: модель против прошлого \(отложенная часть журнала\) — /);
     expect(lines[1]).toBe('ops: ops backtest — ok');
     expect(lines.join('\n')).not.toMatch(/сверка на ВСЁМ журнале/);
-    // тот же отчёт, что по журналу из одних отложенных заявок (кроме строки «на какой части»)
+    // the same report as for a journal of hold-out jobs only (except the "which part" line)
     const testIds = new Set(sp.test.map((r) => r.id!));
     const alone = await opsBacktestRun(net, csvOfCases(SYN_CSV, (id) => testIds.has(id)), { net: 'n', out: '-', full: false, replications: 5 });
     expect(doc.rows).toEqual(JSON.parse(JSON.stringify(alone.report!.rows)));
@@ -154,10 +154,10 @@ describe('П5.2: журнал модели — построить по ранн�
     const lateCsv = body(modelLogCsv({ ...late, eventLog: late.eventLog!.map((e) => ({ ...e, id: Number(e.id) + off, arrival: e.arrival + shift, start: e.start + shift, end: e.end + shift })) } as never));
     const csv = [...modelLogCsv(early).trimEnd().split('\n'), ...lateCsv].join('\n') + '\n';
     const bService = (b: Awaited<ReturnType<typeof opsBacktestRun>>) => b.report!.rows.find((r) => r.metric === 'B.service')!;
-    // старый путь: схема и сверка на одном журнале — совпадение «само с собой»
+    // old path: model and check on the same journal — a match "with itself"
     const dAll = opsDiscoverApply(csv, { net: 'l.csv', out: '-', full: false, unit: 'hour' });
     expect(bService(await opsBacktestRun(dAll.netText!, csv, H)).match).toBe(true);
-    // с отложенной: схема по ранним заявкам (B ≈ 1.2), сверка по поздним (B ≈ 1.8) — расхождение видно
+    // with hold-out: model from early jobs (B ≈ 1.2), check on late ones (B ≈ 1.8) — the gap is visible
     const d = opsDiscoverApply(csv, { net: 'l.csv', out: '-', full: false, unit: 'hour', holdout: 0.25 });
     const b = await opsBacktestRun(d.netText!, csv, { ...H, holdout: 0.25 });
     expect(bService(b).match).toBe(false);

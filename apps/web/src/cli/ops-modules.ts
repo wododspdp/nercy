@@ -1,13 +1,13 @@
 /**
- * П7: команды модулей «Запасы» и «Проекты» — тот же конверт `{status, code, meta, errors[], warnings[], result?}`.
+ * Commands of the "inventory" and "projects" modules — the same envelope `{status, code, meta, errors[], warnings[], result?}`.
  *
- *   ops inventory <вход.json> [--out f] [--seed n] [--R n]   — contract/inventory.schema.json
- *   ops project   <вход.json> [--out f] [--seed n] [--R n]   — contract/project.schema.json
+ *   ops inventory <input.json> [--out f] [--seed n] [--R n]   — contract/inventory.schema.json
+ *   ops project   <input.json> [--out f] [--seed n] [--R n]   — contract/project.schema.json
  *
- * Без --out — конверт в stdout. `--seed` / `--R` перекрывают `seed` / `replications` входа (в meta — итоговые).
- * Допущения «условно» (умолчания) — предупреждения E_ASSUMPTION (уровень warn), обрезка окон загрузки — E_LOAD.
- * Отказы: файл не читается — error / E_READ (код 2); аргументы — error / E_ARGS (2); вход — invalid / E_INPUT | E_CYCLE (1).
- * Числа считает детерминированный код модулей (`logic/inventory-sim.ts`, `logic/project-sim.ts`).
+ * Without --out the envelope goes to stdout. `--seed` / `--R` override `seed` / `replications` of the input (meta has the final values).
+ * "Conditional" assumptions (defaults) are E_ASSUMPTION warnings (level warn); clipped load windows — E_LOAD.
+ * Refusals: unreadable file — error / E_READ (code 2); arguments — error / E_ARGS (2); input — invalid / E_INPUT | E_CYCLE (1).
+ * The numbers come from the deterministic module code (`logic/inventory-sim.ts`, `logic/project-sim.ts`).
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -33,7 +33,7 @@ function withOverrides(raw: unknown, o: ModuleOpts): unknown {
   return { ...(raw as Record<string, unknown>), ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.replications !== undefined ? { replications: o.replications } : {}) };
 }
 
-/** `ops inventory`: текст входа → конверт (чистая функция, без файлов) */
+/** `ops inventory`: input text → envelope (pure function, no files) */
 export function opsInventory(text: string, file: string, o: ModuleOpts = {}): OpsDoc {
   const j = parseJson(text);
   const meta0 = opsMeta('inventory', { file: basename(file) });
@@ -46,7 +46,7 @@ export function opsInventory(text: string, file: string, o: ModuleOpts = {}): Op
   return envelope('ok', meta, [], assumptionWarnings(p.assumptions), result);
 }
 
-/** `ops project`: текст входа → конверт */
+/** `ops project`: input text → envelope */
 export function opsProject(text: string, file: string, o: ModuleOpts = {}): OpsDoc {
   const j = parseJson(text);
   const meta0 = opsMeta('project', { file: basename(file) });
@@ -61,7 +61,7 @@ export function opsProject(text: string, file: string, o: ModuleOpts = {}): OpsD
 
 type Parsed = { ok: true; cmd: ModuleCmd; file: string; out: string; opts: ModuleOpts } | { ok: false; cmd: ModuleCmd; out: string; error: string };
 
-/** строгий разбор: неизвестный флаг, повтор, «1,5» — ошибка */
+/** strict parsing: an unknown flag, a repeat or "1,5" is an error */
 export function parseModuleArgs(argv: readonly string[]): Parsed {
   const cmd = argv[0] as ModuleCmd;
   let out: string | undefined; let file: string | undefined;

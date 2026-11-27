@@ -1,5 +1,5 @@
 /**
- * П2 — `ops discover`: журнал (CSV) → черновик схемы на диске + отчёт с доказательствами.
+ * `ops discover`: journal (CSV) → model draft on disk + a report with evidence.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ describe('П2: ops discover', () => {
   it('черновик: шаги, связи с числом переходов, вход; файл на диске проходит импорт', async () => {
     const r = opsDiscoverApply(CSV, { net: 'l.csv', out: '-', full: false, unit: 'hour' });
     expect(r.code).toBe(0);
-    // заложено 70%; выборка ~700 заявок → разброс ±3–4 п.п.
+    // 70% is built in; a sample of ~700 jobs → spread of ±3–4 pp
     expect(r.report.join('\n')).toMatch(/связь A → B: (6[5-9]|7[0-5])% \(\d+ переходов\)/);
     const dir = mkdtempSync(join(tmpdir(), 'opsdisc-'));
     writeFileSync(join(dir, 'l.csv'), CSV);

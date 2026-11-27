@@ -1,19 +1,20 @@
 /**
- * U3-П5 (этап 9, критерий финала 1): `ops draft` — одна команда от сырого файла клиента до черновика модели.
+ * `ops draft` — one command from a raw client file to a model draft.
  *
- *   ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог>
- *             [--holdout доля] [--R n] [--seed n] [--no-voi]
+ *   ops draft <export> --adapter rentprog|csv|bot|events [--map <mapping.json>] [--tz zone] --dir <directory>
+ *             [--holdout share] [--R n] [--seed n] [--no-voi]
  *
- * Шаги — СУЩЕСТВУЮЩИЕ команды тем же входом `opsMain` (ничего не переписано):
- *   import (адаптеры U2-П5; `events` — вход уже журнал событий) → discover --holdout --fit-out → apply-fit → validate →
- *   backtest (срез — из сети, Б-50: сверка только на отложенной части) → readiness --voi.
- * В каталоге: файлы каждого шага (журнал, черновик, формы, модель, конверты), `draft-report.json` (что взято из данных /
- * что допущение / что сверено и как сошлось / время стадий) и `gaps.json` — пробелы по узлам в машиночитаемом виде
- * (формат `DRAFT_GAPS_KIND`, его читает «вопросы для поля»). Конверт отчёта — в stdout.
+ * The steps are EXISTING commands called through the same `opsMain` entry (nothing is reimplemented):
+ *   import (adapters; `events` — the input is already an event journal) → discover --holdout --fit-out → apply-fit →
+ *   validate → backtest (the split comes from the network: checked on the hold-out part only) → readiness --voi.
+ * The directory gets the files of every step (journal, draft, shapes, model, envelopes), `draft-report.json` (what
+ * came from data / what is an assumption / what was checked and how it matched / stage timings) and `gaps.json` —
+ * gaps per node in machine-readable form (format `DRAFT_GAPS_KIND`, read by the field-questions command). The report
+ * envelope goes to stdout.
  *
- * Время — машинное время каждой стадии (performance.now) и всего пути; время человека (выгрузить файл, написать
- * маппинг) не мерится — сказано в отчёте. Шаг упал — следующие, кому нечего читать, пропускаются с причиной; путь не
- * чинит и не подставляет числа.
+ * Time is machine time of each stage (performance.now) and of the whole path; human time (exporting the file, writing
+ * the mapping) is not measured — the report says so. If a step fails, later steps with nothing to read are skipped
+ * with a reason; the path neither repairs nor substitutes numbers.
  */
 import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -28,10 +29,10 @@ import { HOLDOUT_DEFAULT, holdoutProblem, splitLogByTime } from '../logic/holdou
 export const DRAFT_USAGE = 'usage: ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout доля] [--R n] [--seed n] [--no-voi]';
 export const DRAFT_ADAPTERS = [...IMPORT_ADAPTERS, 'events'] as const;
 export type DraftAdapter = typeof DRAFT_ADAPTERS[number];
-/** вид файла пробелов: его читает поток «вопросы для поля» (U3-П6) */
+/** kind of the gaps file: read by the field-questions flow */
 export const DRAFT_GAPS_KIND = 'ops-architect/draft-gaps';
 export const DRAFT_GAPS_VERSION = 1;
-/** критерий финала 1: черновик не дольше суток */
+/** acceptance threshold: a draft takes no longer than a day */
 export const DRAFT_DAY_MS = 24 * 3600 * 1000;
 
 export interface DraftArgs { source: string; adapter: DraftAdapter; map?: string; tz?: string; dir: string; holdout: number; R?: number; seed?: number; voi: boolean }
@@ -54,7 +55,7 @@ export function parseDraftArgs(argv: readonly string[]): { ok: true; a: DraftArg
   const ad = v['--adapter'];
   if (ad === undefined) return { ok: false, error: `нужен --adapter (${DRAFT_ADAPTERS.join(' | ')}): формат выгрузки не угадывается` };
   if (!(DRAFT_ADAPTERS as readonly string[]).includes(ad)) return { ok: false, error: `--adapter: ${DRAFT_ADAPTERS.join(' | ')}, получено «${ad}»` };
-  if (ad === 'bot' && (v['--map'] !== undefined || v['--tz'] !== undefined)) return { ok: false, error: '--adapter bot: --map и --tz не нужны — вид задачи бота и есть этап, метки бота абсолютные' }; // ревью
+  if (ad === 'bot' && (v['--map'] !== undefined || v['--tz'] !== undefined)) return { ok: false, error: '--adapter bot: --map и --tz не нужны — вид задачи бота и есть этап, метки бота абсолютные' };
   if (ad === 'events' && (v['--map'] !== undefined || v['--tz'] !== undefined)) return { ok: false, error: '--adapter events: вход уже журнал событий — --map и --tz не нужны (у журнала ISO в UTC)' };
   if (v['--dir'] === undefined) return { ok: false, error: 'нужен --dir <каталог> — туда пишутся журнал, черновик, модель, отчёт и пробелы' };
   let holdout = HOLDOUT_DEFAULT;
@@ -74,11 +75,11 @@ export function parseDraftArgs(argv: readonly string[]): { ok: true; a: DraftArg
   return { ok: true, a: { source: pos[0]!, adapter: ad as DraftAdapter, ...(v['--map'] !== undefined ? { map: v['--map'] } : {}), ...(v['--tz'] !== undefined ? { tz: v['--tz'] } : {}), dir: v['--dir'], holdout, ...(R !== undefined ? { R } : {}), ...(seed !== undefined ? { seed } : {}), voi } };
 }
 
-/* ── пояс журнала → часы от UTC для ритма недели discover ───────────────── */
+/* ── journal time zone → hours from UTC for the discover weekly rhythm ───── */
 
 /**
- * Сдвиг пояса в часах на момент `atIso`. Число (+03:00, -5) — как есть; IANA (Europe/Moscow) — по Intl на начало журнала
- * (летнее время внутри журнала не учитывается — допущение, сказано). null — пояса нет или он не распознан.
+ * Zone offset in hours at the moment `atIso`. A number (+03:00, -5) is taken as is; IANA (Europe/Moscow) is resolved
+ * via Intl at the journal start (DST inside the journal is ignored — an assumption, reported). null — no zone or not recognised.
  */
 export function tzHours(tz: string | null, atIso: string | undefined): { h: number; how: string } | null {
   if (tz === null) return null;
@@ -96,24 +97,24 @@ export function tzHours(tz: string | null, atIso: string | undefined): { h: numb
   } catch { return null; }
 }
 
-/* ── пробелы по узлам ─────────────────────────────────────────────────── */
+/* ── gaps per node ────────────────────────────────────────────────────── */
 
 export type GapKind = 'gap' | 'assumed' | 'interview' | 'unmarked' | 'missing' | 'mismatch' | 'restored' | 'question';
 export interface GapItem {
-  /** путь числа модели («Приём.serviceCv», «source.lambda») или метрика сверки («Приём.wq») */
+  /** path of a model number ("Reception.serviceCv", "source.lambda") or a check metric ("Reception.wq") */
   path: string;
-  /** что неизвестно — словами, без формул и чисел методики */
+  /** what is unknown — in words, without formulas or methodology numbers */
   what: string;
-  /** почему неизвестно: метка, правило готовности, расхождение со сверкой, восстановленные времена */
+  /** why it is unknown: mark, readiness rule, mismatch in the check, restored times */
   why: string;
   kind: GapKind;
-  /** откуда пробел: какой шаг пути его увидел */
+  /** where the gap comes from: which step of the path saw it */
   source: 'readiness' | 'backtest' | 'discover' | 'import';
-  /** число модели сейчас (что стоит в черновике) — для сверки ответа, не для вопроса */
+  /** current model number (what the draft holds) — for checking the answer, not for the question */
   value?: number;
-  /** входит в минимум для уверенного ответа (поток, время шага, присутствие) */
+  /** part of the minimum needed for a confident answer (flow, step time, presence) */
   core?: boolean;
-  /** ценность замера (readiness --voi): место в порядке, «мерить первым», размах метрики между краями вилки */
+  /** value of a measurement (readiness --voi): rank, "measure first", metric spread between the range edges */
   voi?: { rank: number; measureFirst: boolean; evppi: number; spread: number };
 }
 export interface GapNode { node: string; label?: string; kind: 'step' | 'source' | 'class' | 'person' | 'model'; unknowns: GapItem[] }
@@ -135,14 +136,14 @@ const WHAT: Array<[RegExp, string]> = [
 ];
 const whatOf = (path: string): string => WHAT.find(([re]) => re.test(path))?.[1] ?? `число «${path}»`;
 
-/** Узел пути: шаг, вход, класс заявок, человек или модель целиком. */
+/** Node of a path: a step, the entry, a job class, a person or the model as a whole. */
 export function nodeOf(path: string, net: Pick<SandboxNet, 'stations'> & { source?: Pick<SandboxNet['source'], 'classes'> } | undefined): { node: string; kind: GapNode['kind'] } {
   if (path === 'source' || path.startsWith('source.')) return { node: 'source', kind: 'source' };
   let m = /^class\.([^.]+)\./.exec(path);
   if (m !== null) return { node: `class:${m[1]}`, kind: 'class' };
   m = /^person\.([^.]+)\./.exec(path);
   if (m !== null) return { node: `person:${m[1]}`, kind: 'person' };
-  // ревью: метрика сверки по классу — «<класс>.leadP95»
+  // a per-class check metric — "<class>.leadP95"
   m = /^(.+)\.leadP\d+$/.exec(path);
   if (m !== null && (net?.source?.classes ?? []).some((c) => c.id === m![1])) return { node: `class:${m[1]}`, kind: 'class' };
   const st = (net?.stations ?? []).filter((s) => path === s.id || path.startsWith(`${s.id}.`)).sort((a, b) => b.id.length - a.id.length)[0];
@@ -158,10 +159,10 @@ interface ReadinessLike {
 interface BacktestLike { rows?: Array<{ metric: string; label: string; log: number; model: number; lo: number; hi: number; diffPct: number; match: boolean; lowN?: boolean }> }
 
 /**
- * Пробелы черновика по узлам: числа не по замеру (метка готовности), чего не хватает для уверенного ответа, что не
- * сошлось со сверкой, какие шаги стоят на восстановленных временах, вопросы импорта. Порядок узлов — как в модели.
+ * Draft gaps per node: numbers not measured (readiness mark), what is missing for a confident answer, what did not
+ * match in the check, which steps rest on restored times, import questions. Node order follows the model.
  */
-export function draftGaps(i: { net?: SandboxNet; readiness?: ReadinessLike; backtest?: BacktestLike; restored?: RestoredCount; importQuestions?: string[]; model: string; journal: string; /** модель — черновик discover: поток классов и доли переходов посчитаны по журналу, хоть метки и нет (Б-980) */ fromJournal?: boolean }): DraftGaps {
+export function draftGaps(i: { net?: SandboxNet; readiness?: ReadinessLike; backtest?: BacktestLike; restored?: RestoredCount; importQuestions?: string[]; model: string; journal: string; /** the model is a discover draft: class flow and transition shares were computed from the journal even though unmarked */ fromJournal?: boolean }): DraftGaps {
   const nodes = new Map<string, GapNode>();
   const at = (path: string): GapNode => {
     const { node, kind } = nodeOf(path, i.net);
@@ -180,13 +181,13 @@ export function draftGaps(i: { net?: SandboxNet; readiness?: ReadinessLike; back
     return { rank: k + 1, measureFirst: i.readiness?.voi?.measureFirst === path, evppi: voiItems[k]!.evppi, spread: voiItems[k]!.spread };
   };
   const missing = new Map((i.readiness?.missing ?? []).map((m) => [m.path, m.why]));
-  // ревью: при профиле у каждого класса поток задают классы — source.lambda/cv черновика не используются, это не пробел
+  // when every class has a profile the classes set the flow — the draft's source.lambda/cv are unused, not a gap
   const classes = i.net?.source?.classes ?? [];
   const byClasses = classes.length > 0 && classes.every((c) => c.profile !== undefined);
   for (const p of i.readiness?.params ?? []) {
     if (p.tag === 'measured' && (p.ok || !p.core)) continue;
     if (byClasses && (p.path === 'source.lambda' || p.path === 'source.cv')) { missing.delete(p.path); continue; }
-    // Б-980: черновик discover — поток класса и доли переходов из журнала без метки «замер»: не «нужен замер», а «метки нет»
+    // discover draft: class flow and transition shares from the journal without a "measured" mark: not "needs a measurement" but "no mark"
     const journalNoMark = i.fromJournal === true && p.tag === null && (/^class\.[^.]+\.lambda$/.test(p.path) || /\.to\./.test(p.path));
     const kind: GapKind = journalNoMark ? 'unmarked' : p.tag === 'gap' ? 'gap' : p.tag === 'assumed' ? 'assumed' : p.tag === 'interview' ? 'interview' : p.tag === 'measured' ? 'missing' : 'unmarked';
     const why = journalNoMark ? 'посчитано по журналу при постройке черновика, но метки «замер» в модели нет (Б-980) — проверить, что журнал полон, а не мерить заново'
@@ -219,16 +220,16 @@ export function draftGaps(i: { net?: SandboxNet; readiness?: ReadinessLike; back
   return { kind: DRAFT_GAPS_KIND, version: DRAFT_GAPS_VERSION, model: i.model, journal: i.journal, nodes: list, counts };
 }
 
-/* ── стадии пути ──────────────────────────────────────────────────────── */
+/* ── path stages ──────────────────────────────────────────────────────── */
 
 export interface DraftStage {
   id: 'import' | 'discover' | 'apply-fit' | 'validate' | 'backtest' | 'readiness';
-  /** команда, как её набрать руками (имена файлов — без каталога) */
+  /** the command as you would type it by hand (file names without the directory) */
   cmd: string;
   status: 'ok' | 'invalid' | 'refused' | 'error' | 'skipped';
   code: number | null;
   ms: number;
-  /** конверт шага в каталоге */
+  /** envelope of the step in the directory */
   file?: string;
   why?: string;
 }
@@ -238,11 +239,11 @@ export interface DraftReport {
   adapter: DraftAdapter;
   stages: DraftStage[];
   timing: { totalMs: number; withinDay: boolean; note: string };
-  /** что взято из данных: числа черновика по журналу */
+  /** what came from data: draft numbers from the journal */
   fromData: string[];
-  /** что допущено, а не измерено */
+  /** what is assumed rather than measured */
   assumptions: string[];
-  /** что сверено и как сошлось */
+  /** what was checked and how it matched */
   verified: { verdict: string | null; summary: string | null; rows: Array<{ label: string; log: number; model: number; lo: number; hi: number; match: boolean }>; notes: string[] };
   gaps: { file: string; nodes: number; counts: Record<GapKind, number> };
   files: Record<string, string>;
@@ -262,10 +263,10 @@ const parseDoc = (s: string): OpsDoc<Record<string, unknown>> | undefined => {
 };
 const readDoc = (f: string): OpsDoc<Record<string, unknown>> | undefined => { try { return parseDoc(readFileSync(f, 'utf-8')); } catch { return undefined; } };
 
-/** Путь целиком. `say` — строка прогресса (stderr у CLI). */
+/** The whole path. `say` — a progress line (stderr in the CLI). */
 export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}): Promise<{ doc: OpsDoc<DraftReport>; gaps?: DraftGaps }> {
   const dir = a.dir;
-  // ревью (HIGH): файлы прошлого прогона в том же каталоге не должны сойти за свежие — стираются до старта (только свои имена)
+  // files of a previous run in the same directory must not pass for fresh ones — removed before the start (own names only)
   const clear = (f: string): void => { try { unlinkSync(f); } catch { /* нет — и хорошо */ } };
   const F = {
     journal: a.adapter === 'events' ? a.source : join(dir, 'journal.csv'),
@@ -274,7 +275,7 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     backtest: join(dir, '05-backtest.json'), readiness: join(dir, '06-readiness.json'), report: join(dir, 'draft-report.json'), gaps: join(dir, 'gaps.json'),
   };
   const b = (f: string): string => basename(f);
-  for (const [k, f] of Object.entries(F)) if (!(k === 'journal' && a.adapter === 'events') && resolve(f) !== resolve(a.source)) clear(f); // вход клиента не трогать
+  for (const [k, f] of Object.entries(F)) if (!(k === 'journal' && a.adapter === 'events') && resolve(f) !== resolve(a.source)) clear(f); // never touch the client's input
   const stages: DraftStage[] = [];
   const warns: OpsIssue[] = [];
   const total0 = performance.now();
@@ -289,7 +290,7 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     if (fromStdout) { try { writeAtomic(envFile, r.out); } catch { /* конверт не записан — статус ниже из кода */ } }
     const d = fromStdout ? parseDoc(r.out) : readDoc(envFile);
     const err = d?.errors?.[0]?.text;
-    // ревью (HIGH): код 2/3 — ошибка аргументов или не записано: конверт на диске (если он есть) не этого прогона
+    // code 2/3 — argument error or nothing written: an envelope on disk (if any) is not from this run
     done({ id, cmd: `ops ${argv.map((x) => (x.includes('/') || x.includes('\\') ? b(x) : x)).join(' ')}`, status: r.code === 2 || r.code === 3 ? 'error' : d?.status ?? 'error', code: r.code, ms: r.ms, file: b(envFile), ...(err !== undefined ? { why: err } : {}) });
     return d;
   };
@@ -327,12 +328,12 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
   // 4. validate
   if (!haveModel) skip('validate', 'ops validate', 'модели нет');
   else await step('validate', ['validate', modelFile, '--out', F.validate], F.validate, false);
-  // 5. backtest — без --holdout: срез берётся из сети (Б-50), сверка только на отложенной части
+  // 5. backtest — without --holdout: the split comes from the network, checked on the hold-out part only
   const runFlags = [...(a.R !== undefined ? ['--R', String(a.R)] : []), ...(a.seed !== undefined ? ['--seed', String(a.seed)] : [])];
   let btDoc: OpsDoc<Record<string, unknown>> | undefined;
   if (!haveModel) skip('backtest', 'ops backtest', 'модели нет');
   else btDoc = await step('backtest', ['backtest', modelFile, '--log', F.journal, '--out', F.backtest, ...runFlags], F.backtest, false);
-  // 6. readiness --voi (VOI отказал — готовность без VOI, чтобы пробелы были)
+  // 6. readiness --voi (if VOI refuses — readiness without VOI, so that gaps still exist)
   let rdDoc: OpsDoc<Record<string, unknown>> | undefined;
   if (!haveModel) skip('readiness', 'ops readiness --voi', 'модели нет');
   else {
@@ -343,17 +344,17 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
       rdDoc = readDoc(F.readiness);
       const last = stages[stages.length - 1]!;
       last.ms += r.ms;
-      // ревью: запасная готовность без VOI прошла — стадия ok, отказ VOI — в причине и предупреждении
+      // the fallback readiness without VOI passed — the stage is ok, the VOI refusal goes into the reason and a warning
       if (rdDoc?.status === 'ok' && r.code === 0) { last.why = `VOI: ${last.why ?? 'отказ'}; пробелы — по готовности без VOI`; last.status = 'ok'; }
     }
   }
   const totalMs = performance.now() - total0;
 
-  // отчёт
+  // report
   let net: SandboxNet | undefined;
   try { if (haveModel) net = importSandbox(readFileSync(modelFile, 'utf-8')).net; } catch { /* модель не читается — пробелы без узлов */ }
   let restored: RestoredCount | undefined;
-  // ревью: та же обучающая часть, что у discover
+  // the same training part as in discover
   try { if (haveJournal) { const recs = parseLog(readFileSync(F.journal, 'utf-8')).records; restored = restoredCount(splitLogByTime(recs, a.holdout).train); } } catch { /* журнал не разобран — discover уже сказал */ }
   const dLines = ((discoverDoc?.result as { report?: string[] } | undefined)?.report ?? []);
   const imp = (importDoc?.result as { report?: { events?: { written: number }; cases?: number; period?: { from: string; to: string }; assumptions?: string[] } } | undefined)?.report;
