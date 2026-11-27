@@ -1,12 +1,12 @@
 /**
- * ЗАМКИ НА ССЫЛКУ РЕЗУЛЬТАТА.
+ * LOCKS ON THE RESULT LINK.
  *
- * Что стережём — свойства, на которые опирается получатель ссылки:
- *  1. круг «выборы → адрес → разбор → те же выборы» по ВСЕЙ сетке пресетов
- *     (625) × 3 валюты, и число у получателя то же самое;
- *  2. уточнения переживают круг для каждого симптома и каждого варианта;
- *  3. мусор в адресе не роняет и не открывает результат на чужих ответах;
- *  4. в адресе нет денег: ни одной цифры и ни одного символа валюты.
+ * What we guard are the properties the link recipient relies on:
+ *  1. the round trip "choices → URL → parse → the same choices" over the WHOLE
+ *     preset grid (625) × 3 currencies, with the same number for the recipient;
+ *  2. refinements survive the round trip for every symptom and every option;
+ *  3. garbage in the URL neither crashes nor opens a result on someone else's answers;
+ *  4. there is no money in the URL: not a single digit or currency symbol.
  */
 import { describe, expect, it } from 'vitest';
 import { CURRENCIES, DEFAULT_CURRENCY } from '../config/estimates.js';
@@ -40,7 +40,7 @@ const GRID = choices();
 
 const LOC = { pathname: '/', search: '', hash: '' };
 
-/** Разрезать адрес от `locationFor` на query и фрагмент — как это делает браузер. */
+/** Splits a URL from `locationFor` into query and fragment — the way a browser does. */
 function split(url: string): { search: string; hash: string } {
   const h = url.indexOf('#');
   const head = h >= 0 ? url.slice(0, h) : url;
@@ -66,7 +66,7 @@ describe('ссылка на результат: круг по всей сетк�
         expect(start.choice, tag).toEqual(choice);
         expect(start.currency, tag).toBe(currency);
         expect(start.openResult, tag).toBe(true);
-        // приватность: ни галочек, ни выборов в query — только во фрагменте
+        // privacy: neither ticks nor choices in the query — only in the fragment
         expect(split(url).search, tag).toBe('');
         expect([...start.touched].sort(), tag).toEqual(SCALE_QUESTIONS.map((q) => q.id).sort());
         const a = estimate(THREE, buildScale(choice, currency));
@@ -134,7 +134,7 @@ describe('ссылка на результат: мусор не роняет', (
         expect(q.presets.some((p) => p.id === s.choice[q.id]), `${hash} ${q.id}`).toBe(true);
       }
       expect(CODES, hash).toContain(s.currency);
-      // расчёт у получателя считается, а не падает
+      // the estimate is computed for the recipient rather than crashing
       expect(() => estimate(s.pains, buildScale(s.choice, s.currency), s.refinements), hash).not.toThrow();
     }
   });
@@ -185,7 +185,7 @@ describe('ссылка на результат: в адресе нет дене�
         const url = locationFor(LOC, { pains: all, choice, currency, refinements, withResult: true });
         expect(url, url).not.toMatch(/\d/);
         expect(url, url).not.toMatch(/[$₾₽€£%]/);
-        // и не текст: только наши ключи и id — латиница, дефис, точка, запятая
+        // and no text: only our keys and ids — Latin letters, hyphen, dot, comma
         expect(url, url).toMatch(/^[a-zA-Z/?=&,.#-]+$/);
       }
     }
@@ -208,7 +208,7 @@ describe('ссылка на результат: в адресе нет дене�
   });
 
   it('наш ключ в ЧУЖОМ регистре снимается, а не побеждает свежий ответ', () => {
-    // старый адрес с `Employees=xl` и `CUR=RUB`; человек выбрал small и USD
+    // an old URL with `Employees=xl` and `CUR=RUB`; the user chose small and USD
     const url = locationFor(
       { pathname: '/', search: '', hash: '#Employees=xl&x=1&CUR=RUB&PAIN=no-status&%52EF=chat-leads.a' },
       { pains: ['chat-leads'], choice: SCALE_DEFAULTS, currency: 'USD', refinements: {}, withResult: true },

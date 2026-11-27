@@ -1,29 +1,30 @@
 /**
- * ВЕТКА УЗЛА: что он тянет и что тянет его.
+ * NODE BRANCH: what the node pulls and what pulls it.
  *
- * Взято из операционной карты платформы: там связи не висят на экране постоянно
- * — они появляются по клику на узел, в ОБЕ стороны (от чего зависит ↑ и на что
- * влияет ↓). Причина та же, что была там: тридцать с лишним постоянных линий
- * читаются как паутина, в которой не видно ни зон, ни каскада.
+ * Borrowed from the platform's operations map: links are not on screen all the
+ * time — they appear on node click, in BOTH directions (what it depends on ↑
+ * and what it affects ↓). The reason is the same as there: thirty-odd permanent
+ * lines read as a cobweb that hides both the zones and the cascade.
  *
- * Глубина обхода — та же `CASCADE_DEPTH`, что у диагноза, но состав ШИРЕ и это
- * намеренно: каскад диагноза идёт только ВНИЗ по `pulls` («что тянется следом»),
- * а ветка — в обе стороны, потому что вопрос у карты другой: «от чего этот
- * участок зависит и на что влияет». Поэтому в подсветке бывает узел, который в
- * счётчике «задето N из M» не участвует, — он не болит, он объясняет.
+ * Traversal depth is the same `CASCADE_DEPTH` as in the diagnosis, but the set
+ * is WIDER, on purpose: the diagnosis cascade goes only DOWN along `pulls`
+ * ("what gets dragged along"), while the branch goes both ways, because the map
+ * asks a different question: "what does this area depend on and what does it
+ * affect". So the highlight may include a node that is not in the "N of M
+ * affected" counter — it does not hurt, it explains.
  */
 import { CASCADE_DEPTH, nodeById, TREE_NODES, type TreeNode } from '../config/template-tree.js';
 
 export interface Branch {
-  /** сам узел */
+  /** the node itself */
   focus: string;
-  /** на что влияет — по стрелкам `pulls` от узла */
+  /** what it affects — along `pulls` arrows from the node */
   downstream: Set<string>;
-  /** от чего зависит — по стрелкам `pulls`, ведущим В узел */
+  /** what it depends on — along `pulls` arrows leading INTO the node */
   upstream: Set<string>;
-  /** всё вместе, включая сам узел: по этому множеству гасится остальная карта */
+  /** everything together, including the node itself: the rest of the map is dimmed by this set */
   lit: Set<string>;
-  /** рёбра ветки в том же виде, что ключи карты: `a~b`, концы отсортированы */
+  /** branch edges in the same form as the map keys: `a~b`, ends sorted */
   edges: Set<string>;
 }
 
@@ -57,9 +58,9 @@ function walk(
 }
 
 /**
- * `nodes` параметром — та же точка подмены, что в `diagnose`/`estimate`: дерево
- * может прийти не из шаблона продукта, и ветка обязана считаться по тому
- * дереву, которое показано на экране.
+ * `nodes` as a parameter is the same substitution point as in `diagnose`/`estimate`:
+ * the tree may come from somewhere other than the product template, and the
+ * branch must be computed on the tree shown on screen.
  */
 export function branchOf(focus: string, nodes: readonly TreeNode[] = TREE_NODES, depth = CASCADE_DEPTH): Branch {
   const known = nodes === TREE_NODES ? nodeById(focus) : nodes.find((n) => n.id === focus);
@@ -85,13 +86,13 @@ export function branchOf(focus: string, nodes: readonly TreeNode[] = TREE_NODES,
 }
 
 /**
- * ЧЬЁ ИМЯ ПОКАЗЫВАТЬ на карте: наведённого узла или выбранного.
+ * WHOSE NAME TO SHOW on the map: the hovered node's or the selected one's.
  *
- * Правило жило выражением внутри компонента и потому не проверялось: серверный
- * рендер наведения не воспроизводит, и мутация «показывать всегда наведённый»
- * переживала прогон. А различие видимое: в фокус-режиме наведение на ПОГАШЕННУЮ
- * соту уводило единственную подпись зоны за пределы ветки — карта подписывала
- * участок, который сама же и приглушила.
+ * The rule used to live as an expression inside the component and so was not
+ * tested: server rendering does not reproduce hover, and the mutation "always
+ * show the hovered one" survived the run. The difference is visible: in focus
+ * mode, hovering a DIMMED cell moved the only zone label outside the branch —
+ * the map labelled an area it had itself dimmed.
  */
 export function nameToShow(selected: string | null, hovered: string | null, focused: boolean): string | null {
   if (focused && selected) return selected;

@@ -55,19 +55,19 @@ describe('оценка: вилка остаётся вилкой', () => {
   });
 
   /**
-   * Вилка обязана оставаться ПОЛЕЗНОЙ. Разброс 3,6× («$3,3–12k») формально
-   * честен, но директору с ним нечего делать: он не может ни оспорить, ни
-   * заложить такую цифру.
+   * The range must stay USEFUL. A 3.6× spread ("$3.3–12k") is formally honest,
+   * but a director can do nothing with it: such a figure can be neither disputed
+   * nor budgeted.
    *
-   * 🔴 ПОРОГИ РАЗВЕДЕНЫ ПО ЗАМЕРУ, А НЕ ОСЛАБЛЕНЫ. Появление честного множителя
-   * «превращается в деньги» (0,3–0,45) расширило ОДИНОЧНУЮ строку ручного труда:
-   * 3–5 ч/нед (×1,67) × ставка 11–15 (×1,36) × реализуемость (×1,5) = ×3,41 —
-   * замер на боевом коде. Убрать это расширение можно только сузив сам
-   * коэффициент, то есть соврав о точности, которой нет.
+   * 🔴 THE THRESHOLDS ARE SPLIT BY MEASUREMENT, NOT LOOSENED. The honest factor
+   * "turns into money" (0.3–0.45) widened a SINGLE manual-work line:
+   * 3–5 h/week (×1.67) × rate 11–15 (×1.36) × realisable share (×1.5) = ×3.41 —
+   * measured on production code. This widening can only be removed by narrowing
+   * the coefficient itself, i.e. by lying about precision that does not exist.
    *
-   * Итог при этом остаётся пригодным: каналы усредняют друг друга, и полный
-   * набор даёт ×2,58 (замер). Поэтому два разных порога, и оба привязаны к
-   * своему замеру: строка ≤ 3,5, ИТОГ полного набора ≤ 2,6.
+   * The total remains usable: the channels average each other out and the full
+   * set gives ×2.58 (measured). Hence two thresholds, each tied to its own
+   * measurement: a line ≤ 3.5, the TOTAL of the full set ≤ 2.6.
    */
   it('итоговая вилка не шире 2,6× — иначе оценкой нельзя пользоваться', () => {
     const всё = estimate(SYMPTOMS.map((s) => s.id), scale());
@@ -95,20 +95,21 @@ describe('оценка: числа выводимые', () => {
     const mapping = SYMPTOM_TO_NODE.find((m) => m.symptomId === 'chat-leads')!;
     const share = LEAK_SHARE[mapping.severity];
     /**
-     * Независимый пересчёт по ФОРМУЛЕ, с коэффициентами из конфига. Раньше здесь
-     * стояли числа 0.2/0.35 — и подкрутка конверсии владельцем роняла тест,
-     * который к конверсии отношения не имеет. Замок стережёт состав множителей;
-     * сами значения проверяют монотонность и ширина вилки.
+     * Independent recomputation by the FORMULA, with coefficients from the config.
+     * The numbers 0.2/0.35 used to be hard-coded here — and tuning the conversion
+     * broke a test that has nothing to do with conversion. The lock guards the set
+     * of factors; the values themselves are covered by monotonicity and range width.
      */
     const expectedLow = base.leads * share.low * CONVERSION.low * base.check * base.margin;
     const expectedHigh = base.leads * share.high * CONVERSION.high * base.check * base.margin;
     expect(line.amount.low).toBeCloseTo(expectedLow, 6);
     expect(line.amount.high).toBeCloseTo(expectedHigh, 6);
     /**
-     * 🔴 И ОТДЕЛЬНО — ЧТО МАРЖА ВООБЩЕ УЧАСТВУЕТ. Без этой строки удаление
-     * множителя маржи из формулы пережило бы проверку выше: она собрана из тех
-     * же констант и поехала бы вместе с кодом. Основание внешнее — сумма обязана
-     * быть строго меньше той же формулы по ВЫРУЧКЕ.
+     * 🔴 AND SEPARATELY — THAT MARGIN TAKES PART AT ALL. Without this line,
+     * removing the margin factor from the formula would survive the check above:
+     * it is built from the same constants and would move together with the code.
+     * The basis is external — the sum must be strictly less than the same formula
+     * on REVENUE.
      */
     expect(line.amount.high).toBeLessThan(base.leads * share.high * CONVERSION.high * base.check);
     expect(line.factors.map((f) => f.label)).toContain('прибыль с заказа');
@@ -124,13 +125,13 @@ describe('оценка: числа выводимые', () => {
     expect(labels).toContain('недель в месяце');
     expect(labels).toContain('час работы');
     /**
-     * На экране запятая, а не точка: «4.33 недель в месяце» посреди русской
-     * строки читается как опечатка ровно там, где страница просит доверия.
+     * A comma on screen, not a dot: "4.33 weeks per month" in the middle of a
+     * Russian line reads as a typo exactly where the page asks for trust.
      */
     const недели = line.factors.find((f) => f.label === 'недель в месяце')!;
     expect(недели.value).toBe('4,33');
     expect(недели.mul).toEqual({ low: WEEKS_PER_MONTH, high: WEEKS_PER_MONTH });
-    // и ни один множитель не печатает знак умножения сам — его рисует разметка
+    // and no factor prints the multiplication sign itself — the markup draws it
     for (const f of line.factors) expect(f.value, `«${f.value}» несёт лишний ×`).not.toContain('×');
   });
 
@@ -169,7 +170,7 @@ describe('оценка: монотонность по ответам масшт�
 });
 
 describe('оценка: дедупликация max-per-node', () => {
-  /** два симптома в ОДИН узел — боевой конфиг таких пар не содержит */
+  /** two symptoms into ONE node — the production config has no such pairs */
   const collide: Record<string, SymptomMapping> = {
     'chat-leads': { symptomId: 'chat-leads', nodeId: 'traffic', channel: 'leak', severity: 3 },
     'slow-first-reply': { symptomId: 'slow-first-reply', nodeId: 'traffic', channel: 'leak', severity: 1 },
@@ -197,11 +198,11 @@ describe('оценка: дедупликация max-per-node', () => {
   });
 
   /**
-   * 🔴 ГЛАВНЫЙ ИНВАРИАНТ ПРОДУКТА, ПЕРЕПИСАН ПОСЛЕ РЕВЬЮ. Прежняя версия
-   * допускала расхождение при сработавшем потолке и проверяла лишь ЗНАК
-   * («итог меньше суммы строк») — расхождение ×52 проходило зелёным. Страница
-   * обещает «пересчитайте сами», поэтому равенство обязано держаться ВСЕГДА:
-   * потолок теперь сжимает сами строки, а не итог.
+   * 🔴 THE MAIN PRODUCT INVARIANT. The earlier version allowed a mismatch when a
+   * cap triggered and checked only the SIGN ("the total is less than the sum of
+   * lines") — a ×52 mismatch passed green. The page promises "recompute it
+   * yourself", so equality must hold ALWAYS: the cap now compresses the lines
+   * themselves, not the total.
    */
   it('итог ВСЕГДА равен сумме непоглощённых строк — и с потолком, и без', () => {
     const наборы = [
@@ -235,7 +236,7 @@ describe('оценка: дедупликация max-per-node', () => {
     const est = estimate(ids, scale({ employees: 1 }));
     expect(est.capped.time).toBe(true);
     const строки = est.lines.filter((l) => !l.absorbed);
-    // деньги за час не поехали: итог/часы = ставка, как и в отдельной строке
+    // money per hour did not drift: total/hours = rate, as in a single line
     const ставкаИтога = est.money.high / est.hours.high;
     const ставкаСтроки = строки[0]!.amount.high / строки[0]!.hours!.high;
     expect(ставкаИтога).toBeCloseTo(ставкаСтроки, 6);
@@ -244,16 +245,17 @@ describe('оценка: дедупликация max-per-node', () => {
 
 describe('оценка: замки, найденные adversarial-ревью', () => {
   /**
-   * Прежний тест сверял значение с той же константой (`String(WEEKS_PER_MONTH)`),
-   * поэтому подмена 4.33 → 1 переживала весь набор: деньги канала `time` падали
-   * в 4,33 раза, монотонность и ширина вилки этого не замечают. Основание должно
-   * быть ВНЕШНИМ: недель в месяце ровно 52/12.
+   * The earlier test compared the value with the same constant
+   * (`String(WEEKS_PER_MONTH)`), so replacing 4.33 → 1 survived the whole suite:
+   * money of the `time` channel dropped 4.33 times, and monotonicity and range
+   * width do not notice that. The basis must be EXTERNAL: weeks per month is
+   * exactly 52/12.
    */
   it('недель в месяце — 52/12, а не произвольное число', () => {
     expect(WEEKS_PER_MONTH).toBeCloseTo(52 / 12, 2);
     const est = estimate(['manual-report'], scale({ employees: 4 }));
     const часы = est.lines[0]!.hours!;
-    // 3–5 ч/нед при штате ниже базового → 13..22 ч/мес
+    // 3–5 h/week with headcount below the base → 13..22 h/mo
     expect(часы.low).toBeGreaterThan(12);
     expect(часы.high).toBeLessThan(23);
   });
@@ -262,7 +264,7 @@ describe('оценка: замки, найденные adversarial-ревью', 
     expect(estimate(['chat-leads'], scale()).answersUsed).toBe(1 + SCALE_QUESTION_COUNT);
     expect(estimate(['нет-такого', 'chat-leads', 'и-этого-нет'], scale()).answersUsed).toBe(1 + SCALE_QUESTION_COUNT);
     expect(estimate([], scale()).answersUsed).toBe(SCALE_QUESTION_COUNT);
-    // на экране называются ОБА числа, поэтому разделение обязано быть честным
+    // the screen names BOTH numbers, so the split must be honest
     expect(estimate(['нет-такого', 'chat-leads'], scale()).symptomsUsed).toBe(1);
   });
 
@@ -272,7 +274,7 @@ describe('оценка: замки, найденные adversarial-ревью', 
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.length).toBeLessThanOrEqual(3);
     expect(new Set(steps.map((s) => s.zone)).size).toBe(steps.length);
-    // порядок совпадает с порядком зон по деньгам
+    // the order matches the order of zones by money
     const топЗоны = zoneTotals(est).map((z) => z.zone);
     expect(steps.map((s) => s.zone)).toEqual(топЗоны.slice(0, steps.length));
   });
@@ -284,8 +286,8 @@ describe('оценка: замки, найденные adversarial-ревью', 
   });
 
   it('зоны считаются без поглощённых строк — иначе дубль двоил бы зону', () => {
-    // id берутся РЕАЛЬНЫЕ: строка создаётся только если симптом существует,
-    // иначе подмена маппинга ничего не проверяет — расчёт просто пропустит вход
+    // REAL ids are used: a line is created only if the symptom exists, otherwise
+    // substituting the mapping checks nothing — the estimate simply skips the input
     const collide: Record<string, SymptomMapping> = {
       'chat-leads': { symptomId: 'chat-leads', nodeId: 'traffic', channel: 'leak', severity: 3 },
       'lost-followup': { symptomId: 'lost-followup', nodeId: 'traffic', channel: 'leak', severity: 3 },
@@ -304,12 +306,13 @@ describe('оценка: замки, найденные adversarial-ревью', 
       .reduce((acc, l) => acc + l.amount.high, 0);
     const profit = monthlyProfit(s);
     expect(отПрибыли).toBeLessThanOrEqual(profit.high * CAPACITY.maxShareOfMargin + 1e-6);
-    // если бы предел считался от profit.low, он был бы заметно ниже
+    // if the limit were computed from profit.low, it would be noticeably lower
     expect(отПрибыли).toBeGreaterThan(profit.low * CAPACITY.maxShareOfMargin * 0.9);
     /**
-     * И отдельно — что база именно ПРИБЫЛЬ, а не выручка. Без этой строки
-     * возврат `monthlyRevenue` на место `monthlyProfit` пережил бы тест: при
-     * марже 0,4 предел от выручки в 2,5 раза выше и первую проверку не рушит.
+     * And separately — that the base is PROFIT, not revenue. Without this line,
+     * putting `monthlyRevenue` back in place of `monthlyProfit` would survive the
+     * test: at margin 0.4 the revenue-based limit is 2.5 times higher and does not
+     * break the first check.
      */
     expect(отПрибыли).toBeLessThan(monthlyRevenue(s).high * CAPACITY.maxShareOfMargin);
   });
@@ -317,9 +320,10 @@ describe('оценка: замки, найденные adversarial-ревью', 
 
 describe('оценка: уточнение своими числами', () => {
   /**
-   * Смысл уточнения — не «точность ради точности», а принадлежность числа.
-   * Пока в формуле типовой коэффициент, это наша оценка чужого бизнеса; как
-   * только человек подставил своё — оценка становится его, и вилка сужается.
+   * The point of refinement is not "precision for its own sake" but ownership of
+   * the number. While the formula holds a typical coefficient, it is our
+   * estimate of someone else's business; once the user puts in their own, the
+   * estimate becomes theirs and the range narrows.
    */
   it('уточнение СУЖАЕТ вилку — иначе смысла проходить второй раз нет', () => {
     const типовая = estimate(['chat-leads'], scale());
@@ -381,9 +385,9 @@ describe('оценка: уточнение своими числами', () => {
   });
 
   /**
-   * 🔴 ЗАМОК ПО ЖИВОМУ ДЕФЕКТУ. Строки сортировались по ТЕКУЩЕЙ сумме, и после
-   * уточнения строка мгновенно уезжала на другое место — человек нажимал «3%»
-   * и терял из вида ту самую строку, которую уточнял.
+   * 🔴 LOCK ON A LIVE DEFECT. Lines were sorted by the CURRENT sum, and after a
+   * refinement the line instantly moved elsewhere — the user tapped "3%" and
+   * lost sight of the very line they were refining.
    */
   it('порядок строк не меняется от уточнения', () => {
     const ids = ['chat-leads', 'manual-report', 'bus-factor'];
@@ -408,10 +412,10 @@ describe('оценка: перекрытие потерь (двойной счё
   const поток = ['chat-leads', 'slow-first-reply', 'lost-followup'];
 
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ РЕВЬЮ. Три симптома описывают ОДИН поток заявок, и при
-   * наивном сложении забирали до 52% всех обращений — при том что выручка в той
-   * же модели считается со ВСЕГО потока. Каскад по остатку физически не может
-   * превысить сам поток.
+   * 🔴 LOCK FROM A MEASUREMENT. Three symptoms describe ONE lead flow, and with
+   * naive addition they took up to 52% of all requests — while revenue in the
+   * same model is computed from the WHOLE flow. A remainder cascade physically
+   * cannot exceed the flow itself.
    */
   it('потери потока не превышают самой выручки, из которой считаются', () => {
     for (const s of [scale(), scale({ leads: 12, check: 60 }), scale({ leads: 600, check: 20000 })]) {
@@ -422,21 +426,22 @@ describe('оценка: перекрытие потерь (двойной счё
   });
 
   /**
-   * 🔴 ЗАМОК ПРИВЯЗАН К ПАРАМЕТРУ, А НЕ К ЧИСЛУ «НА ГЛАЗ». Прежний порог 0,85
-   * был снят с тогдашних долей потерь; после их снижения он начал краснеть на
-   * ИСПРАВНОМ каскаде — величина скидки за двойной счёт пропорциональна самим
-   * долям, и фиксированный порог стережёт не правило, а старые коэффициенты.
+   * 🔴 THE LOCK IS TIED TO THE PARAMETER, NOT TO AN EYEBALLED NUMBER. The
+   * earlier 0.85 threshold was taken from the loss shares of that time; after
+   * they were lowered it started failing on a CORRECT cascade — the size of the
+   * double-counting discount is proportional to the shares themselves, and a
+   * fixed threshold guards the old coefficients, not the rule.
    *
-   * Теперь ожидаемое значение считается по формуле последовательной воронки
-   * прямо из `LEAK_SHARE`: вторая строка берётся от остатка после первой,
-   * третья — от остатка после двух. Правка коэффициентов замок не рушит,
-   * подмена каскада на наивную сумму — рушит.
+   * Now the expected value is computed by the sequential-funnel formula straight
+   * from `LEAK_SHARE`: the second line is taken from the remainder after the
+   * first, the third — from the remainder after two. Editing the coefficients
+   * does not break the lock; replacing the cascade with a naive sum does.
    */
   it('три симптома про поток складываются каскадом по остатку, а не наивно', () => {
     const s = scale();
     const вместе = estimate(поток, s);
     const порознь = поток.map((id) => ({ id, high: estimate([id], s).lines[0]!.amount.high }));
-    // порядок каскада — по убыванию суммы, как в самой модели
+    // cascade order — by descending sum, as in the model itself
     порознь.sort((a, b) => b.high - a.high);
 
     let остаток = 1;
@@ -447,16 +452,17 @@ describe('оценка: перекрытие потерь (двойной счё
     }
     expect(вместе.money.high).toBeCloseTo(ожидаемо, 6);
 
-    // и отдельно — что каскад вообще что-то снимает, а строки не схлопнулись в одну
+    // and separately — that the cascade removes anything at all and the lines did not collapse into one
     const наивно = порознь.reduce((a, x) => a + x.high, 0);
     expect(вместе.money.high).toBeLessThan(наивно);
     expect(вместе.money.high).toBeGreaterThan(порознь[0]!.high);
   });
 
   /**
-   * Проверяются ПРОПОРЦИИ, а не абсолютные суммы: поверх перекрытия работает
-   * потолок ёмкости, который сжимает все строки разом. Отношение «добавка к
-   * самому дорогому» от потолка не зависит — на нём и стоит замок.
+   * PROPORTIONS are checked, not absolute sums: on top of the overlap there is
+   * the capacity cap, which compresses all lines at once. The ratio "addition to
+   * the most expensive one" does not depend on the cap — that is what the lock
+   * rests on.
    */
   it('в группе уменьшаются добавки, а не самый дорогой симптом', () => {
     const s = scale({ leads: 20, check: 5000 });
@@ -503,10 +509,10 @@ describe('оценка: потолок здравого смысла', () => {
   });
 
   /**
-   * 🔴 ПЕРЕПИСАН: выручкой ограничиваются только те каналы, которые от неё и
-   * считаются — потерянный поток и рисковые события. Затраты на ручной труд
-   * упираются в фонд ВРЕМЕНИ: прежняя версия зажимала их выручкой, и одна
-   * строка «3–5 ч/нед × $10–15» давала итог НИЖЕ самой себя.
+   * 🔴 Only the channels computed from revenue are limited by it — lost flow and
+   * risk events. Manual-work costs hit the TIME budget: the earlier version
+   * clamped them by revenue, and a single line "3–5 h/week × $10–15" gave a
+   * total BELOW itself.
    */
   it('потери потока и рисков не превышают долю выручки', () => {
     for (const leads of [12, 35, 100, 600]) {
@@ -532,17 +538,18 @@ describe('оценка: потолок здравого смысла', () => {
   });
 
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ: у компании из двух человек с 12 заявками по $60 оценка
-   * доходила до 852% её же месячной выручки — ручной труд не был ограничен
-   * деньгами вообще. Число такого порядка читается как поломка калькулятора.
+   * 🔴 LOCK FROM A MEASUREMENT: for a company of two people with 12 leads at $60
+   * the estimate reached 852% of its own monthly revenue — manual work was not
+   * limited by money at all. A number of that order reads as a broken calculator.
    *
-   * 🔴 ПЕРЕПИСАН ПО АУДИТУ 24.09. Прежняя редакция гоняла четыре сцены в долларах
-   * и делила на max(прибыль, фонд) — величину, которая на согласованных ответах
-   * БОЛЬШЕ `moneyBase`, то есть мерила мягче, чем обещает срез. Инвариант при
-   * этом держался дискретностью сетки (максимум 0,792 при пороге 0,8): правка
-   * ставки ₽ давала 2 010 превышений, `PAYROLL_COVERAGE` 0,5 → 0,35 — 36 115,
-   * и замок молчал. Теперь: вся сетка × 3 валюты × три набора симптомов × без
-   * уточнений и с максимальными, деление на основу, посчитанную здесь заново.
+   * 🔴 The earlier version ran four scenes in dollars and divided by
+   * max(profit, payroll) — a value that on consistent answers is GREATER than
+   * `moneyBase`, i.e. it measured more leniently than the cap promises. The
+   * invariant held thanks to grid discreteness (maximum 0.792 against a 0.8
+   * threshold): changing the ₽ rate gave 2,010 violations, `PAYROLL_COVERAGE`
+   * 0.5 → 0.35 gave 36,115, and the lock stayed silent. Now: the whole grid × 3
+   * currencies × three symptom sets × without refinements and with maximum ones,
+   * divided by a base recomputed here.
    */
   describe('итог ≤ доли денег компании (общий срез по moneyBase)', () => {
     const труд = SYMPTOM_TO_NODE.filter((m) => m.channel === 'time').map((m) => m.symptomId);
@@ -552,7 +559,7 @@ describe('оценка: потолок здравого смысла', () => {
       ['только труд', труд],
       ['без труда', безТруда],
     ] as const;
-    /** максимум каждого канала из вариантов уточнения на экране */
+    /** maximum of each channel among the refinement options on screen */
     const МАКС: Record<string, Refinement> = Object.fromEntries(
       SYMPTOM_TO_NODE.map((m) => [
         m.symptomId,
@@ -568,7 +575,7 @@ describe('оценка: потолок здравого смысла', () => {
       ['максимум уточнений', МАКС],
     ] as const;
 
-    /** основа считается ЗДЕСЬ, независимо от `moneyBase`: иначе замок делит на то, что проверяет */
+    /** the base is computed HERE, independently of `moneyBase`: otherwise the lock divides by what it checks */
     function основа(s: ScaleAnswers): number {
       const прибыль = monthlyProfit(s).high;
       const фонд = minimumPayroll(s);
@@ -596,7 +603,7 @@ describe('оценка: потолок здравого смысла', () => {
 
     it('на всей сетке итог не выше порога от основы — во всех валютах, наборах и уточнениях', () => {
       for (const { s, tag } of СЕТКА) {
-        // основа среза в коде совпадает с основой, посчитанной здесь независимо
+        // the cap base in the code matches the base computed here independently
         expect(moneyBase(s), tag).toBeCloseTo(основа(s), 6);
         for (const [набор, ids] of НАБОРЫ)
           for (const [утч, ref] of УТОЧНЕНИЯ) {
@@ -610,10 +617,11 @@ describe('оценка: потолок здравого смысла', () => {
     });
 
     /**
-     * АВАРИЙНЫЙ ТОРМОЗ, А НЕ ФОРМУЛА ОТВЕТА. На пресетах срез не связывает: итог
-     * строго ниже порога. Если правка конфига (ставка часа, `PAYROLL_COVERAGE`,
-     * коэффициенты) подводит пресеты к порогу, срез начнёт молча резать типовые
-     * ответы — и это решение обязано быть осознанным, поэтому здесь красное.
+     * AN EMERGENCY BRAKE, NOT THE ANSWER FORMULA. On the presets the cap does not
+     * bind: the total is strictly below the threshold. If a config edit (hourly
+     * rate, `PAYROLL_COVERAGE`, coefficients) brings the presets to the threshold,
+     * the cap will silently start cutting typical answers — that must be a
+     * conscious decision, so this turns red.
      */
     it('на пресетах общий срез не связывает — он аварийный', () => {
       let связал = 0;
@@ -631,9 +639,10 @@ describe('оценка: потолок здравого смысла', () => {
     });
 
     /**
-     * СЦЕНА ВНЕ СЕТКИ, ГДЕ СРЕЗ СВЯЗЫВАЕТ ИМЕННО. Без среза здесь 80,25% денег
-     * компании (замер аудита): 8 человек, 100 заявок, чек ₾2 987, маржа 0,15,
-     * все симптомы и максимум уточнений. Вторая сцена — без уточнений вовсе.
+     * AN OFF-GRID SCENE WHERE SPECIFICALLY THIS CAP BINDS. Without the cap this
+     * gives 80.25% of the company's money (measured): 8 people, 100 leads, check
+     * ₾2,987, margin 0.15, all symptoms and maximum refinements. The second scene
+     * has no refinements at all.
      */
     const ВНЕ_СЕТКИ = [
       {
@@ -653,7 +662,7 @@ describe('оценка: потолок здравого смысла', () => {
         const est = estimate(all, s, ref);
         expect(est.money.high / основа(s), tag).toBeCloseTo(CAPACITY.maxTotalShareOfMargin, 9);
         expect(est.capped.money, tag).toBe(true);
-        // срез общий: он есть и в строках труда, куда предел по потоку не заходит
+        // the cap is overall: it is present in labour lines too, where the flow limit does not reach
         for (const line of est.lines.filter((l) => !l.absorbed)) {
           expect(
             line.factors.some((f) => f.label === 'предел вашей прибыли'),
@@ -673,9 +682,9 @@ describe('оценка: потолок здравого смысла', () => {
     });
 
     /**
-     * ПОДПИСЬ ПО РЕЖИМУ. На текущем конфиге на расходящихся ответах срез не
-     * достижим (итог там ≤ ~0,4 фонда), поэтому режим проверяется под правкой
-     * конфига: порог опускается, и срез обязан назвать себя верно.
+     * LABEL BY MODE. With the current config the cap is unreachable on disagreeing
+     * answers (the total there is ≤ ~0.4 of payroll), so the mode is tested under
+     * a config edit: the threshold is lowered and the cap must name itself correctly.
      */
     it('подпись среза: «предел вашей прибыли» на согласованных, «предел размера компании» на расходящихся', () => {
       const cap = CAPACITY as { maxTotalShareOfMargin: number };
@@ -695,7 +704,7 @@ describe('оценка: потолок здравого смысла', () => {
           const строкаТруда = est.lines.find((l) => l.channel === 'time' && !l.absorbed)!;
           expect(строкаТруда.factors.map((f) => f.label)).toContain(label);
           expect(строкаТруда.factors.map((f) => f.label)).not.toContain(чужая);
-          // только труд: предел по потоку тут не при делах, флаг поднимает сам общий срез
+          // labour only: the flow limit is irrelevant here, the flag is raised by the overall cap itself
           const труда = estimate(труд, s);
           expect(труда.money.high / основа(s)).toBeCloseTo(0.005, 9);
           expect(труда.capped.money, 'срез связал, а флаг молчит').toBe(true);
@@ -707,16 +716,16 @@ describe('оценка: потолок здравого смысла', () => {
   });
 
   /**
-   * 🔴 ЗАМОК ПО ЗАМЕРУ РЕВЬЮ — «ЧАСЫ ПАДАЛИ ОТ ЛИШНЕЙ ГАЛОЧКИ».
+   * 🔴 LOCK FROM A MEASUREMENT — "HOURS DROPPED BECAUSE OF AN EXTRA TICK".
    *
-   * Прежний общий потолок сжимал одним множителем и деньги, и часы. На живом
-   * экране это давало абсурд: у компании 2 человека / 12 заявок / чек $60 семь
-   * симптомов про ручной труд показывали «5–9 часов», а те же семь ПЛЮС ещё
-   * семь про поток и риски — «4–9 часов». Отметил больше боли, получил меньше
-   * работы. Один такой кадр обесценивает весь экран.
+   * The earlier overall cap compressed both money and hours with one multiplier.
+   * On a live screen this was absurd: for a company of 2 people / 12 leads / $60
+   * check, seven symptoms about manual work showed "5–9 hours", while the same
+   * seven PLUS seven more about flow and risks showed "4–9 hours". Marked more
+   * pain, got less work. One such frame devalues the whole screen.
    *
-   * Инвариант: добавление симптомов ДРУГИХ каналов не может уменьшить часы —
-   * количество ручной работы не зависит от выручки и от рисков.
+   * Invariant: adding symptoms of OTHER channels cannot reduce hours — the
+   * amount of manual work does not depend on revenue or risks.
    */
   it('часы не уменьшаются от симптомов, к ручному труду не относящихся', () => {
     const труд = SYMPTOM_TO_NODE.filter((m) => m.channel === 'time').map((m) => m.symptomId);
@@ -738,13 +747,13 @@ describe('оценка: потолок здравого смысла', () => {
   });
 
   /**
-   * Основание ВНЕШНЕЕ — ставка часа и доля реализуемости из конфига. Деньги за
-   * час ручной работы обязаны равняться `ставка × реализуемость`, иначе часы и
-   * деньги на экране описывают разное количество работы.
+   * The basis is EXTERNAL — the hourly rate and the realisable share from the
+   * config. Money per hour of manual work must equal `rate × realisable share`,
+   * otherwise hours and money on screen describe different amounts of work.
    *
-   * Сцена БЕЗ потолков (пределы по прибыли трогают только деньги, и отношение
-   * поехало бы законно) — поэтому берётся один time-симптом на просторном
-   * масштабе, где ни один потолок не связывает.
+   * A scene WITHOUT caps (profit limits touch only money, and the ratio would
+   * legitimately drift) — so a single time symptom is taken on a roomy scale
+   * where no cap binds.
    */
   it('деньги за час равны ставке × доля реализуемости, а не просто ставке', () => {
     for (const s of [scale({ employees: 4, leads: 35, check: 5000 }), scale({ employees: 25, leads: 260, check: 5000 })]) {
@@ -753,7 +762,7 @@ describe('оценка: потолок здравого смысла', () => {
       const заЧас = est.money.high / est.hours.high;
       const ставка = hourlyCostFor(s.employees).high * s.currency.perBase;
       expect(заЧас, 'деньги за час уехали от конфига').toBeCloseTo(ставка * RECOVERY.high, 6);
-      // и отдельно: без множителя реализуемости было бы РОВНО ставкой
+      // and separately: without the realisable-share factor it would be EXACTLY the rate
       expect(заЧас).toBeLessThan(ставка);
     }
   });
@@ -802,20 +811,20 @@ describe('оценка: часы и зоны', () => {
 
 describe('оценка: валюта', () => {
   /**
-   * 🔴 ИНВАРИАНТ РАЗДЕЛЁН ПО ПРИРОДЕ ВЕЛИЧИНЫ (2026-08-17, замечание владельца).
+   * 🔴 THE INVARIANT IS SPLIT BY THE NATURE OF THE QUANTITY.
    *
-   * Прежде здесь стояло «ответ не зависит от валюты: пересчёт по курсу даёт то
-   * же самое» — и это было верно ровно потому, что ставка часа переводилась
-   * курсом. Курс переводит ДЕНЬГИ, но не уровень оплаты труда: страница
-   * объявляла компании из 6–15 человек минимальный фонд ₾5 443 на человека в
-   * месяц ($12/час × 168 × 2,7), и читатель, знающий свой рынок, отбрасывал
-   * весь столбик.
+   * This used to say "the answer does not depend on currency: conversion at the
+   * exchange rate gives the same" — true only because the hourly rate was
+   * converted at the exchange rate. The exchange rate converts MONEY, not the
+   * wage level: the page declared a minimum payroll of ₾5,443 per person per
+   * month ($12/hour × 168 × 2.7) for a company of 6–15 people, and a reader who
+   * knows their market discarded the whole column.
    *
-   * Что осталось верным и проверяется: потери ПОТОКА (заявки × доля × конверсия
-   * × прибыль с заказа) от рынка труда не зависят и обязаны пересчитываться
-   * курсом ровно. Что сознательно НЕ выполняется: строки ручного труда — они
-   * привязаны к своему рынку, и «тот же бизнес» в Тбилиси и Нью-Йорке платит за
-   * час разное.
+   * What remains true and is tested: FLOW losses (leads × share × conversion ×
+   * profit per order) do not depend on the labour market and must convert at the
+   * exchange rate exactly. What deliberately does NOT hold: manual-work lines —
+   * they are tied to their market, and "the same business" in Tbilisi and New
+   * York pays differently per hour.
    */
   it('потери потока пересчитываются курсом ровно — они не про рынок труда', () => {
     for (const code of ['GEL', 'RUB']) {
@@ -831,9 +840,9 @@ describe('оценка: валюта', () => {
     const gel = CURRENCIES.find((c) => c.code === 'GEL')!;
     const inUsd = estimate(['manual-report'], scale());
     const inGel = estimate(['manual-report'], scale({ currency: gel }));
-    // часы — та же работа: рынок меняет цену часа, а не их количество
+    // hours are the same work: the market changes the price of an hour, not their number
     expect(inGel.hours.high).toBeCloseTo(inUsd.hours.high, 6);
-    // а деньги за неё — по грузинской ставке, и это НЕ курс от долларовой
+    // while the money for it is at the Georgian rate, which is NOT the dollar rate converted
     const поКурсу = inUsd.money.high * gel.perBase;
     expect(inGel.money.high).not.toBeCloseTo(поКурсу, 2);
     expect(inGel.money.high / inGel.hours.high).toBeCloseTo(
@@ -843,8 +852,8 @@ describe('оценка: валюта', () => {
   });
 
   /**
-   * Ставки рынка обязаны оставаться ступенчатыми по штату — тем же порядком,
-   * что базовые. Иначе «выделенный специалист» окажется дешевле универсала.
+   * Market rates must stay tiered by headcount — in the same order as the base
+   * ones. Otherwise a "dedicated specialist" would be cheaper than a generalist.
    */
   it('у каждой валюты со своей таблицей ступени растут со штатом', () => {
     for (const cur of CURRENCIES) {
@@ -859,8 +868,8 @@ describe('оценка: валюта', () => {
   });
 
   /**
-   * Валюта БЕЗ своей таблицы обязана продолжать работать по курсу: так себя
-   * ведёт любая новая валюта до того, как владелец пропишет ей ставки.
+   * A currency WITHOUT its own table must keep working via the exchange rate:
+   * that is how any new currency behaves until rates are specified for it.
    */
   it('валюта без своей таблицы считается по курсу базовой ставки', () => {
     const выдуманная = { code: 'XXX', symbol: '¤', perBase: 4, step: 500 };
@@ -869,14 +878,15 @@ describe('оценка: валюта', () => {
   });
 
   /**
-   * 🔴 ГАРД СОГЛАСОВАННОСТИ СУДИТ ПО ТОЙ ЖЕ СТАВКЕ, что печатается в строках.
-   * Иначе страница отказывается считать по одной цифре, а показывает другую.
+   * 🔴 THE CONSISTENCY GUARD JUDGES BY THE SAME RATE that is printed in the
+   * lines. Otherwise the page refuses to compute based on one figure while
+   * showing another.
    */
   it('минимальный фонд оплаты считается по ставке рынка показа', () => {
     const gel = CURRENCIES.find((c) => c.code === 'GEL')!;
     const s = scale({ currency: gel, employees: 10 });
     expect(minimumPayroll(s)).toBeCloseTo(10 * CAPACITY.hoursPerEmployeeMonth * hourlyCostIn(10, gel).low, 6);
-    // и это заметно меньше прежнего «курсом»: прежняя формула давала ₾54 432
+    // and it is noticeably lower than the earlier exchange-rate version, which gave ₾54,432
     expect(minimumPayroll(s)).toBeLessThan(10 * CAPACITY.hoursPerEmployeeMonth * hourlyCostFor(10).low * gel.perBase);
   });
 

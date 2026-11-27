@@ -1,6 +1,6 @@
 /**
- * Сборка ответов масштаба из выбранных пресетов. Чистая функция — её замок
- * держит стык «что человек нажал» → «с чем считает оценка».
+ * Builds scale answers from the selected presets. A pure function — its lock
+ * holds the joint "what the user pressed" → "what the estimate computes with".
  */
 import { COPY } from '../config/copy.js';
 import { CURRENCIES, DEFAULT_CURRENCY, type Currency } from '../config/estimates.js';
@@ -9,21 +9,21 @@ import { consistencyOf, type ScaleAnswers } from './estimate.js';
 import { formatMoney, roundSignificant } from './format.js';
 
 /**
- * Ключи выводятся ИЗ КОНФИГА вопросов, а не перечисляются здесь руками: при
- * добавлении четвёртого вопроса (маржа) руками пришлось бы синхронизировать
- * четыре места, и любое забытое молча превратилось бы в «ответ не доехал до
- * расчёта». Теперь компилятор ловит это за нас.
+ * The keys are DERIVED FROM the question config, not listed here by hand: when
+ * a fourth question (margin) was added, four places would have had to be
+ * synchronised manually, and any forgotten one would silently turn into "the
+ * answer did not reach the estimate". Now the compiler catches it for us.
  */
 export type PresetChoice = Record<ScaleQuestion['id'], string>;
 
 export const INITIAL_CHOICE: PresetChoice = { ...SCALE_DEFAULTS };
 
 export function currencyByCode(code: string): Currency {
-  // неизвестный код не роняет экран и не подставляет тишину: падаем на базовую
+  // an unknown code neither crashes the screen nor yields nothing: fall back to the base currency
   return CURRENCIES.find((c) => c.code === code) ?? CURRENCIES.find((c) => c.code === DEFAULT_CURRENCY) ?? CURRENCIES[0]!;
 }
 
-/** Чек хранится в базовой валюте: переводим и снимаем ложную точность. */
+/** The check is stored in the base currency: convert it and remove false precision. */
 export function checkInCurrency(baseValue: number, currency: Currency): number {
   return roundSignificant(baseValue * currency.perBase, 2);
 }
@@ -46,23 +46,24 @@ export function buildScale(choice: PresetChoice, currencyCode: string): ScaleAns
 }
 
 /**
- * КАКОЙ ОТВЕТ ВЕРОЯТНЕЕ ВСЕГО ЗАНИЖЕН, когда ответы расходятся.
+ * WHICH ANSWER IS MOST LIKELY UNDERSTATED when the answers disagree.
  *
- * Не догадка, а перебор: вопрос годится, если ОДНА его смена на другой пресет
- * (при прочих ответах как есть) делает ответы согласованными. Штат идёт
- * последним: людей человек знает точнее, чем поток и маржу.
+ * Not a guess but an enumeration: a question qualifies if ONE change of it to
+ * another preset (other answers as they are) makes the answers consistent.
+ * Headcount goes last: people know their headcount better than flow and margin.
  *
- * 🔴 НАЗЫВАЕТСЯ ОДИН ВОПРОС, А НЕ СПИСОК (UX-аудит 24.09). «Проверьте число
- * заявок, средний чек, маржу или число людей» — это «проверьте всё», то есть не
- * подсказка. Берётся первый годный по `CULPRIT_ORDER`; если одна смена не чинит
- * ничего — `null`, и текст говорит «ответы о масштабе».
+ * 🔴 ONE QUESTION IS NAMED, NOT A LIST. "Check the number of leads, the
+ * average check, the margin or the headcount" means "check everything", i.e.
+ * it is not a hint. The first qualifying one per `CULPRIT_ORDER` is taken; if
+ * no single change fixes anything — `null`, and the text says "the scale answers".
  *
- * 🔴 ТОЛЬКО СОСЕДНИЙ ПРЕСЕТ (аудит стыков). Прежде годился ЛЮБОЙ пресет, и
- * «проверьте средний чек» стояло там, где разрыв чинил лишь крайний «≈$20k»
- * при выбранном «≈$60» — то есть подсказка просила человека ошибиться в
- * триста раз. Примерный ответ ошибается на шаг, не на всю шкалу: вопрос
- * называется, только если его чинит пресет на шаг выше или ниже выбранного.
- * Ответ вне пресетов (не бывает из интерфейса) не обвиняется.
+ * 🔴 ADJACENT PRESET ONLY. ANY preset used to qualify, and "check the average
+ * check" appeared where the gap was fixed only by the extreme "≈$20k" with
+ * "≈$60" selected — i.e. the hint asked the user to be wrong by a factor of
+ * three hundred. An approximate answer is off by one step, not by the whole
+ * scale: a question is named only if a preset one step above or below the
+ * selected one fixes it. An answer outside the presets (impossible from the
+ * UI) is not blamed.
  */
 const CULPRIT_ORDER: readonly ScaleQuestion['id'][] = ['leads', 'check', 'margin', 'employees'];
 
@@ -79,13 +80,14 @@ export function gapCulprit(scale: ScaleAnswers): ScaleQuestion['id'] | null {
 }
 
 /**
- * ОТВЕТЫ МАСШТАБА СЛОВАМИ — одна строка для печатной шапки и плашки
- * получателя (аудит стыков: на одном листе стояли два разных описания).
+ * SCALE ANSWERS IN WORDS — one line for the print header and the recipient
+ * note (one sheet used to carry two different descriptions).
  *
- * Подписи — те, что человек видел на кнопках: «больше 40», «до 20», «≈$60»,
- * «до 15%». Пресет узнаётся по значению: расчёт и ссылка несут значения, а
- * пресеты различимы по ним во всех трёх валютах. Значение вне пресетов (не
- * бывает из интерфейса) показывается как есть — числом.
+ * The labels are those the user saw on the buttons: "more than 40", "up to
+ * 20", "≈$60", "up to 15%". A preset is recognised by value: the estimate and
+ * the link carry values, and presets are distinguishable by them in all three
+ * currencies. A value outside the presets (impossible from the UI) is shown as
+ * is — as a number.
  */
 export function answersText(scale: ScaleAnswers): string {
   const label = (id: 'employees' | 'leads' | 'margin', raw: string): string =>
@@ -93,34 +95,35 @@ export function answersText(scale: ScaleAnswers): string {
   return COPY.answers.line(
     label('employees', String(scale.employees)),
     label('leads', String(scale.leads)),
-    // чек на экране вопросов подписан переведённым значением — им же и здесь
+    // the check on the questions screen is labelled with the converted value — same here
     formatMoney(scale.check, scale.currency),
     label('margin', `${Math.round(scale.margin * 100)}%`),
   );
 }
 
-/** Тот же вопрос словами для подсказки (винительный падеж) — один маршрут на оба экрана. */
+/** The same question in words for the hint (Russian accusative case) — one route for both screens. */
 export function gapCulpritText(scale: ScaleAnswers): string | null {
   const id = gapCulprit(scale);
   return id === null ? null : COPY.scale.culprit[id];
 }
 
 /**
- * ОДИНОЧКА — пресет штата «1–2». Сравнение по значению пресета, а не по id:
- * расчёт видит только `ScaleAnswers`, и ссылка тоже восстанавливает значение.
+ * SOLO — the "1–2" headcount preset. Compared by preset value, not by id: the
+ * estimate sees only `ScaleAnswers`, and the link restores the value too.
  */
 const SOLO_EMPLOYEES = SCALE_QUESTIONS.find((q) => q.id === 'employees')!.presets[0]!.value;
 
 /**
- * ПОКАЗЫВАТЬ ЛИ РАЗРЫВ «ЗАЯВКИ ↔ КОМАНДА» — на результате, на экране масштаба
- * и в сообщении команде. Одно решение на все три места.
+ * WHETHER TO SHOW THE "LEADS ↔ TEAM" GAP — on the result, on the scale screen
+ * and in the message to the team. One decision for all three places.
  *
- * 🔴 ОДИНОЧКЕ — НЕ ПОКАЗЫВАЕМ (UX-аудит 24.09). Для «1–2 человек» «команда» —
- * это сам человек, а «минимальный фонд оплаты» — наша оценка цены ЕГО часа, а не
- * расходы, которые он кому-то платит. Разрыв там значит «вы платите себе меньше
- * рынка» — это не противоречие в ответах и не наше дело; зато фраза «заявки
- * дают до $22 валовой прибыли, а команда стоит $3,4k» читается как издёвка над
- * маленьким делом. Расчёт потерь от этого не меняется: срез держит `moneyBase`.
+ * 🔴 NOT SHOWN TO A SOLO OWNER. For "1–2 people" the "team" is the person
+ * themselves, and the "minimum payroll" is our estimate of the price of THEIR
+ * hour, not an expense they pay to someone. A gap there means "you pay
+ * yourself below market" — that is not a contradiction in the answers and none
+ * of our business; meanwhile the phrase "leads give up to $22 of gross profit,
+ * and the team costs $3.4k" reads as mockery of a small business. The loss
+ * estimate does not change because of this: the cap is held by `moneyBase`.
  */
 export function showsGap(scale: ScaleAnswers): boolean {
   return !consistencyOf(scale).ok && scale.employees > SOLO_EMPLOYEES;

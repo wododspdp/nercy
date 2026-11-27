@@ -1,48 +1,51 @@
 /**
- * ГЕОМЕТРИЯ СОТ. Чистая математика, без DOM: раскладку обязан проверять тест, а
- * не глаз, иначе «узлы наехали друг на друга» обнаруживается уже в ролике.
+ * HONEYCOMB GEOMETRY. Pure math, no DOM: the layout must be checked by a test,
+ * not by eye, otherwise "nodes overlap" is discovered only in a video.
  *
- * Соты pointy-top. Для такой соты все шесть соседей равноудалены на `√3·R` —
- * это и есть минимальное безопасное расстояние между центрами (`NEIGHBOR_F`).
+ * Cells are pointy-top. For such a cell all six neighbours are equidistant at
+ * `√3·R` — this is the minimum safe distance between centres (`NEIGHBOR_F`).
  *
- * 🔴 РАСКЛАДКА БОЛЬШЕ НЕ ЗАШИТА ПОД «ШЕСТЬ ЗОН ПО ТРИ УЗЛА». Прежняя версия
- * держала ровно три угла кластера и шесть слотов по 60°: попытка описать бизнес
- * пятью зонами или дать зоне четвёртый узел молча накладывала соты друг на
- * друга. Теперь и радиус кластера, и радиус круга зон ВЫВОДЯТСЯ из числа
- * элементов, а `layoutTree` принимает любое дерево — шаблон продукта стал одним
- * из возможных, а не единственным.
+ * 🔴 THE LAYOUT IS NO LONGER HARD-WIRED TO "SIX ZONES OF THREE NODES". The
+ * earlier version held exactly three cluster corners and six 60° slots:
+ * describing a business with five zones or giving a zone a fourth node
+ * silently stacked cells on top of each other. Now both the cluster radius and
+ * the zone ring radius are DERIVED from the element counts, and `layoutTree`
+ * accepts any tree — the product template is one of the possible trees, not
+ * the only one.
  */
 import { TREE_NODES, TREE_ZONES, type TreeNode, type TreeZone, type ZoneId } from '../config/template-tree.js';
 
-/** Радиус соты: центр → вершина. Единицы viewBox, не пиксели. */
+/** Cell radius: centre → vertex. viewBox units, not pixels. */
 export const HEX_R = 22;
 
-/** Минимальное расстояние между центрами сот, в долях `HEX_R`: смежные соты. */
+/** Minimum distance between cell centres, in units of `HEX_R`: adjacent cells. */
 export const NEIGHBOR_F = Math.sqrt(3);
 
 /**
- * Зазор между соседними кластерами, в долях `HEX_R`. Держит зоны различимыми
- * как отдельные группы: без зазора шесть кластеров сливаются в одно поле сот и
- * «зона» перестаёт читаться.
+ * Gap between neighbouring clusters, in units of `HEX_R`. Keeps zones
+ * distinguishable as separate groups: without the gap six clusters merge into
+ * one field of cells and a "zone" stops being readable.
  */
 export const ZONE_GAP_F = 1.3;
 
-/** Поле подложки зоны вокруг крайних сот кластера, в долях `HEX_R`. */
+/** Padding of the zone backdrop around the outermost cells of a cluster, in units of `HEX_R`. */
 export const ZONE_PAD_F = 0.62;
 
 /**
 
- * Поле вокруг карты, в долях HEX_R. В него уезжают подписи зон, поэтому запас
- * считается не «на глаз»: замер показал, что при 2.05 верхняя подпись
- * обрезалась краем — от точки подписи вверх уходит ещё высота кегля.
+ * Padding around the map, in units of HEX_R. Zone labels go there, so the
+ * margin is not eyeballed: a measurement showed that at 2.05 the top label
+ * was clipped by the edge — the font height extends further up from the label
+ * point.
  *
- * 🔴 ПОДПИСЕЙ УЗЛОВ ВНУТРИ СОТЫ НЕТ — И ЭТО РАСЧЁТ, А НЕ ЗАБЫВЧИВОСТЬ.
- * Замер: 18 сот на экране 360 px дают соте ~38 px, в неё влезает текст ~7 px.
- * Минимум продукта — 13 px (дислексия у единственного заказчика этих правил).
- * Поэтому в соте живёт значок состояния, а имя узла стоит в легенде под
- * картой и заголовком разбора участка (см. HoneycombTree.tsx). Подпись ЗОНЫ на карте есть (только у активной),
- * и она лежит в поле по краю — под неё и берётся этот запас: полоса между
- * краем и крайними сотами обязана вмещать строку кеглем 14.
+ * 🔴 THERE ARE NO NODE LABELS INSIDE A CELL — BY CALCULATION, NOT BY OVERSIGHT.
+ * Measured: 18 cells on a 360 px screen give a cell ~38 px, which fits ~7 px
+ * text. The product minimum is 13 px (an accessibility requirement). So a cell
+ * holds a state mark, while the node name is in the legend under the map and
+ * in the heading of the area breakdown (see HoneycombTree.tsx). A ZONE label
+ * does exist on the map (only for the active zone), and it lies in the padding
+ * along the edge — this margin is sized for it: the strip between the edge and
+ * the outermost cells must fit a line at font size 14.
  */
 export const MAP_PADDING_FACTOR = 2.65;
 
@@ -59,37 +62,39 @@ export interface LaidNode extends Point {
 export interface LaidZone extends Point {
   id: ZoneId;
   title: string;
-  /** радиус подложки зоны — под неё же рисуется рамка группы */
+  /** radius of the zone backdrop — the group frame is drawn to the same radius */
   r: number;
-  /** точка подписи зоны: в свободной полосе над или под всеми сотами карты */
+  /** zone label point: in the free strip above or below all cells of the map */
   labelX: number;
   labelY: number;
-  /** куда от `labelX` уходит строка: к краю карты она прижата, а не центрирована */
+  /** which way the line runs from `labelX`: it is pinned to the map edge, not centred */
   labelAnchor: LabelAnchor;
 }
 
 export type LabelAnchor = 'start' | 'middle' | 'end';
 
 /**
- * Поле между краем карты и прижатой к нему подписью зоны, в долях `HEX_R`.
- * Без него первая буква ложится на рамку карты.
+ * Padding between the map edge and a zone label pinned to it, in units of
+ * `HEX_R`. Without it the first letter lands on the map frame.
  */
 export const LABEL_EDGE_F = 0.3;
 
 /**
- * Где подпись зоны встаёт по вертикали: смещение базовой линии от середины
- * свободной полосы, в единицах карты. Прописные без выносных вниз: середина
- * полосы + треть кегля (14) ставит глаз строки ровно в середину.
+ * Vertical placement of a zone label: baseline offset from the middle of the
+ * free strip, in map units. Uppercase has no descenders: strip middle + a
+ * third of the font size (14) puts the optical centre of the line exactly in
+ * the middle.
  */
 export const LABEL_BASELINE_SHIFT = 5;
 
 /**
- * Прямоугольник подписи зоны в единицах карты — ОЦЕНКА по числу знаков.
+ * Rectangle of a zone label in map units — an ESTIMATE from the character count.
  *
- * Коэффициент 0.8 em на знак — с запасом над замером в Chromium (прописные,
- * трекинг 0.08em: «ЛЮДИ И ПРАВИЛА · 3/3» — 187 единиц на 20 знаков при кегле
- * 14, то есть 0.67 em): на iPhone шрифт подменяется системным, и подпись
- * там шире, чем на машине разработчика.
+ * The coefficient 0.8 em per character has a margin over the Chromium
+ * measurement (uppercase, tracking 0.08em: the Russian label "People and
+ * rules · 3/3" is 187 units for 20 characters at font size 14, i.e. 0.67 em):
+ * on iPhone the font is replaced by a system one and the label is wider there
+ * than on a developer machine.
  */
 export function labelBox(
   zone: Pick<LaidZone, 'labelX' | 'labelY' | 'labelAnchor'>,
@@ -119,7 +124,7 @@ export interface Layout {
   viewBox: string;
 }
 
-/** Вершины pointy-top соты: первая смотрит вверх. */
+/** Vertices of a pointy-top cell: the first points up. */
 export function hexPoints(cx: number, cy: number, r: number): string {
   const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
@@ -135,30 +140,30 @@ function polar(radius: number, angleDeg: number): Point {
 }
 
 /**
- * Радиус кольца, по которому стоят узлы внутри зоны.
+ * Radius of the ring on which nodes sit inside a zone.
  *
- * Условие одно: соседи по кольцу не ближе `√3·R`. Отсюда
- * `2·Rc·sin(π/k) ≥ √3·R`. При k=3 формула даёт ровно `R` — прежнюю раскладку
- * из трёх взаимно-смежных сот, то есть старый вид сохраняется как частный
- * случай, а не поддерживается отдельной веткой кода.
+ * There is one condition: ring neighbours are no closer than `√3·R`. Hence
+ * `2·Rc·sin(π/k) ≥ √3·R`. For k=3 the formula gives exactly `R` — the earlier
+ * layout of three mutually adjacent cells, so the old look is preserved as a
+ * special case rather than by a separate code branch.
  */
 export function clusterRadius(count: number): number {
   if (count <= 1) return 0;
   return (NEIGHBOR_F * HEX_R) / (2 * Math.sin(Math.PI / count));
 }
 
-/** Габарит кластера: от центра зоны до внешней вершины крайней соты. */
+/** Cluster extent: from the zone centre to the outer vertex of the outermost cell. */
 export function clusterExtent(count: number): number {
   return clusterRadius(count) + HEX_R;
 }
 
 /**
- * Радиус круга, по которому расставлены зоны.
+ * Radius of the circle on which zones are placed.
  *
- * Два условия сразу: соседние кластеры не пересекаются
- * (`2·Rz·sin(π/N) ≥ 2·extent + зазор`) и ни один кластер не наезжает на ядро
- * (`Rz ≥ extent + 2·R`). Берётся максимум — иначе при трёх зонах карта сходится
- * в центр, а при десяти зоны налезают друг на друга.
+ * Two conditions at once: neighbouring clusters do not intersect
+ * (`2·Rz·sin(π/N) ≥ 2·extent + gap`) and no cluster runs into the core
+ * (`Rz ≥ extent + 2·R`). The maximum is taken — otherwise with three zones the
+ * map collapses into the centre, and with ten the zones overlap.
  */
 export function zoneRingRadius(zoneCount: number, maxExtent: number): number {
   const gap = ZONE_GAP_F * HEX_R;
@@ -168,12 +173,12 @@ export function zoneRingRadius(zoneCount: number, maxExtent: number): number {
 }
 
 /**
- * Раскладка дерева. Порядок узлов внутри зоны — как в переданном списке:
- * конфиг задаёт и смысл, и место, чтобы «переставить узел» было правкой одного
- * файла.
+ * Tree layout. Node order within a zone is as in the passed list: the config
+ * sets both the meaning and the place, so that "move a node" is a one-file edit.
  *
- * `slot` у зоны — позиция на круге в долях полного оборота (0 — сверху, дальше
- * по часовой). Если зона его не задаёт, берётся её номер в списке.
+ * A zone's `slot` is its position on the circle in fractions of a full turn
+ * (0 — top, then clockwise). If a zone does not set it, its index in the list
+ * is used.
  */
 export function layoutTree(
   zones: readonly TreeZone[] = TREE_ZONES,
@@ -189,16 +194,16 @@ export function layoutTree(
   const ringRadius = zoneRingRadius(zoneCount, maxExtent);
 
   /**
-   * 🔴 СЛОТЫ ПРИНИМАЮТСЯ, ТОЛЬКО ЕСЛИ ОНИ ПЕРЕСТАНОВКА 0..N−1. Ревью показало,
-   * ради чего: убрать из конфига одну зону, не перенумеровав остальные, —
-   * первое, что сделает владелец. Слоты {0,1,3,4,5} при пяти зонах уникальны, и
-   * прежняя проверка конфига их принимала, а сектор считался как
-   * `slot × 360/N` — 5 ≡ 0 (mod 5), и две зоны вставали В ОДНУ ТОЧКУ: шесть сот
-   * сливались в три, подписи ложились друг на друга. Молча, как и раньше.
+   * 🔴 SLOTS ARE ACCEPTED ONLY IF THEY ARE A PERMUTATION OF 0..N−1. The reason:
+   * removing one zone from the config without renumbering the rest is the first
+   * thing an owner will do. Slots {0,1,3,4,5} for five zones are unique, and the
+   * earlier config check accepted them, while the sector was computed as
+   * `slot × 360/N` — 5 ≡ 0 (mod 5), and two zones landed AT THE SAME POINT: six
+   * cells merged into three, labels lay on top of each other. Silently.
    *
-   * Спорный набор — не повод падать на публичной странице: место берётся по
-   * порядку в списке, смысл конфига («зона стоит там, где написано») теряется
-   * только для заведомо противоречивого ввода.
+   * A questionable set is no reason to crash a public page: the place is taken
+   * from the order in the list, and the config's meaning ("a zone stands where
+   * it says") is lost only for knowingly contradictory input.
    */
   const slots = zones.map((z, i) => z.slot ?? i);
   const slotsUsable =
@@ -209,7 +214,7 @@ export function layoutTree(
     const center = polar(ringRadius, angle);
     const count = inZone.get(zone.id)?.length ?? 0;
     const r = clusterExtent(count) + ZONE_PAD_F * HEX_R;
-    // точка подписи ставится ниже, когда известны все соты: полоса считается от них
+    // the label point is set below, once all cells are known: the strip is computed from them
     return { id: zone.id, title: zone.title, x: center.x, y: center.y, r, labelX: 0, labelY: 0, labelAnchor: 'middle' };
   });
 
@@ -218,8 +223,8 @@ export function layoutTree(
     const members = inZone.get(zone.id) ?? [];
     const radius = clusterRadius(members.length);
     members.forEach((node, i) => {
-      // первый узел кластера смотрит вверх — так тройка встаёт ровно так же,
-      // как в прежней раскладке (углы 90/210/330 от направления «вниз»)
+      // the first node of a cluster points up — so a triple stands exactly as in
+      // the earlier layout (angles 90/210/330 from the "down" direction)
       const angle = 90 + (i * 360) / Math.max(1, members.length);
       const offset = radius === 0 ? { x: 0, y: 0 } : polar(radius, angle);
       laidNodes.push({ id: node.id, zone: zone.id, x: zone.x + offset.x, y: zone.y + offset.y });
@@ -235,7 +240,7 @@ export function layoutTree(
     for (const pulledId of node.pulls) {
       const to = nodeIndex.get(pulledId);
       if (!to) continue;
-      // связь рисуется один раз: A→B и B→A это одна линия на карте
+      // a link is drawn once: A→B and B→A are one line on the map
       const key = [node.id, pulledId].sort().join('~');
       if (seen.has(key)) continue;
       seen.add(key);
@@ -243,27 +248,28 @@ export function layoutTree(
     }
   }
 
-  // карта квадратная: кластеры расставлены по кругу, и любой другой viewBox
-  // резал бы её по одной из осей на узком экране
+  // the map is square: clusters are placed on a circle, and any other viewBox
+  // would clip it along one axis on a narrow screen
   const extent = ringRadius + maxExtent + (MAP_PADDING_FACTOR - 1) * HEX_R;
 
   /**
-   * 🔴 ПОДПИСЬ ЗОНЫ ЖИВЁТ В СВОБОДНОЙ ПОЛОСЕ, А НЕ У СВОЕГО КЛАСТЕРА.
+   * 🔴 A ZONE LABEL LIVES IN THE FREE STRIP, NOT AT ITS CLUSTER.
    *
-   * Прежде подпись центрировалась по кластеру и отступала от него вверх или
-   * вниз. Замер на iPhone (375 px, 24.09): у боковых зон строка шириной с
-   * полкарты уходила за левый край («ЛЮДИ И ПРАВИЛА» обрезано) и ложилась на
-   * соты нижней зоны; в Chromium «ЛЮДИ И ПРАВИЛА · 3/3» задевала 2 соты,
-   * «ИСПОЛНЕНИЕ» и «ДАННЫЕ И УЧЁТ» — по одной. Кегль уменьшать нельзя
-   * (минимум продукта 13 px).
+   * The label used to be centred on the cluster and offset up or down from it.
+   * Measured on iPhone (375 px): for side zones a line half the map wide went
+   * past the left edge (the "People and rules" label was clipped) and lay on the
+   * cells of the bottom zone; in Chromium "People and rules · 3/3" touched 2
+   * cells, "Execution" and "Data and records" one each. The font size cannot be
+   * reduced (product minimum 13 px).
    *
-   * Теперь строка стоит в полосе между краем карты и крайними сотами — сверху
-   * для зон верхней половины, снизу для нижней. В этой полосе по построению нет
-   * ни одной соты, при любой форме дерева. По горизонтали строка ПРИЖАТА к краю
-   * со стороны своей зоны (левые зоны — к левому, правые — к правому) и уходит
-   * внутрь карты: ей не нужно знать собственную ширину, чтобы не вылезти.
+   * Now the line stands in the strip between the map edge and the outermost
+   * cells — at the top for zones of the upper half, at the bottom for the lower
+   * half. By construction this strip contains no cell, for any tree shape.
+   * Horizontally the line is PINNED to the edge on its zone's side (left zones
+   * to the left, right zones to the right) and runs into the map: it does not
+   * need to know its own width to stay inside.
    */
-  // ядро (радиус HEX_R в центре) входит в счёт: на дереве без узлов полоса не схлопывается
+  // the core (radius HEX_R at the centre) is included: on a tree without nodes the strip does not collapse
   const cellTop = Math.min(-HEX_R, ...laidNodes.map((n) => n.y - HEX_R));
   const cellBottom = Math.max(HEX_R, ...laidNodes.map((n) => n.y + HEX_R));
   const topBand = (-extent + cellTop) / 2 + LABEL_BASELINE_SHIFT;
@@ -285,25 +291,26 @@ export function layoutTree(
   };
 }
 
-/** Расстояние между точками — для замков раскладки. */
+/** Distance between points — for the layout locks. */
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Насколько связь отходит от прямой, в долях своей длины. */
+/** How far a link departs from a straight line, as a fraction of its length. */
 export const EDGE_BOW = 0.16;
 
 /**
- * Связь рисуется ДУГОЙ, огибающей центр, а не хордой через него.
+ * A link is drawn as an ARC going around the centre, not as a chord through it.
  *
- * Замер на живой карте: прямые линии между противоположными зонами сошлись в
- * центре звездой поверх ядра, и каскад читался как шум, а не как «этот тянет
- * вот этот». Дуга уводит середину связи наружу — линии расходятся веером и не
- * накрывают ни ядро, ни соты.
+ * Measured on a live map: straight lines between opposite zones met at the
+ * centre as a star over the core, and the cascade read as noise, not as "this
+ * one pulls that one". The arc moves the middle of the link outwards — the
+ * lines fan out and cover neither the core nor the cells.
  *
- * Контрольная точка отодвигается ОТ центра карты; для связи, чья середина
- * лежит ровно в центре, направление берётся перпендикуляром к самой связи —
- * иначе нормировать было бы нечего и дуга схлопнулась бы в ту же хорду.
+ * The control point is pushed AWAY from the map centre; for a link whose
+ * midpoint is exactly at the centre, the direction is the perpendicular to
+ * the link itself — otherwise there would be nothing to normalise and the arc
+ * would collapse into the same chord.
  */
 export function edgePath(edge: LaidEdge): string {
   const mx = (edge.x1 + edge.x2) / 2;

@@ -3,7 +3,7 @@ import { CASCADE_DEPTH, TREE_NODES, type TreeNode } from '../config/template-tre
 import { diagnose } from './diagnose.js';
 import { branchOf, edgeKey, nameToShow } from './branch.js';
 
-/** Цепочка a→b→c→d плюс отдельный e, тянущий a. */
+/** Chain a→b→c→d plus a separate e that pulls a. */
 const chain: TreeNode[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({
   id,
   zone: 'data',
@@ -64,13 +64,13 @@ describe('ветка узла', () => {
 });
 
 /**
- * 🔴 ЗАМОК ПО РЕВЬЮ: мутация `depth = CASCADE_DEPTH` → `depth = 1` переживала
- * прогон. Прежний тест проверял саму константу (`CASCADE_DEPTH > 0`), а не то,
- * что ветка ею пользуется — то есть подсветка на карте могла тихо перестать
- * совпадать с кругом последствий, который человеку уже посчитали.
+ * 🔴 LOCK: the mutation `depth = CASCADE_DEPTH` → `depth = 1` used to survive
+ * the run. The earlier test checked the constant itself (`CASCADE_DEPTH > 0`),
+ * not that the branch uses it — so the highlight on the map could silently stop
+ * matching the circle of consequences already computed for the user.
  *
- * Ожидание — ПИН по шаблонному дереву, а не пересчёт той же формулой: иначе
- * замок повторил бы за кодом любую ошибку.
+ * The expectation is a PIN on the template tree, not a recomputation with the
+ * same formula: otherwise the lock would repeat any mistake in the code.
  */
 describe('глубина ветки взята из конфига, а не зашита', () => {
   it('ветка «Потока заявок» на шаблонном дереве — ровно этот состав', () => {
@@ -86,20 +86,20 @@ describe('глубина ветки взята из конфига, а не за
 });
 
 /**
- * 🔴 РАСХОЖДЕНИЕ С КАСКАДОМ — СВОЙСТВО, А НЕ БАГ, и оно записано числом.
- * Докстринг обещал «ровно тот круг последствий, который посчитали», а ветка
- * двусторонняя: на карте горит узел, которого нет в счётчике «задето N из M».
- * Замок фиксирует и сам факт, и его причину — иначе следующая правка «починит»
- * несуществующее расхождение либо, наоборот, сделает ветку односторонней.
+ * 🔴 THE DIFFERENCE FROM THE CASCADE IS A PROPERTY, NOT A BUG, and it is pinned
+ * as a number. The branch is two-sided: the map lights a node that is absent
+ * from the "N of M affected" counter. The lock pins both the fact and its
+ * reason — otherwise the next edit would "fix" a non-existent discrepancy or,
+ * conversely, make the branch one-sided.
  */
 describe('ветка шире каскада — и это названо', () => {
   it('подсветка включает то, ОТ ЧЕГО зависит узел, а диагноз — нет', () => {
     const diag = diagnose(['chat-leads']);
     const lit = branchOf('traffic').lit;
     const extra = [...lit].filter((id) => !diag.byId.has(id));
-    // «Источники» тянут «Поток заявок», поэтому в ветке они есть, а в диагнозе нет
+    // "Sources" pull "Lead flow", so they are in the branch but not in the diagnosis
     expect(extra).toEqual(['channels']);
-    // и наоборот: всё, что диагноз считает задетым вниз по течению, ветка накрывает
+    // and conversely: everything the diagnosis counts as affected downstream is covered by the branch
     for (const id of ['firstreply', 'base', 'qualify']) expect(lit.has(id)).toBe(true);
   });
 });
@@ -116,7 +116,7 @@ describe('чьё имя показывает карта', () => {
   it('без наведения показывается выбранный, без обоих — ничего', () => {
     expect(nameToShow('traffic', null, false)).toBe('traffic');
     expect(nameToShow(null, null, true)).toBeNull();
-    // фокус без выбора невозможен, но и он не должен ломать правило
+    // focus without a selection is impossible, but it must not break the rule either
     expect(nameToShow(null, 'cash', true)).toBe('cash');
   });
 });

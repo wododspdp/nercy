@@ -1,15 +1,16 @@
 /**
- * ЗАМКИ НА МЕТРИКИ ВОРОНКИ.
+ * LOCKS ON FUNNEL METRICS.
  *
- * Обещание владельца: «только события, без ответов». Проверяется не то, что
- * `track` существует, а то, что уходит В ФЕЙКОВЫЙ `window.plausible`:
- *  - при пустом конфиге — НИЧЕГО (ни вызова, ни просмотра);
- *  - при заполненном — ровно имя шага и `{ u }` без `?` и `#`, раз за жизнь страницы;
- *  - свойств события нет ни в типе, ни в вызове.
+ * The promise: "events only, no answers". What is tested is not that `track`
+ * exists but what goes INTO A FAKE `window.plausible`:
+ *  - with an empty config — NOTHING (no call, no pageview);
+ *  - with a filled one — exactly the step name and `{ u }` without `?` and `#`,
+ *    once per page lifetime;
+ *  - there are no event properties, neither in the type nor in the call.
  *
- * Среда vitest — node: `window`/`document` подкладываются руками и снимаются
- * после каждого теста. Режим «включено» — через `vi.doMock` конфига: сам
- * `config/analytics.ts` в репозитории обязан оставаться пустым.
+ * The vitest environment is node: `window`/`document` are stubbed by hand and
+ * removed after each test. The "enabled" mode goes through `vi.doMock` of the
+ * config: `config/analytics.ts` itself must stay empty in the repository.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,8 +25,9 @@ const src = join(here, '..');
 const appRoot = join(src, '..');
 
 /**
- * Срез комментариев — СВОЯ копия, не импорт из `guard.test.ts`: импорт
- * тестового файла регистрирует его сюиты второй раз (импорт харнесса = запуск).
+ * Comment stripping — OUR OWN copy, not an import from `guard.test.ts`:
+ * importing a test file registers its suites a second time (importing the
+ * harness = running it).
  */
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -38,7 +40,7 @@ const ENABLED: AnalyticsConfig = {
 
 type Call = { name: string; options: unknown; argc: number };
 
-/** Страница, где человек уже отметил беды: в адресе `?pain=…` и якорь. */
+/** A page where the user has already ticked their troubles: `?pain=…` and an anchor in the URL. */
 function installPage(referrer = ''): Call[] {
   const calls: Call[] = [];
   const g = globalThis as Record<string, unknown>;
@@ -64,7 +66,7 @@ function uninstallPage(): void {
   delete g.document;
 }
 
-/** Свежий модуль `track` с включённым конфигом — новая «жизнь страницы». */
+/** A fresh `track` module with the config enabled — a new "page lifetime". */
 async function enabledTrack(): Promise<typeof trackModule> {
   vi.resetModules();
   vi.doMock('../config/analytics.js', async (importOriginal) => {
@@ -88,12 +90,12 @@ describe('тип события не пропускает ответы', () => {
   it('у track ровно один параметр — имя из закрытого списка', () => {
     expectTypeOf(trackModule.track).parameters.toEqualTypeOf<[FunnelEvent]>();
     expectTypeOf<FunnelEvent>().toEqualTypeOf<'received' | 'start' | 'finish' | 'contact' | 'pdf' | 'share' | 'offer'>();
-    // Проверяются `tsc` (pnpm --filter @ops/demo typecheck): лишняя строка
-    // `@ts-expect-error` без ошибки под ней — сама ошибка компиляции.
+    // Checked by `tsc` (pnpm --filter @ops/demo typecheck): a stray
+    // `@ts-expect-error` line without an error under it is itself a compile error.
     const типовыеЗамки = (): void => {
-      // @ts-expect-error — свойств у события нет: ответы передать нечем
+      // @ts-expect-error — an event has no properties: there is no way to pass answers
       trackModule.track('finish', { pain: 'chat-leads' });
-      // @ts-expect-error — имя только из списка
+      // @ts-expect-error — the name comes only from the list
       trackModule.track('answer:chat-leads');
     };
     expect(typeof типовыеЗамки).toBe('function');
@@ -213,9 +215,9 @@ describe('очистка реферера', () => {
     expect(d.referrer).toBe('https://example.com/');
   });
   /**
-   * Подмена «прошла» без исключения, но реферер остался прежним (так ведёт
-   * себя, например, Proxy с молчащей ловушкой). Вердикт обязан смотреть на
-   * ЗАПИСАННОЕ, а не на отсутствие ошибки.
+   * The substitution "succeeded" without an exception, but the referrer stayed
+   * the same (this is how, e.g., a Proxy with a silent trap behaves). The
+   * verdict must look at what was WRITTEN, not at the absence of an error.
    */
   it('подмена без эффекта — вердикт «грязно», событие не уйдёт', () => {
     const d = new Proxy({ referrer: 'https://example.com/?pain=a' }, { defineProperty: () => true });
@@ -241,7 +243,7 @@ describe('тег скрипта в index.html', () => {
       { domain: 'diagnost.example.org', scriptSrc: '' },
       { domain: '', scriptSrc: ENABLED.scriptSrc },
       { domain: 'diagnost.example.org', scriptSrc: 'http://plausible.example.org/js/script.manual.js' },
-      // обычный вариант сам шлёт location.href вместе с ?pain=
+      // the regular variant itself sends location.href together with ?pain=
       { domain: 'diagnost.example.org', scriptSrc: 'https://plausible.example.org/js/script.js' },
       { domain: 'diagnost.example.org', scriptSrc: 'https://plausible.example.org/js/script.outbound-links.js' },
       { domain: 'diagnost.example.org', scriptSrc: 'https://plausible.example.org/js/script.manual.js?x=1' },
@@ -253,10 +255,10 @@ describe('тег скрипта в index.html', () => {
   });
 
   /**
-   * 🔴 ТАБЛИЦА ЗЛЫХ ВАРИАНТОВ. Каждое расширение Plausible собирает что-то
-   * само, мимо `track()`: outbound-links шлёт `props.url = href` ссылки связи,
-   * а в ней `?text=<сумма, симптомы, штат>`. Прежняя регулярка «содержит
-   * `.manual`» пропускала все строки ниже, кроме первых двух.
+   * 🔴 TABLE OF HOSTILE VARIANTS. Every Plausible extension collects something on
+   * its own, bypassing `track()`: outbound-links sends `props.url = href` of the
+   * contact link, which contains `?text=<sum, symptoms, headcount>`. The earlier
+   * regex "contains `.manual`" let through all lines below except the first two.
    */
   const злые: readonly string[] = [
     'script.js',
@@ -287,7 +289,7 @@ describe('тег скрипта в index.html', () => {
   });
 
   it('адрес сверяется ЦЕЛИКОМ: нормализация URL не прячет чужой файл', () => {
-    // браузер сам свернёт `..` и `\`, и замок, глядящий на разобранный путь, их бы не увидел
+    // the browser itself collapses `..` and `\`, and a lock looking at the parsed path would not see them
     const хитрые = [
       'https://plausible.example.org/js/script.outbound-links.js/../script.manual.js',
       'https://plausible.example.org/js/./script.manual.js',
@@ -331,17 +333,18 @@ describe('тег скрипта в index.html', () => {
 });
 
 /*
- * ТОЧКИ ПРИМЕНЕНИЯ (кто и когда зовёт `track`) — в `ui/funnel-root.test.ts`,
- * ПОВЕДЕНЧЕСКИ: корень `Diagnostic` крутится в мини-среде хуков, замок жмёт
- * настоящие обработчики экранов и читает, что ушло в фейковый Plausible.
- * Прежние замки здесь были регулярками по форме кода и пропустили дефект
- * стыка: 'finish' уходил у получателя ссылки при монтировании (аудит 24.09).
+ * THE CALL SITES (who calls `track` and when) are covered in
+ * `ui/funnel-root.test.ts`, BEHAVIOURALLY: the `Diagnostic` root runs in a
+ * mini hooks environment, the lock presses real screen handlers and reads what
+ * went into the fake Plausible. The earlier locks here were regexes over code
+ * shape and missed a joint defect: 'finish' was sent on mount for a link
+ * recipient.
  */
 
 /**
- * Единственный канал наружу — `track.ts`. Стоит кому-то позвать
- * `window.plausible` из экрана с `props` — и обещание «без ответов» держит
- * только тип, который туда не заглядывает.
+ * The only channel to the outside is `track.ts`. Should anyone call
+ * `window.plausible` from a screen with `props`, the "no answers" promise
+ * would be held only by a type that does not look there.
  */
 describe('plausible зовётся только из track.ts', () => {
   function files(dir: string): string[] {

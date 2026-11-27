@@ -1,53 +1,52 @@
 /**
- * Формат чисел. Одно правило: НА ЭКРАН НЕ ВЫХОДИТ ТОЧНОЕ ЧИСЛО.
+ * Number formatting. One rule: NO EXACT NUMBER REACHES THE SCREEN.
  *
- * Округление вилки РАСШИРЯЮЩЕЕ: низ вниз, верх вверх. Сужать вилку округлением
- * — это тихо повышать точность, которой в оценке нет.
+ * Range rounding is WIDENING: bottom down, top up. Narrowing a range by
+ * rounding silently raises a precision the estimate does not have.
  */
 import type { Currency, Range } from '../config/estimates.js';
 
 /**
- * Округление вниз/вверх до шага. Шаг ≤ 0 обессмысливает вилку — не допускаем.
+ * Rounds down/up to the step. A step ≤ 0 makes the range meaningless — not allowed.
  *
- * 🔴 БЕЗ «ПОЛА» В ОДИН ШАГ. Прежняя версия поднимала низ до шага валюты
- * (`Math.max(s, …)`), и на мелких результатах это выдумывало деньги из воздуха:
- * замер на живом коде — расчёт $1,04–2,59 показывался как «$100–200», низ
- * завышен в 96 раз. Хуже того, в рублях тот же вход давал «₽5–10k», то есть
- * ответ зависел от выбранной валюты в 1,8 раза.
+ * 🔴 NO ONE-STEP "FLOOR". The earlier version lifted the bottom to the
+ * currency step (`Math.max(s, …)`), which on small results invented money out
+ * of thin air: measured on live code — an estimate of $1.04–2.59 was shown as
+ * "$100–200", the bottom overstated 96 times. Worse, in roubles the same input
+ * gave "₽5–10k", i.e. the answer depended on the chosen currency by 1.8×.
  *
- * Теперь низ округляется честно и может стать нулём — а «ноль» на экране
- * обрабатывает вызывающая сторона (см. `isBelowStep`), не выдавая его за сумму.
+ * Now the bottom is rounded honestly and may become zero — and a "zero" on
+ * screen is handled by the caller (see `isBelowStep`), not passed off as a sum.
  */
 export function roundRange(range: Range, step: number): Range {
   const s = step > 0 ? step : 1;
   const low = Math.floor(range.low / s) * s;
   const highRaw = Math.ceil(range.high / s) * s;
-  // вилка обязана остаться вилкой: после округления верх строго выше низа
+  // a range must stay a range: after rounding the top is strictly above the bottom
   return { low, high: Math.max(highRaw, low + s) };
 }
 
 /**
- * Слишком мелко, чтобы называть суммой: верх не дотягивает до одного шага
- * валюты. Показывать «$100–200» там, где посчитано $2,59, — это не округление,
- * а выдумка.
+ * Too small to be called a sum: the top does not reach one currency step.
+ * Showing "$100–200" where $2.59 was computed is not rounding but invention.
  */
 export function isBelowStep(range: Range, step: number): boolean {
   return range.high < (step > 0 ? step : 1);
 }
 
 /**
- * Компактная запись: 3400 → «3,4k», 2 579 250 → «2,6M».
+ * Compact notation: 3400 → "3,4k", 2,579,250 → "2,6M".
  *
- * 🔴 СТУПЕНЬ МИЛЛИОНОВ ЗАВЕДЕНА ПО ЗАМЕРУ НА БОЕВОМ ПУТИ. Прежняя версия знала
- * только тысячи, и всё, что крупнее, уезжало в них целиком: расчёт для 25
- * человек в рублях показывался как «₽4240–9635k», а на максимуме — как
- * «₽38385–86010k». Читается это не как «38–86 миллионов», а как «38 тысяч —
- * 86 миллионов»: суффикс один, а порядок у границ на глаз разный. Ступень
- * нужна не для красоты — без неё главная цифра экрана врёт о своём порядке.
+ * 🔴 THE MILLIONS TIER WAS ADDED AFTER MEASURING THE PRODUCTION PATH. The
+ * earlier version knew only thousands, and everything larger went there
+ * whole: an estimate for 25 people in roubles was shown as "₽4240–9635k", and
+ * the maximum as "₽38385–86010k". That reads not as "38–86 million" but as
+ * "38 thousand — 86 million": one suffix, yet the bounds look like different
+ * magnitudes. The tier is not cosmetic — without it the main figure on screen
+ * lies about its magnitude.
  *
- * Числа берутся из уже посчитанной вилки, поэтому переход между ступенями
- * решается ПОСЛЕ округления: 999 500 округляется до 1000k, и это обязано стать
- * «1M», а не «1000k».
+ * Numbers come from an already computed range, so the tier switch is decided
+ * AFTER rounding: 999,500 rounds to 1000k, and that must become "1M", not "1000k".
  */
 export function compact(value: number): string {
   if (value < 1000) return String(Math.round(value));
@@ -60,29 +59,29 @@ export function compact(value: number): string {
     const показ = х >= 10 ? Math.round(х) : Math.round(х * 10) / 10;
     if (показ < 1000) return `${String(показ).replace('.', ',')}${суффикс}`;
   }
-  // выше миллиардов эта страница не считает: показываем в миллиардах как есть
+  // this page does not compute above billions: show in billions as is
   return `${String(Math.round(value / 1e9)).replace('.', ',')}B`;
 }
 
 /**
- * «$3–6k» — символ валюты один раз, суффикс тысяч тоже один раз.
+ * "$3–6k" — the currency symbol once, the thousands suffix once too.
  *
- * Наивное `compact(low)–compact(high)` давало «$3k–6k»: технически верно, но в
- * кадре это лишний символ ровно посередине главной цифры экрана, и глаз
- * спотыкается. Суффикс схлопывается ТОЛЬКО когда он одинаковый у обеих границ —
- * иначе «940–3,4k» превратилось бы в ложное «940–3,4».
+ * A naive `compact(low)–compact(high)` gave "$3k–6k": technically correct, but
+ * on screen it is an extra character right in the middle of the main figure,
+ * and the eye stumbles. The suffix is collapsed ONLY when it is the same on
+ * both bounds — otherwise "940–3,4k" would turn into a false "940–3,4".
  */
 export function formatMoneyRange(range: Range, currency: Currency): string {
   const low = compact(range.low);
   const high = compact(range.high);
-  // суффикс схлопывается, только когда он ОДИН И ТОТ ЖЕ у обеих границ: у
-  // «425k–1,02M» порядки разные, и убрать «k» значило бы соврать в тысячу раз
+  // the suffix is collapsed only when it is THE SAME on both bounds: in
+  // "425k–1,02M" the magnitudes differ, and dropping the "k" would lie by a thousand times
   const общийСуффикс = suffixOf(low) !== '' && suffixOf(low) === suffixOf(high);
   const shownLow = общийСуффикс ? low.slice(0, -1) : low;
   return `${currency.symbol}${shownLow}–${high}`;
 }
 
-/** Буквенный суффикс компактной записи («3,4k» → «k»), пусто — если его нет. */
+/** Letter suffix of the compact notation ("3,4k" → "k"), empty if there is none. */
 function suffixOf(shown: string): string {
   const last = shown.slice(-1);
   return /[kMB]/.test(last) ? last : '';
@@ -92,14 +91,14 @@ export function formatMoney(value: number, currency: Currency): string {
   return `${currency.symbol}${compact(value)}`;
 }
 
-/** «6–10 ч» — часы округляем до целого, вилку опять же расширяем. */
+/** "6–10 h" (with the Russian hour unit) — hours are rounded to an integer, the range is again widened. */
 export function formatHoursRange(range: Range): string {
   const low = Math.floor(range.low);
   const high = Math.max(Math.ceil(range.high), low + 1);
   return `${low}–${high}`;
 }
 
-/** «15–25%» — доли на экране только процентами, иначе их никто не проверит. */
+/** "15–25%" — shares are shown only as percentages, otherwise nobody will check them. */
 export function formatPercentRange(range: Range): string {
   const low = Math.round(range.low * 100);
   const high = Math.round(range.high * 100);
@@ -107,9 +106,9 @@ export function formatPercentRange(range: Range): string {
 }
 
 /**
- * Округление до значащих цифр. Нужно пресетам чека: 300 базовых единиц в лари
- * это 810, и показывать «810» там, где человек выбирал «примерно», — ложная
- * точность. Показываем 800.
+ * Rounds to significant digits. Needed for check presets: 300 base units in
+ * lari is 810, and showing "810" where the user picked "approximately" is
+ * false precision. We show 800.
  */
 export function roundSignificant(value: number, digits: number): number {
   if (value === 0) return 0;
@@ -127,9 +126,9 @@ export function scaleRange(r: Range, k: number): Range {
 }
 
 /**
- * Произведение вилок: низ на низ, верх на верх. Годится потому, что все
- * сомножители неотрицательны — при отрицательных это правило неверно, и такой
- * вход в оценку не приходит (заявки, часы, доли, чек — все ≥ 0).
+ * Product of ranges: bottom by bottom, top by top. Valid because all factors
+ * are non-negative — with negative ones this rule is wrong, and such input
+ * never reaches the estimate (leads, hours, shares, check are all ≥ 0).
  */
 export function mulRange(a: Range, b: Range): Range {
   return { low: a.low * b.low, high: a.high * b.high };
