@@ -1,20 +1,20 @@
 /**
- * U3-П4 (этап 8): СЛОИ НА УЗЛЕ, посчитанные движком — неформальный обход, ABC классов, цикл денег.
+ * LAYERS ON A NODE computed by the engine — the informal bypass, ABC of classes, the cash cycle.
  *
- * 1. ОБХОД = маршрут модели с меткой пути (`Edge.tag`). Своё время обхода — сам маршрут (пропуск шага, другой шаг);
- *    цена риска — `costs.bypass[метка].risks` («с вероятностью p — потеря cost»). Принцип владельца: обход
- *    ОТСЛЕЖИВАТЬ, не запрещать. Поэтому вывод — две цены: во что обходится обход (риск × сколько раз) и во что
- *    обойдётся его запрет. Запрет — второй прогон движка на тех же сидах: доля обхода уходит на регламентные рёбра
- *    того же узла (работа ложится на регламентный путь), а доля `banLeak` остаётся, но уже ВНЕ системы (данных не
- *    будет, риск тот же — и его не видно).
- * 2. ABC по классам заявок (выручка / маржа / нагрузка): счётчики ушедших по «класс × метки» (`departedMix`) и
- *    занятость шагов по классам (`busyByClass`) — из движка; цены — человек (`net.costs`).
- * 3. ЦИКЛ ДЕНЕГ по классу: от затрат (приём заявки — верхняя оценка срока) до оплаты: время прохода класса (движок) +
- *    задержка оплаты (вход), минус предоплата; деньги в обороте — по Литтлу (поток × время).
+ * 1. BYPASS = a model route with a path tag (`Edge.tag`). The time of a bypass is the route itself (a skipped step,
+ *    another step); the price of its risk is `costs.bypass[tag].risks` ("with probability p — a loss of cost"). The
+ *    principle: a bypass is to be TRACKED, not forbidden. So the output is two prices: what the bypass costs (risk ×
+ *    how many times) and what banning it would cost. A ban is a second engine run on the same seeds: the bypass share
+ *    moves to the regular edges of the same node (the work lands on the regular path), and the `banLeak` share
+ *    remains, but now OUTSIDE the system (there will be no data; the risk is the same — and invisible).
+ * 2. ABC by job class (revenue / margin / load): counters of departed jobs by "class × tags" (`departedMix`) and
+ *    step busy time by class (`busyByClass`) come from the engine; prices come from a human (`net.costs`).
+ * 3. CASH CYCLE by class: from cost (job acceptance — an upper bound on the duration) to payment: the class lead time
+ *    (engine) + the payment delay (input), minus the prepayment; money tied up — by Little's law (flow × time).
  *
- * Каждое число — среднее по репликациям с 95% ДИ; вилка входа (`[мин, макс]`) расширяет края. LLM не считает.
- * Новая семантика: только при ключах `costs.bypass/revenueByClass/revenueByTag/directByClass/payment`; ничего из
- * этого не идёт в движок и в хэш сценария — существующие модели считаются бит-в-бит.
+ * Every number is a mean over replications with a 95% CI; an input range (`[min, max]`) widens the bounds. The LLM
+ * computes nothing. The new semantics apply only with the keys `costs.bypass/revenueByClass/revenueByTag/directByClass/payment`;
+ * none of this goes to the engine or the scenario hash — existing models are computed bit for bit.
  */
 import { simulate, type RunResult } from '@ops/core';
 import { confidenceIntervalT } from '@ops/analytic';
@@ -25,11 +25,11 @@ import { rangeOf, type NumOrRange, type PaymentTerms } from './money-layers-spec
 
 export interface LayerRunCfg { seed: number; R: number; warmup: number; horizon: number }
 
-/** среднее и 95% ДИ по репликациям (одна репликация — разброс неизвестен: NaN, а не ноль) */
+/** mean and 95% CI over replications (with one replication the spread is unknown: NaN, not zero) */
 export interface Band { mean: number; lo: number; hi: number }
 
 function band(xs: readonly number[], floor0 = false): Band {
-  // ревью U3-П4 (M1): пустой ряд — «нет данных» (NaN), а не ноль
+  // an empty series is "no data" (NaN), not zero
   if (xs.length === 0) return { mean: NaN, lo: NaN, hi: NaN };
   const m = xs.reduce((a, b) => a + b, 0) / xs.length;
   if (xs.length < 2) return { mean: m, lo: NaN, hi: NaN };
@@ -37,7 +37,7 @@ function band(xs: readonly number[], floor0 = false): Band {
   return { mean: m, lo: floor0 ? Math.max(0, ci.lo) : ci.lo, hi: ci.hi };
 }
 
-/** Прогон для слоёв: тот же движок, учёт классов и меток включён (только наблюдение — физика та же). */
+/** A run for the layers: the same engine with class and tag accounting enabled (observation only — the physics is the same). */
 export function runLayerReps(net: SandboxNet, cfg: LayerRunCfg): RunResult[] | { refused: string } {
   const errs = validateSandbox(net, { horizon: cfg.horizon, replications: cfg.R, eventBudget: Infinity }).filter((i) => i.severity === 'error');
   if (errs.length > 0) return { refused: `модель не проходит проверку: ${errs.slice(0, 3).map((i) => (i.where ? `${i.where}: ${i.text}` : i.text)).join('; ')}` };
@@ -51,15 +51,16 @@ export function runLayerReps(net: SandboxNet, cfg: LayerRunCfg): RunResult[] | {
   return out;
 }
 
-/* ───────────────────────────── 1. ОБХОД ───────────────────────────── */
+/* ───────────────────────────── 1. BYPASS ───────────────────────────── */
 
 const holders = (net: SandboxNet): Array<{ id: string; out: SandboxEdge[] }> => [...net.stations, ...(net.transits ?? []), ...(net.joins ?? [])];
 
 /**
- * Сеть «обход запрещён»: на каждом узле с ребром метки `tag` его вес × (1 − leak) переходит на регламентные рёбра
- * того же узла (пропорционально их весам) — общий вес, вес класса (`probByClass`) и вес метки (`probByTag`) отдельно.
- * Доля `leak` остаётся на ребре обхода: при запрете она уходит вне системы. Окна (`when`) и списки классов
- * (`classes`) у рёбер узла — отказ: куда «подчинившийся» пойдёт в закрытое окно, модель не знает (Б-960).
+ * The "bypass banned" network: at every node with an edge tagged `tag`, its weight × (1 − leak) moves to the regular edges
+ * of the same node (in proportion to their weights) — the common weight, the class weight (`probByClass`) and the tag
+ * weight (`probByTag`) separately. The `leak` share stays on the bypass edge: under a ban it goes outside the system.
+ * Time windows (`when`) and class lists (`classes`) on the node's edges are a refusal: the model does not know where
+ * a "compliant" job would go while the window is closed.
  */
 export function banBypassNet(net: SandboxNet, tag: string, leak: number): SandboxNet | { refused: string } {
   const next = structuredClone(net);
@@ -73,16 +74,16 @@ export function banBypassNet(net: SandboxNet, tag: string, leak: number): Sandbo
     }
     const sib = h.out.map((_, i) => i).filter((i) => !bi.includes(i));
     if (sib.length === 0) return { refused: `узел «${h.id}»: кроме обхода «${tag}» пути нет — запрещать некуда (регламентного ребра нет в модели)` };
-    // ревью U3-П4 (H1/H2): веса — из СНИМКА узла до переноса, запасной вес — как у движка (`tagW ?? clsW ?? prob`)
+    // weights come from a SNAPSHOT of the node before the move; the fallback weight is the same as the engine's (`tagW ?? clsW ?? prob`)
     const orig = structuredClone(h.out);
     const clsKeys = [...new Set(orig.flatMap((e) => Object.keys(e.probByClass ?? {})))];
     const tagKeys = [...new Set(orig.flatMap((e) => Object.keys(e.probByTag ?? {})))];
-    // вес по метке у ребра без записи — доля КЛАССА заявки; перенос по парам (метка, класс) и порядок «первой метки»
-    // у заявки с двумя метками не собраны — честный отказ (Б-960)
+    // the tag weight of an edge without a record is the share of the job's CLASS; moving by (tag, class) pairs and the
+    // "first tag" order of a job with two tags are not implemented — an honest refusal
     if (tagKeys.length > 0 && (clsKeys.length > 0 || tagKeys.length > 1)) {
       return { refused: `узел «${h.id}»: веса по меткам пути вместе с долями классов или по нескольким меткам — запрет обхода «${tag}» не собран (Б-960)` };
     }
-    // перенос веса одной «оси» (общая доля, доля класса k, доля метки t)
+    // moves the weight of one "axis" (the common share, the share of class k, the share of tag t)
     const shift = (get: (e: SandboxEdge) => number, set: (e: SandboxEdge, v: number) => void, what: string): string | null => {
       const vals = orig.map((e) => get(e));
       const moved = bi.reduce((a, i) => a + vals[i]! * (1 - leak), 0);
@@ -96,13 +97,13 @@ export function banBypassNet(net: SandboxNet, tag: string, leak: number): Sandbo
     const e1 = shift((e) => e.prob, (e, v) => { e.prob = v; }, 'общая доля');
     if (e1 !== null) return { refused: e1 };
     for (const k of clsKeys) {
-      // явная запись класса у каждого ребра узла: то, что движок взял бы для класса (своя доля или исходная общая)
+      // an explicit class record on every edge of the node: what the engine would take for the class (its own share or the original common one)
       const e2 = shift((e) => (e.probByClass !== undefined && Object.hasOwn(e.probByClass, k) ? e.probByClass[k]! : e.prob),
         (e, v) => { e.probByClass = { ...(e.probByClass ?? {}), [k]: v }; }, `класс «${k}»`);
       if (e2 !== null) return { refused: e2 };
     }
     for (const k of tagKeys) {
-      // одна метка, классов на узле нет: вес у ребра без записи — исходная общая доля
+      // one tag and no classes at the node: the weight of an edge without a record is the original common share
       const e3 = shift((e) => (e.probByTag !== undefined && Object.hasOwn(e.probByTag, k) ? e.probByTag[k]! : e.prob),
         (e, v) => { e.probByTag = { ...(e.probByTag ?? {}), [k]: v }; }, `метка «${k}»`);
       if (e3 !== null) return { refused: e3 };
@@ -116,33 +117,33 @@ export interface BypassRiskLine { label: string; p: NumOrRange; cost: NumOrRange
 
 export interface BypassVariant {
   leak: number;
-  /** парная разница «запрет − отслеживание» (те же сиды), 95% ДИ */
+  /** paired difference "ban − tracking" (the same seeds), 95% CI */
   dLeadMean: Band;
   dLeadP95: Band;
   dThroughputPerWeek: Band;
   dLostPerWeek: Band;
-  /** деньги находок (ожидание, потери, метки) — если в модели есть цены; разница в неделю */
+  /** the money of findings (waiting, losses, tags) — if the model has prices; the difference per week */
   dFindingsMoney?: Band;
-  /** риск обходов, оставшихся вне системы, в неделю (их не видно) */
+  /** risk of the bypasses left outside the system, per week (they are invisible) */
   hiddenRiskPerWeek: Band;
-  /** шаги, чья занятость (дел в работе в среднем) выросла сильнее всего */
+  /** steps whose busy level (mean number of jobs in service) grew the most */
   loadUp: Array<{ id: string; from: number; to: number }>;
 }
 
 export interface BypassLine {
   tag: string;
   label: string;
-  /** доля ушедших заявок, прошедших обходом */
+  /** share of departed jobs that took the bypass */
   share: Band;
   perWeekCount: Band;
-  /** время прохода прошедших обходом и всех ушедших */
+  /** lead time of the jobs that took the bypass and of all departed jobs */
   leadBypass: Band;
   leadAll: Band;
   risks: BypassRiskLine[];
-  /** риск обхода в неделю: ДИ по репликациям на середине вилок; края — с краями вилок */
+  /** bypass risk per week: the CI over replications at the middle of the ranges; the bounds — at the range bounds */
   riskPerWeek: Band;
   riskRange: { lo: number; hi: number };
-  /** вероятность хотя бы одного случая риска за неделю (середина вилок, среднее число обходов) */
+  /** probability of at least one risk incident per week (the middle of the ranges, the mean number of bypasses) */
   incidentWeekProb?: number;
   ban?: BypassVariant[];
   banRefused?: string;
@@ -153,7 +154,7 @@ export interface BypassLine {
 const fmt = (x: number, d = 1): string => (Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: 0 }) : '—');
 const fmtBand = (b: Band, d = 1, u = ''): string => `${fmt(b.mean, d)}${u}${Number.isFinite(b.lo) ? ` [${fmt(b.lo, d)}; ${fmt(b.hi, d)}]` : ' [разброс неизвестен — 1 повтор]'}`;
 
-/** Парная разница по репликациям (общие сиды) — ДИ разницы, а не разница ДИ. */
+/** Paired difference over replications (common seeds) — the CI of the difference, not the difference of CIs. */
 const paired = (a: readonly number[], b: readonly number[]): Band => band(a.map((x, i) => b[i]! - x));
 
 function riskPerDeparture(risks: readonly { p: NumOrRange; cost: NumOrRange }[], at: 'lo' | 'mid' | 'hi'): number {
@@ -172,7 +173,7 @@ export function bypassReport(net: SandboxNet, cfg: LayerRunCfg, base: readonly R
     const tg = (r: RunResult): { departed: number; leadMean: number } | undefined => r.tagged?.find((t) => t.tag === tag);
     if (base[0]?.tagged?.find((t) => t.tag === tag) === undefined) { notes.push(`обход «${tag}»: метки нет на рёбрах модели — не посчитан (опечатка или маршрут обхода не нарисован)`); continue; }
     const risks = [...(s.risks ?? [])];
-    // цена метки из прежнего `perTag` — тот же смысл (цена каждой заявки с меткой), риск p = 1; не дублируем молча
+    // the tag price from the older `perTag` has the same meaning (the price of every job with the tag), risk p = 1; it is not duplicated silently
     if (c.perTag?.[tag] !== undefined) { risks.push({ label: 'цена метки (costs.perTag)', p: 1, cost: c.perTag[tag]! }); notes.push(`обход «${tag}»: цена метки из costs.perTag включена в риск как «всегда» (p = 1)`); }
     const nWk = base.map((r) => wk(tg(r)?.departed ?? 0));
     const riskLines: BypassRiskLine[] = risks.map((r) => ({
@@ -200,7 +201,7 @@ export function bypassReport(net: SandboxNet, cfg: LayerRunCfg, base: readonly R
       tag, label, share, perWeekCount: band(nWk), leadBypass, leadAll, risks: riskLines, riskPerWeek, riskRange,
       ...(incidentWeekProb !== undefined ? { incidentWeekProb } : {}), leakAssumed: s.banLeak === undefined, text: [],
     };
-    // запрет: прогон(ы) движка на тех же сидах; вилка утечки — два прогона (края)
+    // ban: engine run(s) on the same seeds; a leak range means two runs (the bounds)
     const leakR = rangeOf(s.banLeak ?? 0);
     const leaks = leakR.lo === leakR.hi ? [leakR.lo] : [leakR.lo, leakR.hi];
     const variants: BypassVariant[] = [];
@@ -212,11 +213,11 @@ export function bypassReport(net: SandboxNet, cfg: LayerRunCfg, base: readonly R
       const W1 = (r: RunResult): number => wk(lostCount(r, 'all'));
       const m0 = moneyOfFindings(net, base, W) !== undefined ? base.map((r) => moneyOfFindings(net, [r], W)!.total.perWeek) : undefined;
       const m1 = m0 !== undefined ? ban.map((r) => moneyOfFindings(bn, [r], W)!.total.perWeek) : undefined;
-      // при запрете метка осталась только у ушедших вне системы — её «цену находок» (perTag) убираем из сравнения:
-      // она учтена в скрытом риске ниже
+      // under a ban the tag remains only on jobs that left outside the system — its "price of findings" (perTag) is removed
+      // from the comparison: it is accounted for in the hidden risk below
       const tagMoney = (r: RunResult): number => (c.perTag?.[tag] !== undefined ? c.perTag[tag]! * wk(tg(r)?.departed ?? 0) : 0);
-      // занятость шага — среднее число дел в работе за окно (ряд движка, один бакет на окно): есть и у шагов пула,
-      // где ρ станции не определена
+      // the busy level of a step is the mean number of jobs in service over the window (an engine series, one bucket per
+      // window): pool steps have it too, where the station ρ is undefined
       const ut = (rs: readonly RunResult[], id: string): number => rs.reduce((a, r) => a + (r.series ?? []).filter((p) => p.node === id).reduce((b, p) => b + p.busy * p.dt, 0) / W, 0) / rs.length;
       const loadUp = net.stations.map((st) => ({ id: st.id, from: ut(base, st.id), to: ut(ban, st.id) }))
         .filter((x) => Number.isFinite(x.from) && Number.isFinite(x.to) && x.to - x.from > 0.005)
@@ -260,10 +261,10 @@ function bypassText(l: BypassLine, cur: string): string[] {
   return T;
 }
 
-/* ─────────────────────── 2. ДЕНЬГИ ПО КЛАССАМ, ABC ─────────────────────── */
+/* ─────────────────────── 2. MONEY BY CLASS, ABC ─────────────────────── */
 
 export type AbcGroup = 'A' | 'B' | 'C';
-export interface AbcRow { id: string; value: Band; share: number; group: AbcGroup; /** доля повторов, где класс в той же группе */ stable: number }
+export interface AbcRow { id: string; value: Band; share: number; group: AbcGroup; /** share of replications in which the class is in the same group */ stable: number }
 export interface AbcAxis { axis: 'revenue' | 'margin' | 'load'; unit: string; rows: AbcRow[]; refused?: string }
 
 export interface ClassMoney {
@@ -273,11 +274,11 @@ export interface ClassMoney {
   labour?: Band;
   direct?: Band;
   margin?: Band;
-  /** нагрузка: время работы шагов на заявки класса в неделю (единицы модели) */
+  /** load: working time of steps on the jobs of the class per week (model units) */
   load?: Band;
 }
 
-/** ABC-границы: накопленная доля до 80 % — A, до 95 % — B, остальное — C (класс, переходящий границу, — в старшую) */
+/** ABC bounds: cumulative share up to 80 % — A, up to 95 % — B, the rest — C (a class crossing a bound goes to the higher group) */
 export const ABC_BOUNDS = { A: 0.8, B: 0.95 } as const;
 
 export function abcGroups(values: readonly number[]): AbcGroup[] {
@@ -296,15 +297,16 @@ export function abcGroups(values: readonly number[]): AbcGroup[] {
 const pick = <T>(m: Record<string, T> | undefined, k: string): T | undefined => (m === undefined ? undefined : Object.hasOwn(m, k) ? m[k] : Object.hasOwn(m, '*') ? m['*'] : undefined);
 
 /**
- * ревью U3-П4 (M2): доля выручки, которая не придёт, — неоплата бывает только у НЕпредоплаченной части:
- * (1 − предоплата) × неоплата (середина вилки; края — в строке неоплаты цикла денег). Одна формула для маржи и цикла.
+ * The share of revenue that will not come in: non-payment applies only to the part NOT prepaid:
+ * (1 − prepayment) × non-payment (the middle of the range; the bounds are in the non-payment line of the cash cycle).
+ * One formula for the margin and for the cycle.
  */
 export function unpaidShare(net: SandboxNet, cls: string | null, at: 'lo' | 'mid' | 'hi' = 'mid'): number {
   const t = pick(net.costs?.payment, cls ?? '*');
   return (1 - (t?.prepay ?? 0)) * rangeOf(t?.badDebt ?? 0)[at];
 }
 
-/** выручка одной ушедшей заявки сочетания (класс, метки); undefined — цены нет */
+/** revenue of one departed job of a combination (class, tags); undefined — no price */
 export function revenueOf(net: SandboxNet, cls: string | null, tags: readonly string[]): number | undefined {
   const c = net.costs ?? {};
   for (const [tag, v] of Object.entries(c.revenueByTag ?? {})) {
@@ -316,7 +318,7 @@ export function revenueOf(net: SandboxNet, cls: string | null, tags: readonly st
   return pick(c.revenueByClass, cls ?? '*') ?? c.revenuePerUnit;
 }
 
-/** ставка шага за единицу времени: своя у шага; у шага пула — средняя ставка умеющих (допущение) */
+/** rate of a step per unit of time: the step's own; for a pool step — the mean rate of those with the skill (an assumption) */
 function stationRate(net: SandboxNet, id: string): number | undefined {
   const st = net.stations.find((s) => s.id === id);
   if (st === undefined) return undefined;
@@ -328,7 +330,7 @@ function stationRate(net: SandboxNet, id: string): number | undefined {
 export interface ClassEconomics {
   classes: ClassMoney[];
   abc: AbcAxis[];
-  /** ABC по маршрутам (класс × метки) — по выручке и числу (нагрузку по маршруту движок не делит) */
+  /** ABC by route (class × tags) — by revenue and count (the engine does not split load by route) */
   routes: Array<{ cls: string | null; tags: string[]; perWeekCount: Band; revenue?: Band; group?: AbcGroup }>;
   cash: CashLine[];
   notes: string[];
@@ -338,17 +340,17 @@ export interface ClassEconomics {
 export interface CashLine {
   id: string;
   terms: { prepay: number; delay: NumOrRange; badDebt: NumOrRange; assumed: boolean };
-  /** время прохода класса (движок), единицы модели */
+  /** lead time of the class (engine), model units */
   lead: Band;
-  /** цикл денег: от затрат (приём) до оплаты = (1 − предоплата) × (проход + задержка) */
+  /** cash cycle: from cost (acceptance) to payment = (1 − prepayment) × (lead time + delay) */
   cycle: Band;
   cycleRange: { lo: number; hi: number };
-  /** деньги в обороте (среднее, по Литтлу): незавершёнка по затратам + дебиторка − предоплаты */
+  /** money tied up (mean, by Little's law): work in progress at cost + receivables − prepayments */
   tied?: Band;
   tiedRange?: { lo: number; hi: number };
   receivables?: Band;
   badDebtPerWeek?: Band;
-  /** с краями вилки неоплаты */
+  /** with the bounds of the non-payment range */
   badDebtRange?: { lo: number; hi: number };
 }
 
@@ -362,7 +364,7 @@ export function classEconomics(net: SandboxNet, cfg: LayerRunCfg, reps: readonly
   const ids: Array<string | null> = hasCls ? net.source.classes!.map((k) => k.id) : [null];
   const name = (id: string | null): string => id ?? 'весь поток';
   const mixOf = (r: RunResult): NonNullable<RunResult['departedMix']> => r.departedMix ?? [];
-  // нагрузка и труд по классу: занятость шагов по классам (движок) × длительность бакета (× ставка шага)
+  // load and labour by class: step busy time by class (engine) × bucket length (× the step rate)
   const noRate = new Set<string>();
   const loadLab = (r: RunResult, k: number): { load: number; labour: number } => {
     let load = 0; let labour = 0;
@@ -376,10 +378,10 @@ export function classEconomics(net: SandboxNet, cfg: LayerRunCfg, reps: readonly
     }
     return { load, labour };
   };
-  // индекс класса в движке (порядок приоритета) — по leadByClass
+  // index of the class in the engine (priority order) — by leadByClass
   const engIdx = (r: RunResult, id: string | null): number => (id === null ? 0 : (r.leadByClass ?? []).findIndex((x) => x.id === id));
   let revMissing = false;
-  /** по классу и повтору: ушедших, выручка, затраты (труд + прямые) за окно — для цикла денег */
+  /** by class and replication: departed jobs, revenue, cost (labour + direct) over the window — for the cash cycle */
   const repData: Array<Array<{ n: number; rev: number; cost: number; L: number }>> = [];
   const classes: ClassMoney[] = ids.map((id) => {
     const cnt = reps.map((r) => mixOf(r).filter((m) => m.cls === id).reduce((a, m) => a + m.n, 0));
@@ -416,7 +418,7 @@ export function classEconomics(net: SandboxNet, cfg: LayerRunCfg, reps: readonly
   if (classes.some((x) => x.labour !== undefined)) notes.push('труд = занятость шага заявками класса × ставка; у многозадачных шагов занятость считает дела, а не людей — труд завышен');
   notes.push('нагрузка включает работу по заявкам, не дошедшим до выдачи (ушли, в работе на конце окна) — это нагрузка без выручки');
 
-  // ABC по осям; устойчивость — доля повторов с той же группой
+  // ABC by axis; stability — the share of replications with the same group
   const abc: AbcAxis[] = [];
   const axes: Array<{ axis: AbcAxis['axis']; unit: string; get: (x: ClassMoney) => Band | undefined; perRep: (r: RunResult, id: string | null) => number }> = [
     { axis: 'revenue', unit: c.currency ?? '', get: (x) => x.revenue, perRep: (r, id) => mixOf(r).filter((m) => m.cls === id).reduce((a, m) => a + (revenueOf(net, m.cls, m.tags) ?? NaN) * m.n, 0) },
@@ -445,7 +447,7 @@ export function classEconomics(net: SandboxNet, cfg: LayerRunCfg, reps: readonly
     });
   }
 
-  // маршруты (класс × метки): число и выручка
+  // routes (class × tags): count and revenue
   const keys = new Map<string, { cls: string | null; tags: string[] }>();
   for (const r of reps) for (const m of mixOf(r)) keys.set(JSON.stringify([m.cls, m.tags]), { cls: m.cls, tags: m.tags });
   const routes = [...keys.values()].map((k) => {
@@ -465,7 +467,7 @@ export function classEconomics(net: SandboxNet, cfg: LayerRunCfg, reps: readonly
   return ce;
 }
 
-/* ─────────────────────────── 3. ЦИКЛ ДЕНЕГ ─────────────────────────── */
+/* ─────────────────────────── 3. CASH CYCLE ─────────────────────────── */
 
 function cashCycle(net: SandboxNet, cfg: LayerRunCfg, repData: ReadonlyArray<ReadonlyArray<{ n: number; rev: number; cost: number; L: number }>>, classes: readonly ClassMoney[], ids: ReadonlyArray<string | null>, notes: string[]): CashLine[] {
   const c = net.costs ?? {};
@@ -487,8 +489,8 @@ function cashCycle(net: SandboxNet, cfg: LayerRunCfg, repData: ReadonlyArray<Rea
       cycleRange: edge(band(cyc(D.lo)), band(cyc(D.hi))),
     };
     if (classes[i]!.revenue !== undefined) {
-      // Литтл по повтору: (поток затрат × проход) + (поток выручки × (1 − q) × задержка) − (поток выручки × q × проход);
-      // затраты — с момента приёма (верхняя оценка срока), поток — за окно наблюдения
+      // Little's law per replication: (cost flow × lead time) + (revenue flow × (1 − q) × delay) − (revenue flow × q × lead time);
+      // cost counts from the moment of acceptance (an upper bound on the duration), the flow is over the observation window
       const tied = (d: number): number[] => rd.map((x) => (x.cost / W) * x.L + (x.rev / W) * (1 - q) * d - (x.rev / W) * q * x.L);
       line.tied = band(tied(D.mid));
       line.tiedRange = edge(band(tied(D.lo)), band(tied(D.hi)));
@@ -535,7 +537,7 @@ function economicsText(ce: ClassEconomics, cur: string, perWeek: number): string
   return T;
 }
 
-/* ─────────────────────────── СБОРКА ─────────────────────────── */
+/* ─────────────────────────── ASSEMBLY ─────────────────────────── */
 
 export interface MoneyLayersReport {
   seed: number; R: number; warmup: number; horizon: number;

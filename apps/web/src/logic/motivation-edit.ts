@@ -1,16 +1,16 @@
 /**
- * Б-205 / Б-180 (23.11.2026): правка отделов, дохода ролей и людей из конструктора — чистые функции над сетью.
- * Не физика (как `setStationDepartment`): в движок и в хэш сценария не идёт; формат — тот же, что читает файл модели
- * (`departments[].income/requires/drawnFrom`, `resources[].department/income`) и считает `logic/motivation.ts`.
- * Пустое поле = поле убрано (а не 0): «не задано» и «ноль» в мотивации различаются (L040: оклад не задан — 0).
+ * Editing departments, role income and people from the builder — pure functions over the network.
+ * Not physics (like `setStationDepartment`): none of it goes to the engine or the scenario hash; the format is the one
+ * the model file uses (`departments[].income/requires/drawnFrom`, `resources[].department/income`) and `logic/motivation.ts` computes from.
+ * An empty field = the field is removed (not 0): "not set" and "zero" differ in motivation (L040: salary not set — counted as 0).
  */
 import type { SandboxNet, DepartmentDef, RoleIncome, RolePiece, RoleRequires } from './sandbox.js';
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 /**
- * Доход без пустых полей. Пустой объект остаётся (доход «включён», оклад не задан — L040 скажет «считается 0»);
- * убрать доход — только явным undefined (кнопка ✕).
+ * Income without empty fields. An empty object stays (income is "enabled", the salary is not set — L040 will say "counted as 0");
+ * income is removed only by an explicit undefined (the ✕ button).
  */
 export function cleanIncome(inc: RoleIncome | undefined): RoleIncome | undefined {
   if (inc === undefined) return undefined;
@@ -31,7 +31,7 @@ function cleanPiece(p: RolePiece): RolePiece {
   return out;
 }
 
-/** Требования роли без пустых полей; пустые — undefined. */
+/** Role requirements without empty fields; empty — undefined. */
 export function cleanRequires(r: RoleRequires | undefined): RoleRequires | undefined {
   if (r === undefined) return undefined;
   const out: RoleRequires = {};
@@ -40,7 +40,7 @@ export function cleanRequires(r: RoleRequires | undefined): RoleRequires | undef
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
-/** Новый отдел с названием; id — `dep-N` (как у поля «Отдел» шага). */
+/** A new department with a title; the id is `dep-N` (as in the step's "Department" field). */
 export function addDepartment(net: SandboxNet, title: string): SandboxNet {
   const defs = net.departments ?? [];
   let k = defs.length + 1;
@@ -49,7 +49,7 @@ export function addDepartment(net: SandboxNet, title: string): SandboxNet {
   return { ...net, departments: [...defs, { id: `dep-${k}`, ...(t !== '' ? { title: t } : {}) }] };
 }
 
-/** Правка отдела: название, доход, требования, роль-источник. `undefined` в патче — поле убрать. */
+/** Edits a department: title, income, requirements, source role. `undefined` in the patch removes the field. */
 export function updateDepartment(net: SandboxNet, id: string, patch: Partial<Pick<DepartmentDef, 'title' | 'income' | 'requires' | 'drawnFrom'>>): SandboxNet {
   const defs = net.departments ?? [];
   if (!defs.some((d) => d.id === id)) throw new Error(`отдела «${id}» нет в модели`);
@@ -58,7 +58,7 @@ export function updateDepartment(net: SandboxNet, id: string, patch: Partial<Pic
   const departments = defs.map((d) => {
     if (d.id !== id) return d;
     const next: DepartmentDef & Record<string, unknown> = { ...d };
-    // без trim: поле правится по букве — пробел между словами не должен съедаться
+    // no trim: the field is edited letter by letter — a space between words must not be swallowed
     if ('title' in patch) { const t = patch.title ?? ''; if (t.trim() === '') delete next.title; else next.title = t; }
     if ('income' in patch) { const v = cleanIncome(patch.income); if (v === undefined) delete next.income; else next.income = v; }
     if ('requires' in patch) { const v = cleanRequires(patch.requires); if (v === undefined) delete next.requires; else next.requires = v; }
@@ -68,7 +68,7 @@ export function updateDepartment(net: SandboxNet, id: string, patch: Partial<Pic
   return { ...net, departments };
 }
 
-/** Убрать отдел — и ссылки на него у шагов, людей, дорог и ролей (иначе осталась бы висячая ссылка). */
+/** Removes a department — and the references to it from steps, people, roads and roles (otherwise a dangling reference would remain). */
 export function removeDepartment(net: SandboxNet, id: string): SandboxNet {
   const strip = <T extends { department?: string }>(x: T): T => {
     if (x.department !== id) return x;
@@ -90,7 +90,7 @@ export function removeDepartment(net: SandboxNet, id: string): SandboxNet {
   };
 }
 
-/** Б-180: домашний отдел человека (id отдела; undefined — не указан). */
+/** A person's home department (a department id; undefined — not specified). */
 export function setPersonDepartment(net: SandboxNet, personId: string, depId: string | undefined): SandboxNet {
   if (!(net.resources ?? []).some((r) => r.id === personId)) throw new Error(`человека «${personId}» нет в модели`);
   if (depId !== undefined && !(net.departments ?? []).some((d) => d.id === depId)) throw new Error(`отдела «${depId}» нет в модели`);
@@ -102,7 +102,7 @@ export function setPersonDepartment(net: SandboxNet, personId: string, depId: st
   return { ...net, resources };
 }
 
-/** Б-205: свой доход человека (перекрывает доход роли целиком); undefined или пустой — убрать. */
+/** A person's own income (overrides the role income entirely); undefined or empty — remove. */
 export function setPersonIncome(net: SandboxNet, personId: string, income: RoleIncome | undefined): SandboxNet {
   if (!(net.resources ?? []).some((r) => r.id === personId)) throw new Error(`человека «${personId}» нет в модели`);
   const v = cleanIncome(income);
