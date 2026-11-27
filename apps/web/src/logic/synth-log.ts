@@ -1,26 +1,26 @@
 /**
- * У10 — СИНТЕТИЧЕСКИЙ ЖУРНАЛ С ИЗВЕСТНЫМИ ПАРАМЕТРАМИ (судья импорта и образец формата для владельца):
- *  - приход: будни 9–18 — 6/ч, остальное — 1/ч; классы P 60% / R 40%;
- *  - маршрут: GATE → ACT (P 90%, R 40%; в целом 0.7) или SKIP;
- *  - «Аня» ведёт GATE в будни 9–18 и выходит в 80% дней; иначе — «Боря».
- * Детерминирован (свой сид): тот же файл при каждой генерации.
+ * SYNTHETIC LOG WITH KNOWN PARAMETERS (the judge of the import and a format sample for the user):
+ *  - arrivals: weekdays 9–18 — 6/h, the rest — 1/h; classes P 60% / R 40%;
+ *  - route: GATE → ACT (P 90%, R 40%; 0.7 overall) or SKIP;
+ *  - the first worker (Anya) handles GATE on weekdays 9–18 and shows up on 80% of days; otherwise the second one (Borya) does.
+ * Deterministic (own seed): the same file on every generation.
  */
 import { mulberry32 } from '@ops/core';
 
 export const WEEKS = 12;
-export const MON = Date.UTC(2026, 0, 5); // понедельник 05.01.2026 00:00 UTC
+export const MON = Date.UTC(2026, 0, 5); // Monday 2026-01-05 00:00 UTC
 const iso = (h: number) => new Date(MON + h * 3600e3).toISOString();
 
 export function synthLog(weeks = WEEKS): string {
   const rnd = mulberry32(20261106);
   const rows = ['заявка,класс,этап,исполнитель,поступление,взято в работу,завершено'];
   const busyDay = (h: number) => { const d = Math.floor(h / 24) % 7; const hh = h % 24; return d < 5 && hh >= 9 && hh < 18; };
-  // Аня выходит в 80% будних дней — разыгрываем по дню
+  // Anya shows up on 80% of weekdays — drawn per day
   const annaDay = new Map<number, boolean>();
   const anna = (h: number) => { const day = Math.floor(h / 24); if (!annaDay.has(day)) annaDay.set(day, rnd() < 0.8); return busyDay(h) && annaDay.get(day)!; };
   let t = 0; let id = 0;
   const end = weeks * 168;
-  // неоднородный пуассоновский поток прореживанием (λmax = 6/ч)
+  // non-homogeneous Poisson process by thinning (λmax = 6/h)
   for (;;) {
     t += -Math.log(1 - rnd()) / 6;
     if (t >= end - 2) break;
@@ -34,8 +34,8 @@ export function synthLog(weeks = WEEKS): string {
     const act = rnd() < (cls === 'P' ? 0.9 : 0.4);
     rows.push(`${id},${cls},${act ? 'ACT' : 'SKIP'},Боря,${iso(g2)},${iso(g2 + 0.05)},${iso(g2 + 0.3)}`);
   }
-  // последняя запись — ровно в конце окна, чтобы окно журнала было целым числом недель
-  // шаг ACT (его выход на схеме есть): одиночная GATE-заявка была бы честным переходом «GATE → выход», которого на схеме нет
+  // the last record is exactly at the end of the window, so that the log window is a whole number of weeks.
+  // It is an ACT step (its exit exists in the scheme): a lone GATE job would be a genuine "GATE → exit" transition, which the scheme does not have
   rows.push(`${id + 1},P,ACT,Боря,${iso(end - 0.01)},${iso(end - 0.01)},${iso(end)}`);
   return rows.join('\n');
 }

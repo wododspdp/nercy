@@ -1,94 +1,97 @@
 /**
- * Ф50-Б0 — ЛЮДИ из лога: кто на скольких направлениях, сколько дел держит в руках
- * одновременно и с какой скоростью работает.
+ * PEOPLE from the log: who works on how many directions, how many jobs they
+ * hold at once and how fast they work.
  *
- * Зачем отдельный модуль. Вся модель до сих пор описывала станции: «приборов 3».
- * Реальность владельца другая — один сотрудник сидит на нескольких направлениях,
- * ведёт пять диалогов разом и на разных этапах работает с разной скоростью.
- * Прежде чем чинить ДВИЖОК (блоки Б1–Б6), надо измерить, насколько сильно
- * сегодняшняя модель расходится с этим на ЕГО данных.
+ * Why a separate module. The model used to describe stations only: "3 servers".
+ * Real operations look different — one employee covers several directions,
+ * runs five conversations at once and works at different speeds at different
+ * stages. Before changing the ENGINE, one has to measure how far the station
+ * model diverges from this on the user's own data.
  *
- * Три правила, которые здесь соблюдаются буквально:
+ * Three rules that are followed literally here:
  *
- * 1. **Занятость — два разных числа.** Объединение интервалов (доля времени, когда
- *    человек занят хоть чем-то) и сумма длительностей (может быть больше окна).
- *    Сумма, поданная как «загрузка», даст 340% и будет выглядеть ошибкой расчёта;
- *    объединение, поданное в одиночку, спрячет многозадачность целиком. Их
- *    ОТНОШЕНИЕ и есть среднее число дел в руках — самая честная мера параллельности.
+ * 1. **Occupancy is two different numbers.** The union of intervals (share of
+ *    time when the person is busy with anything) and the sum of durations (may
+ *    exceed the window). The sum presented as "load" gives 340% and looks like a
+ *    calculation error; the union presented alone hides multitasking entirely.
+ *    Their RATIO is the mean number of jobs in hand — the fairest measure of
+ *    parallelism.
  *
- * 2. **Наблюдаемое (end − start) при многозадачности — НЕ время работы.** Это ровно
- *    тот же дефект, из-за которого в Ф40 нельзя было выдавать W за τ, только на
- *    уровне человека: если менеджер параллельно ведёт три диалога, «время
- *    обработки» каждого раздуто делением внимания. Поэтому у каждого, кто работает
- *    параллельно, стоит диагноз, а не молчаливая цифра.
+ * 2. **Observed (end − start) under multitasking is NOT working time.** It is
+ *    the same defect that forbids presenting W as τ, only at the level of a
+ *    person: if a manager runs three conversations in parallel, the "handling
+ *    time" of each is inflated by divided attention. So everyone who works in
+ *    parallel gets a diagnosis instead of a silent figure.
  *
- * 3. **Это не рейтинг сотрудников.** Скорость смешана с загрузкой, составом задач и
- *    многозадачностью. Модуль отдаёт числа с оговорками; кадровые выводы из них
- *    делать нельзя, и это сказано на экране, а не в комментарии.
+ * 3. **This is not an employee ranking.** Speed is confounded with load, task
+ *    mix and multitasking. The module returns numbers with caveats; no HR
+ *    conclusions may be drawn from them, and that is said on screen, not just in
+ *    a comment.
  */
 import { estimateServiceTime, checkThinData, type Estimate, type DiagnosisLevel } from '@ops/analytic';
 import type { LogRecord } from './import-log.js';
 
-/** Диагнозы уровня человека. Форма совпадает с `Diagnosis` из analytic — там коды про статистику, здесь про людей. */
+/** Person-level diagnoses. Same shape as `Diagnosis` from analytic — the codes there are about statistics, here about people. */
 export interface StaffDiagnosis {
   code: 'multitask-mixed' | 'partial-window' | 'partial-measured' | 'censored'
     | 'clipped' | 'inverted' | 'name-variants' | 'thin' | 'no-service';
   level: DiagnosisLevel;
   message: string;
-  /** число, на котором стоит вердикт — чтобы спорить было с чем */
+  /** the number the verdict rests on — so there is something to argue with */
   detail: number;
 }
 
 export interface StaffNodeSkill {
   node: string;
-  /** сколько заявок этого узла провёл человек */
+  /** how many jobs of this node the person handled */
   handled: number;
   /**
-   * Из них с известной длительностью. Отличать «в логе нет времени обработки» от
-   * «наблюдение всего одно» обязательно: живой замер показал на экране «нет
-   * длительности» там, где она была, — то есть панель врала о СВОИХ данных.
+   * How many of them have a known duration. Telling "the log has no handling
+   * time" from "there is only one observation" is mandatory: a live check showed
+   * "no duration" on screen where there was one — the panel lied about ITS OWN data.
    */
   withDuration: number;
-  /** τ по паре (человек, узел); есть только там, где лог даёт длительность */
+  /** τ for the (person, node) pair; present only where the log gives a duration */
   serviceMean?: Estimate;
   /**
-   * Отношение τ человека к среднему τ узла по ВСЕМ исполнителям.
-   * < 1 — быстрее среднего. Величина смешана с составом задач и многозадачностью,
-   * поэтому идёт вместе с диагнозами, а не сама по себе.
+   * Ratio of the person's τ to the node's mean τ over the other workers.
+   * < 1 — faster than average. The value is confounded with task mix and
+   * multitasking, so it comes with diagnoses, not on its own.
    */
   relSpeed?: number;
   /**
-   * База сравнения (средний τ узла) посчитана в том числе по людям, работавшим
-   * параллельно, — значит она РАЗДУТА, и «×0.57» означает не «этот вдвое быстрее»,
-   * а «остальные вели по три диалога разом». Без этой пометки число выглядит
-   * оценкой человека, хотя является свойством замера.
+   * The comparison base (the node's mean τ) includes people who worked in
+   * parallel — so it is INFLATED, and "×0.57" means not "this one is twice as
+   * fast" but "the others ran three conversations at once". Without this flag
+   * the number looks like an assessment of the person although it is a property
+   * of the measurement.
    */
   baseMixed?: boolean;
 }
 
 export interface StaffMember {
   id: string;
-  /** всего заявок в логе за этим человеком */
+  /** total jobs in the log attributed to this person */
   handled: number;
-  /** направления по убыванию объёма */
+  /** directions in descending order of volume */
   nodes: StaffNodeSkill[];
-  /** первый старт … последний конец: когда человек вообще присутствовал */
+  /** first start … last end: when the person was present at all */
   active: { from: number; to: number };
-  /** максимум одновременно открытых заявок */
+  /** maximum number of simultaneously open jobs */
   maxConcurrent: number;
-  /** среднее число открытых заявок ПО ЗАНЯТОМУ времени = сумма / объединение */
+  /** mean number of open jobs OVER BUSY time = sum / union */
   meanConcurrentBusy: number;
-  /** доля окна, когда занят хоть чем-то (объединение интервалов) */
+  /** share of the window when busy with anything (union of intervals) */
   busyShare: number;
-  /** сумма длительностей / окно. Может быть > 1 — это и есть параллельная работа */
+  /** sum of durations / window. May be > 1 — that is exactly parallel work */
   workloadShare: number;
-  /** доля ЗАНЯТОГО времени, когда открыто ≥ 2 заявок */
+  /** share of BUSY time when ≥ 2 jobs are open */
   multitaskShare: number;
-  /** сколько раз брал заявку, уже имея открытую */
+  /** how many times a job was taken while another was already open */
   interleavedStarts: number;
-  /** заявок с известным интервалом работы (по ним и считается всё выше) */
+  /** jobs with a known work interval (everything above is computed from them) */
   intervals: number;
-  /** из них начатых и не закрытых: конец достроен до конца окна, а не измерен */
+  /** of those, started and not closed: the end is extended to the end of the window, not measured */
   openTickets: number;
   diagnoses: StaffDiagnosis[];
 }
@@ -96,42 +99,42 @@ export interface StaffMember {
 export interface StaffStats {
   window: { from: number; to: number };
   members: StaffMember[];
-  /** записей без исполнителя — считаются, а не выбрасываются молча */
+  /** records without a worker — counted, not silently dropped */
   withoutResource: number;
   withResource: number;
   diagnoses: StaffDiagnosis[];
 }
 
-/* ────────────────────────── занятость ────────────────────────── */
+/* ────────────────────────── occupancy ────────────────────────── */
 
 export interface Occupancy {
-  /** длина объединения интервалов */
+  /** length of the union of intervals */
   union: number;
-  /** длина времени, когда открыто ≥ 2 интервалов */
+  /** length of time when ≥ 2 intervals are open */
   atLeast2: number;
-  /** сумма длительностей (двойной счёт пересечений — намеренно) */
+  /** sum of durations (overlaps are double-counted on purpose) */
   sum: number;
-  /** максимум одновременных */
+  /** maximum number of simultaneous intervals */
   max: number;
-  /** сколько интервалов началось в момент, когда уже был открыт другой */
+  /** how many intervals started while another one was already open */
   interleavedStarts: number;
 }
 
 /**
- * Заметающая прямая по интервалам работы.
+ * Sweep line over work intervals.
  *
- * Соглашение о совпадающих временах — как в `observedConcurrency` (Ф40): при
- * равных метках сначала освобождение, потом занятие. Иначе мгновенная передача
- * «конец одной = начало другой» насчитает лишнего работника и лишнее
- * «переключение», которых не было.
+ * Convention for coinciding times — as in `observedConcurrency`: at equal
+ * timestamps the release comes first, then the seize. Otherwise an instant
+ * handover "end of one = start of another" would count an extra worker and an
+ * extra "switch" that never happened.
  */
 export function occupancy(intervals: ReadonlyArray<{ from: number; to: number }>): Occupancy {
   const events: Array<{ t: number; delta: number }> = [];
   let sum = 0;
   for (const iv of intervals) {
     if (!(iv.to > iv.from)) {
-      // нулевой или отрицательный интервал не даёт ни времени, ни одновременности,
-      // но и не является ошибкой строки — мгновенная обработка бывает
+      // a zero or negative interval gives neither time nor concurrency, but it is
+      // not a row error either — instant handling does happen
       continue;
     }
     sum += iv.to - iv.from;
@@ -161,19 +164,19 @@ export function occupancy(intervals: ReadonlyArray<{ from: number; to: number }>
   return { union, atLeast2, sum, max, interleavedStarts };
 }
 
-/* ────────────────────────── сборка по людям ────────────────────────── */
+/* ────────────────────────── per-person assembly ────────────────────────── */
 
 /**
- * Порог, с которого параллельная работа объявляется искажающей время обработки.
- * 1.05 = в среднем человек держит в руках больше одного дела дольше, чем 5%
- * занятого времени. Ниже этого поправка к τ меньше собственной погрешности оценки.
+ * Threshold above which parallel work is declared to distort the handling time.
+ * 1.05 = on average the person holds more than one job for more than 5% of the
+ * busy time. Below that the correction to τ is smaller than the estimate's own error.
  */
 export const MULTITASK_MIX_THRESHOLD = 1.05;
 
-/** Ниже этой доли окна человек считается присутствовавшим лишь частично (смена/отпуск/увольнение). */
+/** Below this share of the window the person is considered only partially present (shift/vacation/dismissal). */
 export const PARTIAL_WINDOW_THRESHOLD = 0.7;
 
-/** Меньше этого числа наблюдений — относительную скорость по паре (человек, узел) не показываем. */
+/** With fewer observations than this, the relative speed for a (person, node) pair is not shown. */
 export const MIN_SKILL_OBSERVATIONS = 5;
 
 export interface StaffOptions {
@@ -181,7 +184,7 @@ export interface StaffOptions {
 }
 
 export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions = {}): StaffStats {
-  // границы окна — циклом: spread в Math.min падает RangeError на логах от ~120k строк
+  // window bounds via a loop: spreading into Math.min throws RangeError on logs from ~120k rows
   let lo = Infinity;
   let hi = -Infinity;
   for (const r of records) {
@@ -196,9 +199,9 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
   const windowLen = window.to - window.from;
 
   /**
-   * Ключ человека — нормализованное имя: «Аня», «аня» и «Аня  Иванова» с двойным
-   * пробелом иначе стали бы тремя сотрудниками с собственной «загрузкой» у каждого.
-   * Показываем при этом САМОЕ ЧАСТОЕ написание, а факт склейки объявляем.
+   * The person key is the normalised name: otherwise the same name in different
+   * case or with a double space would become several employees, each with their
+   * own "load". The MOST FREQUENT spelling is displayed, and the merge is reported.
    */
   const byMember = new Map<string, LogRecord[]>();
   const variants = new Map<string, Map<string, number>>();
@@ -214,7 +217,7 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
     v.set(raw, (v.get(raw) ?? 0) + 1);
     variants.set(key, v);
   }
-  /** Самое частое написание имени — им и подписываем человека. */
+  /** The most frequent spelling of the name — used as the person's label. */
   const displayName = (key: string): string => {
     const v = variants.get(key);
     if (!v) return key;
@@ -225,10 +228,11 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
   };
 
   /**
-   * База для относительной скорости — по ДРУГИМ исполнителям узла, не по всем.
-   * Со «всеми» человек сравнивался сам с собой: единственный исполнитель получал
-   * ровно ×1.00 («ровно средний по компании»), хотя сравнения не было вовсе, а
-   * крупный исполнитель систематически притягивал базу к себе.
+   * The base for relative speed is over the OTHER workers of the node, not all.
+   * With "all", the person was compared with themselves: a sole worker got
+   * exactly ×1.00 ("exactly the company average") although there was no
+   * comparison at all, and a high-volume worker systematically pulled the base
+   * towards themselves.
    */
   const nodeServicesByMember = new Map<string, Map<string, number[]>>();
   for (const [key, recs] of byMember) {
@@ -241,7 +245,7 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
       nodeServicesByMember.set(r.node, perNode);
     }
   }
-  /** Средний τ узла БЕЗ учёта самого сравниваемого; null — сравнивать не с кем. */
+  /** Mean τ of the node EXCLUDING the person being compared; null — nobody to compare with. */
   const baseWithout = (node: string, exceptKey: string): { mean: number; n: number } | null => {
     const perNode = nodeServicesByMember.get(node);
     if (!perNode) return null;
@@ -255,19 +259,19 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
   };
 
   /**
-   * ПРОХОД 1 — занятость каждого. Нужен раньше квалификации: чтобы сказать, что
-   * база сравнения раздута многозадачностью, надо сперва знать, кто работал
-   * параллельно. Считать это внутри одного прохода нельзя — на первом человеке
-   * про остальных ещё ничего не известно.
+   * PASS 1 — everyone's occupancy. Needed before the skills: to say that the
+   * comparison base is inflated by multitasking one must first know who worked
+   * in parallel. This cannot be done within a single pass — at the first person
+   * nothing is known about the others yet.
    */
   interface Pass1 {
     intervals: Array<{ from: number; to: number }>;
     occ: Occupancy;
-    /** начатых и не закрытых: их конец ДОСТРОЕН до конца окна, а не измерен */
+    /** started and not closed: their end is EXTENDED to the end of the window, not measured */
     openTickets: number;
-    /** интервалы, обрезанные границей окна (полностью или частично) */
+    /** intervals clipped by the window boundary (fully or partially) */
     clipped: number;
-    /** конец раньше начала — битая запись, выброшена, но посчитана */
+    /** end before start — a broken record, dropped but counted */
     inverted: number;
   }
   const occByMember = new Map<string, Pass1>();
@@ -278,17 +282,17 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
     let inverted = 0;
     for (const r of recs) {
       if (r.start === undefined) continue;
-      // цензурированные (начатые и не закрытые) заняты до конца окна: выкинуть их
-      // значило бы занизить одновременность именно в пик
+      // censored jobs (started and not closed) are busy until the end of the window: dropping
+      // them would understate concurrency exactly at the peak
       const rawEnd = r.end ?? window.to;
       if (rawEnd < r.start) { inverted++; continue; }
       if (r.end === undefined) openTickets++;
       /**
-       * ОБРЕЗКА ПО ОКНУ. Занятость делится на длину окна, поэтому необрезанный
-       * интервал даёт «доля окна 200%» — величина, определённая как доля, не может
-       * быть больше единицы, и подпись становится ложной. Окно приходит снаружи
-       * (в панели — от оценок узлов, дальше будут рабочие часы), а `start` в его
-       * границы не входит вовсе.
+       * CLIPPING TO THE WINDOW. Occupancy is divided by the window length, so an
+       * unclipped interval gives "200% of the window" — a quantity defined as a
+       * share cannot exceed one, and the label becomes false. The window comes
+       * from outside (in the panel — from the node estimates; working hours
+       * later), and `start` does not contribute to its bounds at all.
        */
       const from = Math.max(r.start, window.from);
       const to = Math.min(rawEnd, window.to);
@@ -300,10 +304,10 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
   }
 
   /**
-   * Кто именно раздувает средний τ узла своей многозадачностью. Хранится ПОИМЁННО,
-   * потому что пометка «база раздута многозадачностью коллег» обязана быть правдой:
-   * у единственного исполнителя коллег нет, и списывать на них собственную
-   * параллельность — то же враньё, только вежливое.
+   * Who exactly inflates the node's mean τ with their multitasking. Stored BY
+   * NAME, because the flag "the base is inflated by colleagues' multitasking"
+   * must be true: a sole worker has no colleagues, and blaming them for one's
+   * own parallelism is the same lie, only a polite one.
    */
   const mixedByNode = new Map<string, Set<string>>();
   for (const [key, recs] of byMember) {
@@ -333,14 +337,14 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
     }
     const active = intervals.length > 0 ? { from: activeFrom, to: activeTo } : { from: NaN, to: NaN };
 
-    // «нет данных» — это NaN, а не 0: ноль на месте отсутствующего замера читается
-    // как «мгновенно/идеально» и является самым опасным враньём (урок Ф49)
+    // "no data" is NaN, not 0: a zero in place of a missing measurement reads
+    // as "instant/perfect" and is the most dangerous kind of lie
     const meanConcurrentBusy = occ.union > 0 ? occ.sum / occ.union : NaN;
     const busyShare = windowLen > 0 && intervals.length > 0 ? occ.union / windowLen : NaN;
     const workloadShare = windowLen > 0 && intervals.length > 0 ? occ.sum / windowLen : NaN;
     const multitaskShare = occ.union > 0 ? occ.atLeast2 / occ.union : NaN;
 
-    // направления и квалификация
+    // directions and skills
     const byNode = new Map<string, LogRecord[]>();
     for (const r of recs) {
       const list = byNode.get(r.node);
@@ -359,7 +363,7 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
             && services.length >= MIN_SKILL_OBSERVATIONS) {
           skill.relSpeed = est.value / base.mean;
           const mixed = mixedByNode.get(node);
-          // «коллег» — значит КРОМЕ него самого
+          // "colleagues" means EXCLUDING the person themselves
           if (mixed && [...mixed].some((k) => k !== key)) skill.baseMixed = true;
         }
         const thin = checkThinData(est, `τ «${id}» на «${node}»`);
@@ -381,10 +385,11 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
       });
     }
     /**
-     * ГЛАВНЫЙ ЗНАМЕНАТЕЛЬ: занятость посчитана только по заявкам с измеренным
-     * интервалом. Если их меньше, чем заявок вообще, «занят 1%» относится к одной
-     * заявке из ста — и без этой строки читается как «человек простаивает».
-     * Причину надо называть верно: это дыра в ЗАМЕРЕ, а не отпуск.
+     * THE MAIN DENOMINATOR: occupancy is computed only from jobs with a measured
+     * interval. If there are fewer of them than jobs overall, "1% busy" refers to
+     * one job in a hundred — and without this line it reads as "the person is
+     * idle". The cause must be named correctly: a hole in the MEASUREMENT, not a
+     * vacation.
      */
     const measuredShare = recs.length > 0 ? intervals.length / recs.length : NaN;
     if (intervals.length > 0 && intervals.length < recs.length) {
@@ -499,9 +504,9 @@ export function staffFromLog(records: readonly LogRecord[], opts: StaffOptions =
 }
 
 /**
- * Сколько людей работает больше чем на одном направлении — та самая
- * нестандартизованность, которую сегодняшняя модель («приборов 3 на станции»)
- * выразить не может.
+ * How many people work on more than one direction — the very lack of
+ * standardisation that a station model ("3 servers at a station") cannot
+ * express.
  */
 export function crossDirectionCount(stats: StaffStats): number {
   return stats.members.filter((m) => m.nodes.length > 1).length;

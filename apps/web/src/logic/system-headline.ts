@@ -1,11 +1,11 @@
 /**
- * UX-аудит 06.11: итог прогона говорил на языке статистика («поток TH=0.797 · p95 ср.по репликациям=29.0 · p95
- * объединённой выборки=28.8 ← вердикт SLO по нему») — фаундер не мог пересказать результат. Здесь — главное словами
- * бизнеса: где затор, где дольше всего ждут, сколько идёт заявка, сколько выходит и теряется. Числа — ТОЛЬКО из
- * прогона (LLM не считает); техническая строка остаётся в «Подробно».
+ * The run summary used to speak the language of a statistician (throughput, mean p95 over replications, p95 of
+ * the pooled sample used for the SLO verdict) — a founder could not retell the result. Here is the gist in
+ * business words: where the jam is, where people wait longest, how long a job takes, how much comes out and how
+ * much is lost. The numbers come ONLY from the run (the LLM computes nothing); the technical line stays under "Details".
  */
 
-/** Единица модельного времени из `costs.unitsPerWeek`; без неё — «ед. времени» (не выдумываем часы). */
+/** Unit of model time from `costs.unitsPerWeek`; without it — a generic "time units" label (we do not invent hours). */
 export function timeUnit(unitsPerWeek: number | undefined): { short: string; known: boolean } {
   switch (unitsPerWeek) {
     case 168: return { short: 'ч', known: true };
@@ -23,7 +23,7 @@ const num = (x: number, digits = 1): string =>
   Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: x >= 100 ? 0 : digits, minimumFractionDigits: 0 }) : '—';
 const pct = (x: number): string => (Number.isFinite(x) ? `${Math.round(x * 100)}%` : '—');
 
-/** М1: порог «редкого» шага — один на «Сводку» и добор точности (Б-382), живёт в precision.ts */
+/** Threshold for a "rare" step — shared by the summary and the precision top-up; lives in precision.ts */
 export { HEADLINE_WAIT_MIN_OBS };
 
 export interface HeadlineLine {
@@ -37,56 +37,58 @@ export interface HeadlineLine {
 export interface HeadlineInput {
   perStation: ReadonlyArray<{
     id: string; rho: number; wq: number; rhoUndefined?: string;
-    /** сквозной прогон private reference case 11.11: площадь очереди и её причины — для строки «Почему ждут» */
+    /** queue area and its causes — for the "why they wait" line */
     lq?: number; waitCause?: WaitCause;
-    /** М1: обслужено на шаге — среднее на повтор (× `replications` = наблюдений ожидания) */
+    /** served at the step — mean per replication (× `replications` = number of waiting observations) */
     served?: number;
   }>;
-  /** М1: повторов прогона — для числа наблюдений шага (нет — порог наблюдений не применяется) */
+  /** number of replications of the run — for the step's observation count (absent — the observation threshold is not applied) */
   replications?: number;
   /**
-   * Ревью UX (В1): «95 из 100 — не дольше Y» — смысл квантиля ОБЪЕДИНЁННОЙ выборки (по ней же вердикт SLO),
-   * а не среднего p95 по репликациям (`leadP95`). Поэтому — `leadDist`.
+   * "95 out of 100 — no longer than Y" is the meaning of a quantile of the POOLED sample (the SLO verdict uses
+   * it too), not of the mean p95 over replications (`leadP95`). Hence `leadDist`.
    */
   leadDist: { p50: number; p95: number };
   throughput: number;
-  /** калькулятор 12.11: точность главных чисел — печатаются только устойчивые знаки (нет — как раньше) */
+  /** precision of the main numbers — only stable digits are printed (absent — plain formatting) */
   precision?: { met: boolean; byKey: Record<string, MetricPrecision> };
-  /** среднее на повтор прогона (не сумма) */
+  /** mean per replication of the run (not a sum) */
   dropped: number;
   abandonedShare: number;
-  /** доля вошедших, погибших в мёртвой очереди после исчерпания повторов */
+  /** share of entered jobs that died in the dead-letter queue after exhausting retries */
   dlqShare: number;
-  /** «мерить не на чем» — признак едет вместе с результатом */
+  /** "nothing to measure on" — the flag travels with the result */
   scarce: { observed: number; perReplication: number; threshold: number } | null;
   /**
-   * U2-П7 (Б-820): дороги (среднее по повторам) — для строки «Главное»: ожидание рейса (`heldMean` у партии) и время
-   * в пути / у внешнего участника (`inTransitMean`). Нет поля или дорог нет — строки нет (выход прежний бит-в-бит).
+   * Transits (mean over replications) — for the "main point" line: waiting for a trip (`heldMean` of a batch) and
+   * time in transit / with an external party (`inTransitMean`). No field or no transits — no line (output is
+   * bit-for-bit unchanged).
    */
   perTransit?: ReadonlyArray<{ id: string; label?: string; inTransitMean: number; heldMean?: number; blockedMean?: number }>;
-  /** U2-П7 (Б-820, ревью): ждут впуска снаружи (правило «держать запуск») — среднее число по источнику */
+  /** waiting to be admitted from outside (the "hold release" rule) — mean count per source */
   perHold?: ReadonlyArray<{ source: string; heldMean: number }>;
 }
 
 /**
- * Циклы: возвраты на доработку (обратные рёбра обхода; повторы попытки — отдельно) и множитель проходов каждого
- * возврата (null — формула не честна; тогда `refusal` говорит почему).
+ * Loops: returns for rework (back edges of the traversal; retries of an attempt are separate) and the pass
+ * multiplier of each return (null — the formula does not apply; then `refusal` says why).
  */
 export interface LoopInfo {
   edges: ReadonlyArray<{ from: string; to: string; prob: number; self: boolean; retry: boolean }>;
-  /** множитель проходов шага-цели (все его возвраты разом); null — формула не честна */
+  /** pass multiplier of the target step (all its returns together); null — the formula does not apply */
   times: ReadonlyMap<string, number | null>;
   refusal: string | null;
 }
 
 /**
- * «Почему ждут»: доли причин во всём ожидании (вес — площадь очереди шага); null — причин нет (не замерялись).
- * Б-680: `asset` — «люди свободны, ждут место/прибор» (совместный ресурс `needs`); поле есть, только если в сети
- * есть шаг с `needs` (иначе выход моделей без `needs` — прежний бит-в-бит). Σ пяти долей = total.
+ * "Why they wait": shares of causes in all the waiting (weight — the queue area of the step); null — no causes
+ * (not measured). `asset` — "people are free, waiting for a place/device" (shared resource `needs`); the field
+ * exists only if the network has a step with `needs` (otherwise the output of models without `needs` is
+ * bit-for-bit unchanged). Σ of the five shares = total.
  */
 export interface WaitSums { offShift: number; busy: number; blocked: number; other: number; asset?: number; total: number }
 
-/** П1.5: суммы причин ожидания по всем шагам (вес — площадь очереди Lq); null — причины не замерялись. Те же числа — у `ops explain`. */
+/** Sums of waiting causes over all steps (weight — queue area Lq); null — causes were not measured. `ops explain` shows the same numbers. */
 export function waitSums(perStation: HeadlineInput['perStation']): WaitSums | null {
   let total = 0; let off = 0; let busy = 0; let blocked = 0; let other = 0; let asset = 0; let hasAsset = false;
   for (const s of perStation) {
@@ -113,7 +115,7 @@ export function whyWait(perStation: HeadlineInput['perStation']): HeadlineLine |
   if (blocked / total >= 0.5) {
     return { key: 'why-wait', label: 'Почему ждут', value: `готовое некуда отдать — ${p(blocked)} всего ожидания`, note: 'следующий шаг не принимает', zone: 'warn' };
   }
-  // Б-680: люди свободны, а места/прибора нет — лекарство не найм, а мощность ресурса (кабинет, подъёмник, стол)
+  // people are free but there is no place/device — the remedy is not hiring but resource capacity (room, lift, desk)
   if (asset !== undefined && asset / total >= 0.5) {
     return { key: 'why-wait', label: 'Почему ждут', value: `ждут место или прибор — ${p(asset)} всего ожидания`,
       note: 'люди свободны, не хватает совместного ресурса (кабинет, подъёмник, стол) — смотрите ресурсы, а не найм', zone: 'warn' };
@@ -121,21 +123,22 @@ export function whyWait(perStation: HeadlineInput['perStation']): HeadlineLine |
   return { key: 'why-wait', label: 'Почему ждут', value: `нет в смене ${p(off)}, заняты ${p(busy)}, блокировка ${p(blocked)}${asset !== undefined ? `, ждут место ${p(asset)}` : ''}, прочее ${p(other)}` };
 }
 
-/* ── U2-П7 (Б-820): «Главное» — куда уходит время заявки, откуда бы ни шло ── */
+/* ── the "main point" line — where a job's time goes, wherever it is spent ── */
 
-/** Подпись дороги для строки «Главное»: внешний участник по паспорту, иначе подпись или id. */
+/** Label of a transit for the "main point" line: the external party from the passport, otherwise the label or id. */
 export interface HeadlineTransit { id: string; label?: string; external?: { party: string } }
 
 /**
- * Часть времени ожидания и пути. `count` — среднее ЧИСЛО заявок в этом состоянии за окно (площадь: Lq очереди шага по
- * причине, `heldMean` ждущих рейса, `inTransitMean` в пути, `blockedMean` доехавших, которых следующий узел не принял,
- * `perHold.heldMean` ждущих впуска) — одна шкала, части не пересекаются (balance.ts: дорога = в пути + ждут рейса +
- * не приняты); `perJob` — count ÷ поток на выходе (Литтл): в среднем на ВЫШЕДШУЮ заявку, а не на прошедшую эту часть
- * (null — потока нет). Работа на шагах сюда не входит.
+ * A part of the waiting and travel time. `count` — the mean NUMBER of jobs in this state over the window (area:
+ * Lq of a step's queue by cause, `heldMean` waiting for a trip, `inTransitMean` in transit, `blockedMean` arrived
+ * but not accepted by the next node, `perHold.heldMean` waiting to be admitted) — one scale, the parts do not
+ * overlap (balance.ts: transit = in transit + waiting for a trip + not accepted); `perJob` — count ÷ output
+ * throughput (Little's law): on average per DEPARTED job, not per job that passed this part (null — no
+ * throughput). Work at the steps is not included.
  */
 export interface TimeShare {
   kind: 'queue' | 'trip' | 'road' | 'blocked' | 'hold';
-  /** у очереди — причина (offShift | busy | blocked | asset | other | all), у дороги — id дороги */
+  /** for a queue — the cause (offShift | busy | blocked | asset | other | all), for a transit — the transit id */
   id: string;
   label: string;
   count: number;
@@ -149,9 +152,9 @@ const QUEUE_LABEL: Record<string, string> = {
 };
 
 /**
- * Б-820 (GAPS склада № 1, производства № 1): доли времени ожидания и пути — очереди шагов (по причинам, как «Почему
- * ждут»), ожидание рейса и время на дорогах — в одной шкале (среднее число заявок). null — в сети нет дорог (у таких
- * моделей «Главное» не добавляется, выход прежний) или ждать нечего.
+ * Shares of the waiting and travel time — step queues (by cause, as in "why they wait"), waiting for a trip and
+ * time on transits — on one scale (mean number of jobs). null — the network has no transits (for such models the
+ * "main point" line is not added and the output is unchanged) or there is nothing to wait for.
  */
 export function timeShares(r: HeadlineInput, net: { transits?: ReadonlyArray<HeadlineTransit> }): { total: number; parts: TimeShare[] } | null {
   const tr = r.perTransit ?? [];
@@ -188,8 +191,8 @@ export function timeShares(r: HeadlineInput, net: { transits?: ReadonlyArray<Hea
 }
 
 /**
- * Б-820: строка «Главное» — только когда больше всего времени уходит НЕ в очереди шагов (рейс, дорога, внешний
- * участник): «Затор» и «Почему ждут» смотрят только на очереди шагов и назвали бы не ту причину. Иначе — null.
+ * The "main point" line — only when most of the time goes NOT into step queues (a trip, a transit, an external
+ * party): the "jam" and "why they wait" lines look only at step queues and would name the wrong cause. Otherwise — null.
  */
 export function mainLine(r: HeadlineInput, net: { transits?: ReadonlyArray<HeadlineTransit> }, unit: string): HeadlineLine | null {
   const t = timeShares(r, net);
@@ -221,7 +224,7 @@ export function systemHeadline(
     return l !== undefined && l !== '' ? `«${l}»` : id;
   };
   const lines: HeadlineLine[] = [];
-  // калькулятор 12.11: знаки — по точности (одно число при любом сиде); без оценки точности — прежний формат
+  // digits follow the precision (one number for any seed); without a precision estimate — plain formatting
   const hwOf = (key: string): number | undefined => displayHw(r.precision?.byKey[key], r.precision?.met ?? false, key);
   const sn = (x: number, key: string, digits = 1): string => (r.precision === undefined ? num(x, digits) : stableNum(x, hwOf(key), digits));
 
@@ -240,11 +243,11 @@ export function systemHeadline(
   const waiting = r.perStation.filter((s) => Number.isFinite(s.wq) && s.wq > 0);
   if (waiting.length > 0) {
     /*
-     * М1 (сквозная private reference case 24.11): «дольше всего ждут» называл шаг с 3 наблюдениями за весь прогон (редкое решение
-     * старшего) — среднее по горстке. Шаг с наблюдениями меньше порога главным не называется; он — в примечании.
-     * Нет числа наблюдений (старый результат) или все шаги редкие — как раньше.
+     * "Longest wait" used to name a step with 3 observations over the whole run (a rare decision by a senior) — a
+     * mean over a handful. A step with fewer observations than the threshold is not named as the main one; it
+     * goes into the note. No observation count (an old result) or all steps are rare — the plain maximum is used.
      */
-    // нет числа наблюдений — NaN, а NaN < порога ложно: шаг не «редкий» (как раньше)
+    // no observation count gives NaN, and NaN < threshold is false: the step is not "rare"
     const obs = (s: (typeof waiting)[number]): number => (s.served ?? NaN) * (r.replications ?? NaN);
     const thin = (s: (typeof waiting)[number]): boolean => obs(s) < HEADLINE_WAIT_MIN_OBS;
     const top = (xs: typeof waiting) => xs.reduce((a, c) => (c.wq > a.wq ? c : a));
@@ -260,25 +263,25 @@ export function systemHeadline(
   }
 
   /*
-   * Сквозной прогон private reference case (11.11): главный вывод кейса — «ждут не потому, что заняты, а потому, что никого нет в
-   * смене» (91% часов ожидания) — в итоге словами не звучал: «Сводка» называла «затор» по загрузке. Причины ожидания
-   * движок уже раскладывает (У3); здесь — их сумма по всем шагам, с весом по площади очереди (Lq).
+   * On a private reference case the main finding — "they wait not because people are busy but because nobody is on
+   * shift" (91% of the waiting hours) — was not put into words in the summary: it named a "jam" by utilization.
+   * The engine already breaks waiting down by cause; here is their sum over all steps, weighted by queue area (Lq).
    */
   const why = whyWait(r.perStation);
   if (why !== null) lines.push(why);
 
-  // ревью UX (В1): время — по дошедшим до выхода; ушедшие, отказы и мёртвая очередь сюда не входят — сказано
+  // the time is over jobs that reached the exit; those who left, rejections and the dead-letter queue are not included — and that is stated
   lines.push({ key: 'lead', label: 'Заявка идёт от входа до выхода', value: `обычно ${sn(r.leadDist.p50, 'leadP50')} ${u.short}`, note: `95 из 100 дошедших — не дольше ${sn(r.leadDist.p95, 'leadP95')} ${u.short}` });
   lines.push({ key: 'output', label: 'Выходит', value: `${sn(r.throughput, 'throughput', 2)} заявки в ${u.known ? u.short : 'ед. времени'}` });
 
-  // циклы: возвраты на доработку — во сколько раз они умножают проходы шага-цели (объяснение высокой загрузки).
-  // Ревью шага 2: при нескольких возвратах на один шаг множитель — на ЦЕЛЬ (все её возвраты разом).
+  // loops: returns for rework — by how much they multiply the passes of the target step (explains high utilization).
+  // With several returns to one step the multiplier is per TARGET (all its returns together).
   const rework = loops === undefined ? [] : loops.edges.filter((e) => !e.retry);
   if (rework.length > 0) {
     const byTarget = new Map<string, typeof rework>();
     for (const e of rework) byTarget.set(e.to, [...(byTarget.get(e.to) ?? []), e]);
     const part = ([to, es]: [string, typeof rework]): string => {
-      // доля возврата — как ввёл человек (0,5% — не «1%»)
+      // the return share is shown as the user entered it (0.5% is not "1%")
       const what = es.map((e) => (e.self ? `${name(e.from)} переделывает сам ${pctText(e.prob)}` : `${name(e.from)} → ${name(e.to)} ${pctText(e.prob)}`)).join(', ');
       const t = loops?.times.get(to) ?? null;
       return t === null ? what : `${what}: ${name(to)} проходится ×${num(t, 2)}`;
@@ -295,19 +298,19 @@ export function systemHeadline(
     });
   }
 
-  // ревью UX (С6): три канала потерь, как в experiment.ts `lostOf`; dropped — среднее на повтор прогона
+  // three loss channels, as in experiment.ts `lostOf`; dropped — mean per replication of the run
   const lost: string[] = [];
-  // малые доли потерь — с десятыми (0,8% — не «1%»)
+  // small loss shares are shown with tenths (0.8% is not "1%")
   if (r.abandonedShare > 0) lost.push(`уходят, не дождавшись: ${pctText(r.abandonedShare)}`);
   if (r.dlqShare > 0) lost.push(`гибнут после повторов: ${pctText(r.dlqShare)}`);
   if (r.dropped > 0) lost.push(`не приняты на вход: ${num(r.dropped)} в среднем за повтор прогона`);
   if (lost.length > 0) lines.push({ key: 'losses', label: 'Теряем', value: lost.join(' · '), zone: 'red' });
 
-  // U2-П7 (Б-820): рейс / дорога / внешний участник важнее очередей шагов — сказано ПЕРВЫМ (после «мерить не на чем»)
+  // a trip / transit / external party matters more than step queues — it is said FIRST (after "nothing to measure on")
   const main = mainLine(r, net, u.short);
   if (main !== null) lines.unshift(main);
 
-  // ревью UX (В1): «мерить не на чем» — в главных строках, а не только в свёрнутом «Подробно»
+  // "nothing to measure on" goes into the main lines, not only into the collapsed "Details"
   if (r.scarce !== null) {
     lines.unshift({ key: 'scarce', label: 'Мерить не на чем', value: `дошло ${num(r.scarce.observed, 0)} заявок — ${num(r.scarce.perReplication)} на повтор прогона (порог ${num(r.scarce.threshold, 0)})`, note: 'числа ниже ненадёжны — увеличьте горизонт или число повторов', zone: 'red' });
   }

@@ -7,24 +7,24 @@ export interface SimOpts {
   R: number;
   warmup: number;
   horizon: number;
-  /** джиттер λ по репликациям (hidden-сиды ±jitter). 0 → без джиттера. */
+  /** λ jitter across replications (hidden seeds ±jitter). 0 → no jitter. */
   jitter?: number;
   /**
-   * Ф21-телеметрия для разбора задачи: без неё в Тренажёре нельзя ни посмотреть
-   * запись затора, ни построить графики — инструменты v4 жили только в Конструкторе.
+   * Telemetry for reviewing a task: without it the Trainer can neither replay
+   * the recording of a jam nor draw charts — those tools would exist only in the Constructor.
    */
   telemetry?: { bucket: number };
 }
 
-/** Детерминированный джиттер-множитель λ для репликации r ∈ [1−j, 1+j]. */
+/** Deterministic λ jitter multiplier for replication r, in [1−j, 1+j]. */
 function jitterFactor(seed: number, r: number, jitter: number): number {
   const frac = hashSeed(seed, 'jitter', r) / 4294967296;
   return 1 + jitter * (2 * frac - 1);
 }
 
 /**
- * Прогон задачи с конфигурацией: R репликаций.
- * Общая точка для Web Worker и синхронного раннера (одинаковый результат).
+ * Runs a task with a configuration: R replications.
+ * Shared entry point for the Web Worker and the synchronous runner (identical result).
  */
 export function simulateTask(task: Task, config: Config, opts: SimOpts): RunResult[] {
   const out: RunResult[] = [];

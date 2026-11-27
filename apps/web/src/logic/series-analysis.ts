@@ -1,113 +1,116 @@
 /**
- * Ф51-Б5 — РАЗБОР РЯДА ДЛЯ ЭКРАНА: то, что среднее спрятало.
+ * SERIES ANALYSIS FOR THE SCREEN: what the mean has hidden.
  *
- * Тепловая карта Ф23 показывает КАДРЫ, графики — ЛИНИИ. Ни то ни другое не
- * отвечает на вопрос, который задаёт человек, принимающий решение: «сколько
- * времени было плохо, насколько плохо и почему одному среднему верить нельзя».
- * Здесь ряд Ф21 (с разрезами Ф51-Б5) превращается в три числа на узел:
+ * The heat map shows FRAMES, the charts show LINES. Neither answers the
+ * question asked by the person making the decision: "how long was it bad, how
+ * bad, and why a single mean cannot be trusted". Here the time series (with
+ * per-class and per-resource slices) is turned into three numbers per node:
  *
- *   • доля окна выше порога перегруза;
- *   • самый длинный и самый глубокий пик;
- *   • автокорреляция очереди и во сколько раз она расширяет интервал.
+ *   • share of the window above the overload threshold;
+ *   • the longest and the deepest peak;
+ *   • autocorrelation of the queue and how many times it widens the interval.
  *
- * Счёт живёт в `@ops/core/series-stats` (движковая часть), здесь — сборка по
- * узлам, разрезы и ФОРМУЛИРОВКИ. Числа не пересчитываются: дублировать формулу
- * ради экрана значило бы завести второй источник истины.
+ * The computation lives in `@ops/core/series-stats` (the engine part); here is
+ * the per-node assembly, the slices and the WORDING. Numbers are not
+ * recomputed: duplicating a formula for the screen would create a second
+ * source of truth.
  */
 import type { RunResult, SeriesPoint, OverloadStats, AutocorrSummary } from '@ops/core';
 import {
   utilizationSeries, pointSeries, timeAverage, overloadStats, autocorrSummary,
 } from '@ops/core';
 
-/** Порог перегруза. Та же граница, что у уровня «насыщен» в тепловой карте Ф23. */
+/** Overload threshold. The same boundary as the "saturated" level of the heat map. */
 export const OVERLOAD_THRESHOLD = 0.9;
 
-/** Разрез по одному классу заявок в пределах узла. */
+/** Slice for one job class within a node. */
 export interface ClassSlice {
   id: string;
   priority: number;
-  /** средняя очередь ЭТОГО класса за окно */
+  /** mean queue of THIS class over the window */
   meanQueue: number;
-  /** доля общей очереди узла, которую держит класс */
+  /** share of the node's total queue held by the class */
   queueShare: number;
-  /** максимум средней очереди класса по бакетам */
+  /** maximum of the class's mean queue over buckets */
   peakQueue: number;
-  /** среднее число приборов, занятых классом */
+  /** mean number of servers occupied by the class */
   meanBusy: number;
   arrivals: number;
   departures: number;
-  /** доля входного потока узла */
+  /** share of the node's input flow */
   arrivalShare: number;
 }
 
-/** Разрез по одному исполнителю в пределах узла. */
+/** Slice for one worker within a node. */
 export interface ResourceSlice {
   id: string;
-  /** среднее число дел ЭТОГО узла в руках человека */
+  /** mean number of THIS node's jobs in the person's hands */
   meanBusy: number;
-  /** максимум по бакетам */
+  /** maximum over buckets */
   peakBusy: number;
-  /** доля работы узла, которую вынес этот человек */
+  /** share of the node's work carried by this person */
   workShare: number;
-  /** доля окна, когда человек был занят этим узлом больше чем на 90% */
+  /** share of the window when the person was more than 90% busy with this node */
   busyShare: number;
 }
 
 export interface NodeTransient {
   node: string;
-  /** длительность бакета — без неё доля времени не имеет смысла */
+  /** bucket length — without it a share of time is meaningless */
   bucket: number;
-  /** средняя занятость за окно: то самое число, которое всё прячет */
+  /** mean utilization over the window: the very number that hides everything */
   meanUtilization: number;
-  /** максимум занятости по бакетам */
+  /** maximum utilization over buckets */
   peakUtilization: number;
   overload: OverloadStats;
   /**
-   * 🔴 РЕВЬЮ-2: ДОЛЯ ОКНА, КОГДА СТАНЦИЯ БЫЛА ЗАКРЫТА (мощность 0).
+   * 🔴 SHARE OF THE WINDOW WHEN THE STATION WAS CLOSED (capacity 0).
    *
-   * Занятость считается от СМЕННОГО времени: бакеты без приборов в знаменатель
-   * не идут. Конвенция защитима (та же, что у занятости человека), но без этого
-   * числа она превращается во враньё: на сцене «рабочий день» половина бакетов
-   * нулевые, вместе с ними из счёта уходит 13.9 % всей работы станции, панель
-   * упирается в потолок 1.00 — а ρ по плану смен в выгрузке 1.16, то есть
-   * система неустойчива. Два числа законны, но экран обязан сказать, какое из
-   * них он показывает.
+   * Utilization is computed over SHIFT time: buckets without servers do not go
+   * into the denominator. The convention is defensible (the same as for a
+   * person's utilization), but without this number it turns into a lie: on the
+   * "working day" scene half of the buckets are zero, 13.9 % of all the
+   * station's work leaves the count with them, the panel hits the 1.00 ceiling
+   * — while ρ by the shift plan in the export is 1.16, i.e. the system is
+   * unstable. Both numbers are legitimate, but the screen must say which one it
+   * shows.
    */
   closedShare: number;
-  /** были ли бакеты, по которым занятость вообще считалась */
+  /** whether there were any buckets for which utilization was computed at all */
   hasLoad: boolean;
   meanQueue: number;
   peakQueue: number;
   /**
-   * ПИКИ ОЧЕРЕДИ над её собственным средним.
+   * QUEUE PEAKS above the queue's own mean.
    *
-   * 🔴 Почему отдельно от `overload`, хотя «глубина пика» уже там. Занятость по
-   * построению не бывает больше единицы: `(busy + blocked) / c ≤ 1`, и глубина
-   * ρ-пика ВСЕГДА упирается в 1.00 — как метрика «насколько плохо» она пустая.
-   * Замер на сцене-приливе: глубина ρ ровно 1.000 и там, где очередь 12, и там,
-   * где 223. Глубина живёт в очереди, длительность — в занятости; смешивать их
-   * в одно число нельзя.
+   * 🔴 Why this is separate from `overload` although "peak depth" is already
+   * there. Utilization by construction never exceeds one:
+   * `(busy + blocked) / c ≤ 1`, so the depth of a ρ-peak ALWAYS hits 1.00 — as a
+   * "how bad" metric it is empty. Measured on the tidal scene: the ρ depth is
+   * exactly 1.000 both where the queue is 12 and where it is 223. Depth lives in
+   * the queue, duration in the utilization; they must not be mixed into one
+   * number.
    *
-   * Порог — СОБСТВЕННОЕ среднее узла: «пик» здесь означает «выше своей нормы»,
-   * а не «выше абсолютной величины», которой у очереди нет.
+   * The threshold is the node's OWN mean: a "peak" here means "above its own
+   * norm", not "above an absolute value", which a queue does not have.
    */
   queueSpikes: OverloadStats;
-  /** во сколько раз худший бакет тяжелее среднего */
+  /** how many times the worst bucket is heavier than the mean */
   peakToMean: number;
-  /** автокорреляция ОЧЕРЕДИ — объяснение, почему средних недостаточно */
+  /** autocorrelation of the QUEUE — the explanation why means are not enough */
   queueAcf: AutocorrSummary;
   byClass?: ClassSlice[];
   byResource?: ResourceSlice[];
   /**
-   * ВЕРДИКТ: среднее говорит «запас есть», а запись — нет. Считается, а не
-   * декларируется: истина ровно тогда, когда средняя ниже порога, а времени
-   * выше порога набралось заметно.
+   * VERDICT: the mean says "there is slack", the record says otherwise.
+   * Computed, not declared: true exactly when the mean is below the threshold
+   * while a noticeable amount of time was spent above it.
    */
   meanMisleads: boolean;
   summary: string;
 }
 
-/** Формат числа для подписи: короткий и без вранья про точность. */
+/** Number format for captions: short and without pretending to precision. */
 function num(x: number, digits = 2): string {
   return Number.isFinite(x) ? x.toFixed(digits) : '—';
 }
@@ -117,10 +120,11 @@ function pct(x: number): string {
 }
 
 /**
- * Разбор ряда одного прогона.
+ * Analysis of the series of one run.
  *
- * @param servers штатное число приборов по узлам — запасной знаменатель для
- *   сетей без расписания смен (при расписании мощность берётся из самой точки)
+ * @param servers nominal number of servers per node — the fallback denominator
+ *   for networks without a shift schedule (with a schedule the capacity is taken
+ *   from the point itself)
  */
 export function analyzeSeries(
   result: RunResult,
@@ -146,8 +150,8 @@ export function analyzeSeries(
     const nodePts = series.filter((p) => p.node === node);
     const st = result.stations.find((s) => s.id === node);
 
-    // доля времени, когда станция была ЗАКРЫТА (мощность 0): бакеты без приборов
-    // не идут в занятость, и без этого числа потолок 1.00 на экране спорит с ρ>1
+    // share of time when the station was CLOSED (capacity 0): buckets without servers do not
+    // go into utilization, and without this number the 1.00 ceiling on screen contradicts ρ>1
     const nodeWindow = nodePts.reduce((a, p) => a + p.dt, 0);
     const closedShare = nodeWindow > 0
       ? nodePts.reduce((a, p) => a + ((p.servers ?? servers[node]) === 0 ? p.dt : 0), 0) / nodeWindow
@@ -210,7 +214,7 @@ function sliceByClass(
       id: meta[i]?.id ?? `класс ${i + 1}`,
       priority: meta[i]?.priority ?? i,
       meanQueue: meanQ,
-      // доля общей очереди: знаменатель НАЗВАН, а не подразумевается
+      // share of the total queue: the denominator is NAMED, not implied
       queueShare: meanQueue > 0 ? meanQ / meanQueue : NaN,
       peakQueue: peak,
       meanBusy: windowLen > 0 ? bInt / windowLen : NaN,
@@ -251,16 +255,17 @@ function sliceByResource(pts: SeriesPoint[], result: RunResult, node: string): R
     });
   }
   /*
-   * Человек, не работавший на узле НИ СЕКУНДЫ, из разреза НЕ выбрасывается:
-   * ноль здесь — это ответ («сюда его ни разу не поставили»), а пропуск строки
-   * читался бы как «данных нет». Разные вещи.
+   * A person who did not work at the node FOR A SINGLE SECOND is NOT dropped
+   * from the slice: zero here is an answer ("never assigned here"), while a
+   * missing row would read as "no data". Different things.
    */
   return out;
 }
 
 /**
- * Формулировка. Каждое утверждение подпёрто ЧИСЛОМ — иначе это украшение, а не
- * вывод: «система перегружена» без доли времени и глубины ничего не решает.
+ * Wording. Every statement is backed by a NUMBER — otherwise it is decoration,
+ * not a conclusion: "the system is overloaded" without a share of time and a
+ * depth decides nothing.
  */
 function summarize(
   node: string,
@@ -276,10 +281,11 @@ function summarize(
 ): string {
   const parts: string[] = [];
   /**
-   * 🔴 РЕВЬЮ-2: «ПОРОГ НЕ ПРОБИТ» ПОД ПОЛНОЙ ОЧЕРЕДЬЮ. Если всё окно пришлось на
-   * закрытую смену, точек занятости нет вовсе, и ветка `else` печатала хорошую
-   * новость там, где данных нет: «порог 0.90 не пробит ни разу» при очереди 182.
-   * Выгрузка на той же сцене честно ставит NaN — трактовки обязаны совпадать.
+   * 🔴 "THRESHOLD NOT EXCEEDED" UNDER A FULL QUEUE. If the whole window fell on a
+   * closed shift there are no utilization points at all, and the `else` branch
+   * used to print good news where there is no data: "threshold 0.90 never
+   * exceeded" with a queue of 182. The export on the same scene puts NaN — the
+   * interpretations must agree.
    */
   if (!hasLoad) {
     parts.push(
@@ -290,7 +296,7 @@ function summarize(
   }
   parts.push(`${node}: средняя занятость ${num(mean)}`);
   if (closedShare > 0) {
-    // конвенция названа ЧИСЛОМ: иначе потолок 1.00 на экране спорит с ρ>1 в выгрузке
+    // the convention is stated AS A NUMBER: otherwise the 1.00 ceiling on screen contradicts ρ>1 in the export
     parts.push(
       `считано от СМЕННОГО времени: ${pct(closedShare)} окна станция закрыта `
       + `(ρ по плану смен — в таблице узлов и в stations.csv, он может быть > 1)`,
@@ -305,7 +311,7 @@ function summarize(
     parts.push(`порог ${num(threshold, 2)} не пробит ни разу`);
   }
   if (spikes.deepest !== null) {
-    // ГЛУБИНА берётся из очереди: у занятости она упирается в 1.00 всегда
+    // DEPTH is taken from the queue: for utilization it always hits 1.00
     parts.push(
       `очередь в среднем ${num(meanQueue, 1)}, в пике ${num(spikes.deepest.depth, 1)} `
       + `(×${num(meanQueue > 0 ? spikes.deepest.depth / meanQueue : NaN, 1)}), `
@@ -330,9 +336,9 @@ function summarize(
 }
 
 /**
- * Узлы, где среднее обманывает, — первым делом на экран. Порядок: по доле
- * времени в перегрузе, а не по средней (иначе список опять возглавит то, что и
- * так видно в таблице итогов).
+ * Nodes where the mean misleads go to the screen first. Order: by share of
+ * time in overload, not by the mean (otherwise the list would again be headed
+ * by what is already visible in the totals table).
  */
 export function misleadingFirst(rows: NodeTransient[]): NodeTransient[] {
   return [...rows].sort((a, b) => {
@@ -342,9 +348,10 @@ export function misleadingFirst(rows: NodeTransient[]): NodeTransient[] {
 }
 
 /**
- * Подпись о разрешении. Доля времени в перегрузе ЗАВИСИТ от бакета: пик короче
- * бакета усредняется и исчезает. Молчать об этом нельзя — число без разрешения
- * читается как физическая правда, а оно ещё и про инструмент.
+ * Note about resolution. The share of time in overload DEPENDS on the bucket: a
+ * peak shorter than the bucket is averaged away. This must not be passed over —
+ * a number without its resolution reads as physical truth, while it is also
+ * about the instrument.
  */
 export function resolutionNote(bucket: number): string {
   const d = bucket < 1 ? 3 : 1;
