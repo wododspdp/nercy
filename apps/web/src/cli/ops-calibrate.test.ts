@@ -1,7 +1,7 @@
 /**
- * У11 — `ops calibrate`: тот же прогон, что `ops run` и кнопка ▶, на каждом шаге поиска.
- * Судья — поиск сходится к τ, дающему замер (здесь — к ≈1.07: источник логнормальный, G/G/1,
- * поэтому не формула M/M/1), и строгий разбор флагов.
+ * `ops calibrate`: the same run as `ops run` and the ▶ button, at every search step.
+ * The judge: the search converges to the τ that yields the measurement (here ≈1.07: the source is lognormal, G/G/1,
+ * hence not the M/M/1 formula), plus strict flag parsing.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -36,7 +36,7 @@ describe('У11: ops calibrate', () => {
     const lines: string[] = [];
     const code = await opsMain(['calibrate', join(dir, 'n.json'), '--out', join(dir, 'rep.json'), '--net-out', join(dir, 'fit.json'), '--R', '4', '--budget', '12', '--warmup', '500', '--horizon', '10500'], (s) => lines.push(s));
     expect(code).toBe(0);
-    // Б-263: всегда конверт — отчёт калибровки в result
+    // always an envelope — the calibration report is in result
     const rep = JSON.parse(readFileSync(join(dir, 'rep.json'), 'utf-8')) as { status: string; code: number; result: { targets: unknown[] }; meta: { tool: string } };
     expect([rep.status, rep.code, rep.meta.tool]).toEqual(['ok', 0, 'ops calibrate']);
     expect(rep.result.targets).toHaveLength(1);
@@ -56,7 +56,7 @@ describe('У11: ops calibrate', () => {
     writeFileSync(join(dir, 'bad.json'), '{ это не json');
     const code = await opsMain(['calibrate', join(dir, 'bad.json'), '--out', join(dir, 'rep.json')], () => {});
     expect(code).toBe(1);
-    // Б-263: конверт — битый вход это invalid / E_MODEL, причина — в тексте находки
+    // envelope — broken input is invalid / E_MODEL, the reason is in the finding text
     const rep = JSON.parse(readFileSync(join(dir, 'rep.json'), 'utf-8')) as { status: string; code: number; errors: Array<{ code: string; text: string }> };
     expect([rep.status, rep.code, rep.errors[0]!.code]).toEqual(['invalid', 1, 'E_MODEL']);
     expect(rep.errors[0]!.text).toMatch(/сеть не загружена/);

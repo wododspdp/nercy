@@ -1,7 +1,7 @@
 /**
- * U2-П2 (Б-505): `ops apply-fit --performers` — скорость по исполнителю из `ops discover --fit-out` в модель.
- * Вход — от настоящего производителя: истинная модель пула → визиты движка (`modelLogCsv` полный, как `ops visits`)
- * → `ops discover --fit-out` (черновик и файл подбора) → apply-fit.
+ * `ops apply-fit --performers` — per-performer speed from `ops discover --fit-out` into the model.
+ * The input comes from the real producer: true pool model → engine visits (full `modelLogCsv`, like `ops visits`)
+ * → `ops discover --fit-out` (draft and fit file) → apply-fit.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -106,7 +106,7 @@ describe('U2-П2: apply-fit --performers', () => {
     expect(a.paths).toEqual(['person.A.skill.S', 'person.B.skill.S', 'person.C.skill.S']);
     expect(a.text).toMatch(/95% ДИ.*не рейтинг людей/);
     expect(checkPackageShape(JSON.parse(r.text!)).ok).toBe(true);
-    // повторный перенос не плодит допущения
+    // a repeated transfer does not multiply assumptions
     const again = JSON.parse(opsApplyFitApply(r.text!, D.fits, 'f.json', { mode: 'none', performers: 'speed' }).text!) as typeof out;
     expect(again.assumptions.filter((x) => x.id === 'apply-fit-performers-S')).toHaveLength(1);
   });

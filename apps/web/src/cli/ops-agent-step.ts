@@ -1,19 +1,20 @@
 /**
- * U2-П3: `ops agent-step` — «поставить ИИ-агента на шаг X»: вариант модели (`logic/agent-step.ts`) против базы тем же
- * сравнением, что `ops compare` (время — метрика; деньги — прибыль, если в модели есть цены), честный вердикт и
- * список: какие числа агента — допущения (не измерены), а какие — замер.
+ * `ops agent-step` — "put an AI agent on step X": a model variant (`logic/agent-step.ts`) against the base using the
+ * same comparison as `ops compare` (time — the metric; money — profit, if the model has prices), an honest verdict
+ * and a list of which agent numbers are assumptions (not measured) and which are measurements.
  *
  *   ops agent-step <net.json> --step X --speed k [--cv c] [--shape lognormal|gamma|weibull] [--parallel n]
  *        [--escalate p] [--handoff t] [--rework q] [--cost c] [--slot-rate r] [--people n]
- *        [--measured speed,escalate,…] [--range ключ=мин..макс]… [--metric m] [--min-effect %]
- *        [--harder k] [--agent-hours с..до|step] [--mixed]   (U3-П13: Б-742 переданные сложнее средней; Б-743 агент в рабочие
- *        часы; Б-740 агент рядом с людьми шага пула — смешанная раздача, своя скорость и разброс агента)
+ *        [--measured speed,escalate,…] [--range key=min..max]… [--metric m] [--min-effect %]
+ *        [--harder k] [--agent-hours from..to|step] [--mixed]   (--harder: escalated jobs are harder than average;
+ *        --agent-hours: the agent works set hours; --mixed: the agent next to the people of a pool step — mixed
+ *        dispatch, the agent keeps its own speed and spread)
  *        [--variant-out f.json] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]
  *
- * `--slot-rate` — ставка ОДНОГО слота агента за единицу времени; в ФОТ — × `--parallel` (5 слотов по 4,11 = 20,55 за ед.).
- * Вилки (`--range`) — «держится ли вердикт»: каждое число агента по одному на мин и на макс (те же сид, окно; повторов
- * min(R, 30)), вердикт по времени и деньгам на каждом краю. Без вилок — сказано «не проверено».
- * Конверт — общий (`envelope.ts`); `--variant-out` — вариант файлом конструктора 0.x (его читают все команды).
+ * `--slot-rate` — rate of ONE agent slot per time unit; payroll is × `--parallel` (5 slots at 4.11 = 20.55 per unit).
+ * Ranges (`--range`) answer "does the verdict hold": each agent number, one at a time, at min and at max (same seed
+ * and window; min(R, 30) replications), with a time and money verdict at each edge. Without ranges it says "not checked".
+ * The envelope is the shared one (`envelope.ts`); `--variant-out` writes the variant as a 0.x designer file (read by all commands).
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -30,7 +31,7 @@ import {
   type AgentNumKey, type AgentNumber, type AgentPerRequest, type AgentStepSpec,
 } from '../logic/agent-step.js';
 
-/** имя флага → ключ числа агента */
+/** flag name → agent number key */
 const FLAG_KEY: Record<string, AgentNumKey> = {
   speed: 'speed', cv: 'cv', parallel: 'parallel', escalate: 'escalateShare', handoff: 'handoff', rework: 'reworkShare', cost: 'costPerCall',
   harder: 'escalatedHarder', // U3-П13 (Б-742)
@@ -53,14 +54,14 @@ export function parseAgentStepArgs(argv: readonly string[]): { ok: true; args: A
   let metric: string | undefined;
   let variantOut: string | undefined;
   let measured: AgentNumKey[] | undefined;
-  let agentHours: AgentStepSpec['agentHours']; // U3-П13 (Б-743)
-  let mixed = false; // U3-П13 (Б-740)
-  const NUMS = new Set(['speed', 'cv', 'parallel', 'escalate', 'handoff', 'rework', 'cost', 'slot-rate', 'people', 'seed', 'R', 'warmup', 'horizon', 'min-effect', 'harder']); // U3-П13: harder
+  let agentHours: AgentStepSpec['agentHours'];
+  let mixed = false;
+  const NUMS = new Set(['speed', 'cv', 'parallel', 'escalate', 'handoff', 'rework', 'cost', 'slot-rate', 'people', 'seed', 'R', 'warmup', 'horizon', 'min-effect', 'harder']);
   const seen = new Set<string>();
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (!a.startsWith('--')) { pos.push(a); continue; }
-    if (a === '--mixed') { if (seen.has('mixed')) return { ok: false, error: '--mixed указан дважды', out }; seen.add('mixed'); mixed = true; continue; } // U3-П13 (Б-740): без значения
+    if (a === '--mixed') { if (seen.has('mixed')) return { ok: false, error: '--mixed указан дважды', out }; seen.add('mixed'); mixed = true; continue; } // takes no value
     const name = a.slice(2);
     const v = rest[i + 1];
     if (v === undefined || (v.startsWith('--') && name !== 'range')) return { ok: false, error: `${a}: нет значения`, out };
@@ -74,7 +75,7 @@ export function parseAgentStepArgs(argv: readonly string[]): { ok: true; args: A
     else if (name === 'shape') shape = v;
     else if (name === 'metric') metric = v;
     else if (name === 'variant-out') variantOut = v;
-    else if (name === 'agent-hours') { // U3-П13 (Б-743)
+    else if (name === 'agent-hours') {
       if (v === 'step') agentHours = 'step';
       else {
         const g = /^(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)$/.exec(v);
@@ -121,8 +122,8 @@ export function parseAgentStepArgs(argv: readonly string[]): { ok: true; args: A
     ...(nums['people'] !== undefined ? { people: nums['people'] } : {}),
     ...(measured !== undefined ? { measured } : {}),
     ...(Object.keys(ranges).length > 0 ? { ranges } : {}),
-    ...(nums['harder'] !== undefined ? { escalatedHarder: nums['harder'] } : {}), // U3-П13 (Б-742)
-    ...(agentHours !== undefined ? { agentHours } : {}), // U3-П13 (Б-743)
+    ...(nums['harder'] !== undefined ? { escalatedHarder: nums['harder'] } : {}),
+    ...(agentHours !== undefined ? { agentHours } : {}),
     ...(mixed ? { mixed: true } : {}), // U3-П13 (Б-740)
   };
   return {
@@ -139,10 +140,10 @@ export function parseAgentStepArgs(argv: readonly string[]): { ok: true; args: A
   };
 }
 
-/** U3-П13 (Б-744): почему по деньгам вывода нет, когда ставок людей шага нет */
+/** why there is no money conclusion when the step's people have no rates */
 export const MONEY_TRAINING_WHY = 'по деньгам вывода нет: ставки людей шага не заданы (rate) — ФОТ по учебной ставке людей (цена прибора), прибыль только справочно (money); задайте rate людей шага';
 
-/** есть ли в модели деньги (цены, выручка, ставки людей) — иначе прибыль считалась бы по учебным ценам */
+/** whether the model has money (prices, revenue, people rates) — otherwise profit would be computed from training prices */
 export const hasMoney = (net: SandboxNet): boolean => net.costs !== undefined
   || net.stations.some((s) => s.rate !== undefined) || (net.resources ?? []).some((r) => r.rate !== undefined);
 
@@ -153,22 +154,22 @@ export interface AgentStepResult {
   peopleStep: string | null;
   removedPeople: string[];
   verdict: string;
-  /** сравнение по времени (метрика) — строки «база / агент на шаге» как у `ops compare` */
+  /** time comparison (metric) — "base / agent on the step" rows as in `ops compare` */
   time: Pick<CompareResult, 'metric' | 'rows' | 'unit' | 'materiality' | 'robustness'>;
-  /** по прибыли; null — в модели нет цен */
+  /** by profit; null — the model has no prices */
   money: Pick<CompareResult, 'metric' | 'rows' | 'unit'> | null;
   numbers: AgentNumber[];
-  /** ключи чисел агента, которые — допущения */
+  /** agent number keys that are assumptions */
   assumed: AgentNumKey[];
   assumptions: string[];
   perRequest: AgentPerRequest;
-  /** края вилок чисел агента; нет вилок — пусто, и `edgesNote` говорит, что не проверено */
+  /** range edges of the agent numbers; no ranges — empty, and `edgesNote` says it was not checked */
   edges: AgentEdge[];
   edgesNote: string;
   variantOut?: string;
 }
 
-/** Вариант против базы: время (метрика) + деньги (прибыль, если есть цены) + края вилок чисел агента. */
+/** Variant against base: time (metric) + money (profit, if prices exist) + range edges of the agent numbers. */
 export async function opsAgentStep(text: string, a: AgentStepArgs): Promise<OpsDoc<AgentStepResult>> {
   const meta = opsMeta('agent-step', { file: basename(a.file), step: a.spec.step, metric: a.metric });
   const l = loadNet(text);
@@ -197,21 +198,21 @@ export async function opsAgentStep(text: string, a: AgentStepArgs): Promise<OpsD
   const t = tdoc.result!;
   const m = mdoc?.result ?? null;
   const assumed = v.numbers.filter((x) => x.status === 'assumed').map((x) => x.key);
-  // ставки людей шага не заданы — ФОТ по учебной цене прибора: денежный вердикт условен, так и сказать
+  // the step's people have no rates — payroll uses the training server price: the money verdict is conditional, say so
   const stX = base.stations.find((x) => x.id === a.spec.step)!;
   const ratesKnown = stX.staffedBy === 'pool'
     ? (base.resources ?? []).filter((r) => r.skills[a.spec.step] !== undefined).every((r) => r.rate !== undefined)
     : stX.rate !== undefined;
   const assumptions = [...v.assumptions];
   if (money && !ratesKnown) assumptions.push('ставки людей шага не заданы (rate) — их ФОТ в прибыли по учебной цене прибора; денежный вердикт условен');
-  // U3-П13 (Б-744): ставок людей нет — денежный вердикт по учебной цене прибора НЕ выносится (отказ с причиной):
-  // вердикт — по времени, прибыль — справочно в `money`; края вилок по деньгам вердикт не меняют
+  // no people rates — NO money verdict is issued from the training server price (refusal with a reason):
+  // the verdict is by time, profit is informational in `money`; money at range edges does not change the verdict
   const moneyHonest = money && ratesKnown;
   const verdict = agentStepVerdict({ verdict: t.rows[1]!.verdict as MaterialVerdict, metric: scenarioMetric(a.metric).label },
     m === null || !moneyHonest ? null : { verdict: m.rows[1]!.verdict as MaterialVerdict }, assumed.map((k) => `--${KEY_FLAG[k]}`),
     money && !ratesKnown ? MONEY_TRAINING_WHY : undefined);
 
-  // края вилок чисел агента — по одному, оба края; те же сид и окно, повторов min(R, 30)
+  // range edges of the agent numbers — one at a time, both edges; same seed and window, min(R, 30) replications
   const edges: AgentEdge[] = [];
   const ranged = AGENT_NUM_KEYS.filter((k) => a.spec.ranges?.[k] !== undefined);
   if (ranged.length > 0) {
@@ -224,8 +225,8 @@ export async function opsAgentStep(text: string, a: AgentStepArgs): Promise<OpsD
       const row = r.rows.find((x) => x.id === 'v')!;
       return materialVerdict(row.verdict as never, row.diff, r.rows.find((x) => x.id === 'b')!.mean, minEffect).verdict;
     };
-    // как verdictFlips (Б-381): «как есть» на урезанных повторах дало другой вердикт, чем основное сравнение, — края
-    // на полном R, иначе «держится» говорило бы о вердикте, которого пользователь не видел
+    // like verdictFlips: when "as is" on reduced replications gives a different verdict than the main comparison, the
+    // edges run on full R — otherwise "holds" would refer to a verdict the user never saw
     const mainV = [t.rows[1]!.verdict, m?.rows[1]!.verdict ?? null];
     if (cfg.R < mainR && (judge(v.variant, a.metric) !== mainV[0] || (money && judge(v.variant, 'profit') !== mainV[1]))) cfg.R = mainR;
     for (const k of ranged) {
@@ -238,8 +239,8 @@ export async function opsAgentStep(text: string, a: AgentStepArgs): Promise<OpsD
     }
   }
   const mainT = t.rows[1]!.verdict;
-  const mainM = moneyHonest ? m?.rows[1]!.verdict ?? null : null; // U3-П13 (Б-744): деньги по учебной цене — не судья краёв
-  // ревью u2p3 п.2: край, где вариант не собирается, — НЕ смена вердикта: «край не проверен: причина»
+  const mainM = moneyHonest ? m?.rows[1]!.verdict ?? null : null; // money at the training price does not judge the edges
+  // an edge where the variant cannot be built is NOT a verdict flip: "edge not checked: reason"
   const w = (x: MaterialVerdict | 'refused'): string => (x === 'refused' ? 'вариант не собирается' : verdictWord(x));
   const checked = edges.filter((e) => e.time !== 'refused');
   const unchecked = edges.filter((e) => e.time === 'refused');

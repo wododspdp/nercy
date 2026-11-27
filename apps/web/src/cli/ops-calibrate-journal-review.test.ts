@@ -1,8 +1,8 @@
 /**
- * Ревью калибровки (25.11): `ops calibrate-journal` — люди при --write, единица модели, неполные циклы, нулевые
- * длительности, min/max без RangeError, сравнение путей. Журналы — НАСТОЯЩИМ писателем бота (`the bot's journal writer, outside this repository`
- * исполняет `_journal` из the private bot of the reference bot): `bot-journal-synth.jsonl` и краевой `bot-journal-edge.jsonl`
- * (`--edge`). Номера и люди выдуманные.
+ * `ops calibrate-journal` edge cases: people with --write, model unit, incomplete cycles, zero durations, min/max
+ * without RangeError, path comparison. The journals are committed fixtures in the format of a shift bot journal (the generator stays with the bot, outside this repository; it runs
+ * `_journal` from the private bot of the reference bot): `bot-journal-synth.jsonl` and the edge-case
+ * `bot-journal-edge.jsonl` (`--edge`). Plate numbers and people are made up.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ describe('ревью калибровки п.1: --write не теряет «Лю
   it('модель с людьми → --write → люди на месте; файл байт-в-байт, кроме правленых serviceMean/cv и их меток', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'opscj-'));
     const model = join(dir, 'net.json'); const jf = join(dir, 'j.jsonl');
-    // файл в каноне конструктора (импорт задаёт порядок ключей — так пишет его и сам конструктор)
+    // the file in the designer's canonical form (import fixes the key order — the designer writes it the same way)
     const before = exportSandbox(importSandbox(exportSandbox(geoNet())).net, { P: { x: 10, y: 20 } }, people);
     writeFileSync(model, before); writeFileSync(jf, J);
     const out: string[] = [];
@@ -45,7 +45,7 @@ describe('ревью калибровки п.1: --write не теряет «Лю
     expect(doc.result.written).toBe(true);
     const after = readFileSync(model, 'utf-8');
     expect(importSandbox(after).people).toEqual(people);
-    // ожидаемое: исходный файл, где заменены ТОЛЬКО правленые числа и добавлены их метки
+    // expected: the source file where ONLY the edited numbers are replaced and their marks added
     const exp = JSON.parse(before) as { net: SandboxNet };
     const got = JSON.parse(after) as { net: SandboxNet };
     const p = exp.net.stations.find((s) => s.id === 'P')!; const gp = got.net.stations.find((s) => s.id === 'P')!;
@@ -80,7 +80,7 @@ describe('ревью калибровки п.2: serviceMean — в единиц�
     const h = run(168).doc.result!; const m = run(10080).doc.result!; const d = run(7).doc.result!;
     expect(meanOf(m) / meanOf(h)).toBeCloseTo(60, 2);
     expect(meanOf(h) / meanOf(d)).toBeCloseTo(24, 2);
-    expect(meanOf(m)).toBeGreaterThan(25); // ≈ 40 мин, а не ≈ 0,67
+    expect(meanOf(m)).toBeGreaterThan(25); // ≈ 40 min, not ≈ 0.67
     expect(m.modelUnit).toEqual({ unitsPerWeek: 10080, short: 'мин', perHour: 60, assumed: false });
     expect(m.changes.find((c) => c.field === 'serviceCv')!.to).toBe(h.changes.find((c) => c.field === 'serviceCv')!.to);
     expect(importSandbox(run(10080).netOut!).net.stations[0]!.serviceMean).toBe(meanOf(m));
@@ -102,7 +102,7 @@ describe('ревью калибровки п.2: serviceMean — в единиц�
     expect(readFileSync(model, 'utf-8')).toBe(text);
     const doc = JSON.parse(out.join('')) as { warnings: Array<{ code: string; text: string }> };
     expect(doc.warnings.find((w) => w.code === 'E_WRITE')!.text).toMatch(/единица времени модели не записана/);
-    // Б-533: отказ говорит, что сделать — задать единицу (где и какими числами)
+    // the refusal says what to do — set the unit (where and with which numbers)
     for (const code of ['E_WRITE', 'E_TIME_UNIT']) expect(doc.warnings.find((w) => w.code === code)!.text).toContain('задайте единицу: в конструкторе «Цены находок» → «единица времени» или в файле net.costs.unitsPerWeek (168 — часы, 10080 — минуты');
   });
 });
@@ -126,38 +126,38 @@ describe('ревью калибровки п.3, п.6: краевой журна�
     const p = r.doc.result!.kinds.find((k) => k.kind === 'приёмка')!;
     const cyc = new Map(lifecycles(verifyOk(EDGE)).cycles.map((c) => [c.task, c]));
     const seen = (id: string) => [cyc.get(id)!.seenFromBirth, cyc.get(id)!.takeSeen];
-    // Б-530 (замок): S1 (self_start до якоря) — бот создал её сам: рождение видно, работа в счёт, в очереди не ждала.
+    // lock: S1 (self_start before the anchor) was created by the bot itself: birth is visible, work counts, it never queued.
     expect(seen('S1')).toEqual([true, true]);
-    // начало неизвестно: b1 (до якоря сразу started) и c2↻2 (перенос в работе) — ни ожидания, ни работы (takeUnknown)
+    // unknown start: b1 (started right away before the anchor) and c2↻2 (carried over in progress) — neither wait nor work (takeUnknown)
     expect([seen('b1'), seen('c2↻2')]).toEqual([[false, false], [false, false]]);
-    // Б-534 (решение владельца — измеримое не выбрасываем): перенос в очереди c1↻2 и a1 (до якоря первая запись accepted —
-    // взята из пула, жившего до журнала; ревью calfix2 LOW 1) — взятие видно: работа в счёт, ожидание нет
+    // measurable data is not thrown away: for c1↻2 (carried over in the queue) and a1 (first record before the anchor is
+    // accepted — taken from a pool that lived before the journal) the take is visible: work counts, wait does not
     expect([seen('c1↻2'), seen('a1')]).toEqual([[false, true], [false, true]]);
-    // ревью calfix2 MED: копии перенесённой — отказ в пул «X↻2*» и передача «Y↻2→» — рождены сегодня, в очереди: всё в счёт
+    // copies of a carried-over task — returned to the pool "X↻2*" and handed over "Y↻2→" — are born today, in the queue: all counts
     expect([seen('X↻2*'), seen('Y↻2→')]).toEqual([[true, true], [true, true]]);
-    // 14 циклов; начало неизвестно — b1, a1, c1↻2, c2↻2, c3↻2, X↻2, Y↻2 (7), из них взятие не видно — b1, c2↻2 (2);
-    // ожидание — f1, o1, o2, X↻2*, Y↻2→ (q1 не взята); работа — f1 30, S1 20, a1 20, c1↻2 13⅓, X↻2* 25, Y↻2→ 10 мин
+    // 14 cycles; unknown start — b1, a1, c1↻2, c2↻2, c3↻2, X↻2, Y↻2 (7), of which the take is not visible — b1, c2↻2 (2);
+    // wait — f1, o1, o2, X↻2*, Y↻2→ (q1 was not taken); work — f1 30, S1 20, a1 20, c1↻2 13⅓, X↻2* 25, Y↻2→ 10 min
     expect([p.cycles, p.bornBefore, p.takeUnknown, p.openAtEnd, p.wait.n, p.work.n]).toEqual([14, 7, 2, 3, 5, 6]);
     expect(p.work.median).toBe(0.3333);
-    // после суточного якоря задача без «↻» родилась в журнале: start_trip (сразу started, без self_start) — в работе
+    // after the daily anchor a task without "↻" is born in the journal: start_trip (started right away, no self_start) — in progress
     const q = r.doc.result!.kinds.find((k) => k.kind === 'обслуживание')!;
     expect([q.cycles, q.bornBefore, q.wait.n, q.work.n, q.work.median]).toEqual([1, 0, 0, 1, 0.5]);
-    // не закрыто к концу — o1, o2 и c3↻2 (перенос в очереди, взятие видно — его незакрытость тоже названа);
-    // ревью calfix2 LOW 3: Y↻2 передана (transferred) — цикл закрыт, не «не закрыто к концу»
+    // not closed by the end — o1, o2 and c3↻2 (carried over in the queue, take visible — its open state is reported too);
+    // Y↻2 is handed over (transferred) — the cycle is closed, not "open at the end"
     expect(cyc.get('Y↻2')!.closeState).toBe('transferred');
     expect(r.doc.warnings.find((x) => x.code === 'E_OPEN_AT_END')!.text).toBe('вид «приёмка»: не закрыто к концу журнала — 3; в работу не вошли, время работы может быть занижено');
-    expect(r.doc.warnings.map((x) => x.code)).not.toContain('E_NO_ANCHOR'); // якорь есть
+    expect(r.doc.warnings.map((x) => x.code)).not.toContain('E_NO_ANCHOR'); // the anchor exists
   });
 
   it('ревью calfix2 LOW 2: якоря нет — почему задачи ушли в «начало неизвестно», сказано (E_NO_ANCHOR)', () => {
-    // тот же журнал без суточного якоря — обрезан до записи anchor (цепочка до неё цела)
+    // the same journal without the daily anchor — cut before the anchor record (the chain up to it is intact)
     const lines = EDGE.replace(/\r/g, '').split('\n');
     const cut = lines.slice(0, lines.findIndex((l) => l.includes('"ev": "anchor"'))).join('\n') + '\n';
     const r = calibrateJournalApply(cut, exportSandbox(edgeNet()), { tz: 0 });
     expect(r.doc.status).toBe('ok');
     const w = r.doc.warnings.find((x) => x.code === 'E_NO_ANCHOR')!.text;
     expect(w).toMatch(/^в журнале нет суточного якоря \(anchor — пишет смена дня бота\): задачу, чья первая запись не pool и не self_start, не отличить от жившей до журнала — начало неизвестно у 2;/);
-    // а синтетический журнал без якоря, где всё родилось в пуле или self_start, — без предупреждения
+    // while the synthetic journal without an anchor, where everything was born in the pool or via self_start, gives no warning
     expect(calibrateJournalApply(J, exportSandbox(geoNet()), { tz: 0 }).doc.warnings.map((x) => x.code)).not.toContain('E_NO_ANCHOR');
   });
 
@@ -189,8 +189,8 @@ describe('ревью калибровки п.3, п.6: краевой журна�
 
 describe('Б-531 (ревью фиксов калибровки, HIGH): --write не теряет слои (поле `layers` конструктора)', () => {
   it('файл со слоями (реестр, финансы, «Люди») → --write → `layers` на месте байт-в-байт, правлены только числа шага', async () => {
-    // вход — тем же путём, что выгрузка конструктора (sandbox-store `exportJson`): сцена exportSandbox + `layers` из
-    // exportLayers последним полем
+    // the input follows the same path as the designer export (sandbox-store `exportJson`): the exportSandbox scene plus
+    // `layers` from exportLayers as the last field
     const sys = 'draft';
     const finding = { id: 'f1', title: 'Реквизиты руками', kind: 'loss', channel: 'money', lossPerMonth: { best: 1, typical: 2, worst: 3 }, protocol: { observed: 'x', where: ['P'], evidence: [{ kind: 'log', note: 'n' }] }, status: 'open' };
     const layers = exportLayers({
@@ -209,7 +209,7 @@ describe('Б-531 (ревью фиксов калибровки, HIGH): --write �
     expect((JSON.parse(out.join('')) as { result: CalJournalResult }).result.written).toBe(true);
     const after = JSON.parse(readFileSync(model, 'utf-8')) as Record<string, unknown> & { net: SandboxNet };
     expect(after['layers']).toEqual(layers);
-    expect(Object.keys(after)).toEqual(Object.keys(JSON.parse(before) as object)); // порядок полей — как у конструктора
+    expect(Object.keys(after)).toEqual(Object.keys(JSON.parse(before) as object)); // field order — as in the designer
     const exp = JSON.parse(before) as { net: SandboxNet };
     const p = exp.net.stations.find((x) => x.id === 'P')!; const gp = after.net.stations.find((x) => x.id === 'P')!;
     expect(gp.serviceMean).not.toBe(p.serviceMean);
@@ -219,8 +219,8 @@ describe('Б-531 (ревью фиксов калибровки, HIGH): --write �
 });
 
 describe('Б-532 (ревью фиксов калибровки, MED): --write блокируют только потери импорта, не пояснения', () => {
-  // метка «замер» шага V без числа замера (`at`) — старый файл или собранный руками: импорт привязывает её к числу файла
-  // и ПОЯСНЯЕТ это («метки без своего числа…»); ничего не теряется
+  // a "measured" mark on step V without the measured number (`at`) — an old or hand-made file: import binds it to the
+  // number in the file and EXPLAINS that (the "marks without their own number…" message); nothing is lost
   const withNote = (): SandboxNet => ({ ...geoNet(), params: { 'V.serviceMean': { tag: 'measured', sources: [{ kind: 'log', note: 'хронометраж' }] } } });
   const run = async (file: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'opscj-'));
@@ -236,13 +236,13 @@ describe('Б-532 (ревью фиксов калибровки, MED): --write б
     expect(doc.result.written).toBe(true);
     expect(doc.warnings.map((w) => w.code)).not.toContain('E_WRITE');
     expect(doc.warnings.find((w) => w.code === 'E_IMPORT')!.text).toMatch(/^при загрузке модели: метки без своего числа \(V\.serviceMean\)/);
-    expect(importSandbox(after).net.params?.['V.serviceMean']?.tag).toBe('measured'); // метка не потеряна
+    expect(importSandbox(after).net.params?.['V.serviceMean']?.tag).toBe('measured'); // the mark is not lost
   });
 
   it('все три пояснения импорта (текст — от самого importSandbox) не блокируют; потери — блокируют', async () => {
     const net = withNote() as SandboxNet & { idSeq?: unknown };
-    net.params = { ...net.params, 'P.to.ZZ': { tag: 'measured' } }; // метка доли без такого перехода — названа, остаётся
-    net.idSeq = -1; // битый счётчик id — восстанавливается
+    net.params = { ...net.params, 'P.to.ZZ': { tag: 'measured' } }; // a share mark without such a transition — reported, kept
+    net.idSeq = -1; // a broken id counter — restored
     const imp = importSandbox(exportSandbox(net));
     expect(imp.warnings.map((w) => w.split(/[ :(]/)[0] + ':' + String(isImportNote(w)))).toEqual(['net.idSeq:true', 'метки:true', 'метки:true']);
     expect(imp.net.params?.['P.to.ZZ']).toBeDefined();

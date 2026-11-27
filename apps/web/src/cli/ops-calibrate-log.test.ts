@@ -1,8 +1,8 @@
 /**
- * Б-53 / Б-509: `ops calibrate --log` — цели калибровки из общего журнала событий (обучающая часть), проверка на
- * отложенной. Журнал — визиты ДВИЖКА (настоящий производитель) истинной модели, переложенные в общий журнал
- * (eventsCsv, время ISO). Истина: клиника M/M/1 в минутах, λ = 1/20, приём 15 мин → Wq = ρ/(μ−λ) = 45 мин.
- * Модель-допущение: приём 10 мин, вилка 8–20 — калибровка по журналу должна прийти к ≈ 15.
+ * `ops calibrate --log` — calibration targets from the generic event journal (training part), checked on the
+ * hold-out. The journal is ENGINE visits (the real producer) of the true model converted to the generic journal
+ * (eventsCsv, ISO time). Truth: an M/M/1 clinic in minutes, λ = 1/20, service 15 min → Wq = ρ/(μ−λ) = 45 min.
+ * Assumed model: service 10 min, range 8–20 — calibration on the journal must arrive at ≈ 15.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const clinic = (mean: number, assumed = false): SandboxNet => ({
 });
 const T0 = Date.parse('2026-08-01T00:00:00Z') / 1000;
 const DAY = 1440;
-/** визиты движка за `days` суток с началом `startDay` (минуты модели → секунды ISO) */
+/** engine visits for `days` days starting at `startDay` (model minutes → ISO seconds) */
 const journal = (mean: number, seed: number, startDay: number, days: number): JEvent[] => {
   const rep = visitLogRep(clinic(mean), { seed, warmup: 2000, horizon: 2000 + days * DAY }, 0);
   return (rep.eventLog ?? []).map((e) => ({ case: `s${seed}-${e.id}`, step: 'Приём', arrival: T0 + (startDay * DAY + e.arrival - 2000) * 60, start: T0 + (startDay * DAY + e.start - 2000) * 60, end: T0 + (startDay * DAY + e.end - 2000) * 60 }));
@@ -36,7 +36,7 @@ describe('Б-53: допуски целей — из выборки', () => {
   it('квантиль: ранги n·p ± 1,96·√(n·p(1−p)); доля — Уилсон', () => {
     const xs = Array.from({ length: 100 }, (_, i) => i + 1);
     expect(quantileTol(xs, 0.5)).toEqual({ q: 50.5, tol: 10.5 });
-    expect(wilsonHalf(15, 100)).toBeCloseTo(0.0828, 4); // Уилсон 15/100: [0,0931; 0,2328] → большая сторона 0,2328 − 0,15
+    expect(wilsonHalf(15, 100)).toBeCloseTo(0.0828, 4); // Wilson 15/100: [0.0931; 0.2328] → the larger side 0.2328 − 0.15
   });
   it('цели по журналу: ожидание шага и время прохода; меньше 20 наблюдений — не цель, с причиной', () => {
     const p = parseLog(eventsCsv(journal(15, 1, 0, 3)));
@@ -62,7 +62,7 @@ describe('Б-53: допуски целей — из выборки', () => {
     const xs = p.records.map((r) => (r.start! - r.arrival) / 60);
     const m = xs.reduce((a, b) => a + b, 0) / xs.length;
     const iid = 1.96 * Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1)) / Math.sqrt(xs.length);
-    expect(t.tol).toBeGreaterThan(2 * iid); // ρ = 0,75: пачки шире iid в разы
+    expect(t.tol).toBeGreaterThan(2 * iid); // ρ = 0.75: batches are several times wider than iid
   });
 });
 
@@ -96,7 +96,7 @@ describe('ревью U1P1: исключённое — с причиной и ч�
   it('восстановленная строка БЕЗ номера заявки не попадает во время прохода (смешанный журнал)', () => {
     const csv = eventsCsv(base);
     const lines = csv.trimEnd().split('\n');
-    // последняя строка — без номера и с восстановленным «завершено»
+    // the last row has no number and a restored "finished" time
     const head = lines[0]!.split(',');
     const last = lines[lines.length - 1]!.split(',');
     last[head.indexOf('заявка')] = '';
@@ -111,7 +111,7 @@ describe('ревью U1P1: исключённое — с причиной и ч�
 describe('Б-53: ops calibrate --log --holdout — журнал → цели → подгонка → проверка на отложенной части', () => {
   it('приём 10 → ≈15 мин; отложенная четверть совпала; цель — из обучающей части, источник назван', async () => {
     const d = mkdtempSync(join(tmpdir(), 'calog-'));
-    // U3-П5 (Б-50, ревью): у модели срез от другой доли (0.5) — калибровка по --holdout 0.25 его снимает с предупреждением
+    // the model's split was made with another share (0.5) — calibration with --holdout 0.25 drops it with a warning
     writeFileSync(join(d, 'net.json'), exportSandbox({ ...clinic(10, true), logSplit: { holdout: 0.5, cut: T0 + 30 * 86400, iso: true, trainCases: 1, testCases: 1, label: 'x' } }));
     writeFileSync(join(d, 'ev.csv'), eventsCsv(journal(15, 7, 0, 60)));
     const out: string[] = [];
@@ -128,7 +128,7 @@ describe('Б-53: ops calibrate --log --holdout — журнал → цели →
     expect(j.check).toHaveLength(1);
     expect(j.check[0]!.matched).toBe(j.check[0]!.total);
     expect(j.check[0]!.total).toBe(3);
-    // цель — ровно по обучающей части (не по всему журналу): n ожиданий = визиты обучающей части
+    // the target uses exactly the training part (not the whole journal): n waits = visits of the training part
     const sp = splitLogByTime(parseLog(readFileSync(join(d, 'ev.csv'), 'utf-8')).records, 0.25);
     expect(j.targets.find((t) => t.metric === 'priem.wq')!.n).toBe(sp.train.filter((r) => r.start !== undefined).length);
     expect(JSON.parse(readFileSync(join(d, 'fit.json'), 'utf-8')).net.params['priem.serviceMean'].source).toMatch(/подогнано калибровкой к priem\.wq=/);
@@ -138,16 +138,17 @@ describe('Б-53: ops calibrate --log --holdout — журнал → цели →
 });
 
 describe('Б-509: окна — цели пулом обучающих окон, проверка на отложенных; нетипичное окно видно', () => {
-  // окна по 20 суток: 1, 3, 4 — истинная клиника (приём 12: ρ = 0,6, Wq = 18 мин), 2 — нетипичный месяц (приём 8:
-  // Wq ≈ 5,3 мин). Загрузка ниже, чем в тесте holdout: при ρ = 0,75 окно в 20 суток само по себе гуляет на ±25 %
-  // (замер: окна одной модели 35 и 33 против 45) — это свойство очереди, не дефект; допуск окна его учитывает пачками.
+  // 20-day windows: 1, 3, 4 — the true clinic (service 12: ρ = 0.6, Wq = 18 min), 2 — an atypical month (service 8:
+  // Wq ≈ 5.3 min). Load is lower than in the hold-out test: at ρ = 0.75 a 20-day window wanders by ±25 % on its own
+  // (measured: windows of one model 35 and 33 against 45) — a queue property, not a defect; the window tolerance
+  // accounts for it through batches.
   const evs = [...journal(12, 11, 0, 20), ...journal(8, 12, 20, 20), ...journal(12, 13, 40, 20), ...journal(12, 14, 60, 20)];
   it('разрез: заявка, перешедшая границу окон, — целиком в окне первого поступления', () => {
     const t = (h: number): number => T0 + h * 3600;
     const evs2: JEvent[] = [
       { case: 'a', step: 'Приём', arrival: t(0), start: t(1), end: t(2) },
       { case: 'x', step: 'Приём', arrival: t(9), start: t(9.5), end: t(10) },
-      { case: 'x', step: 'Приём', arrival: t(11), start: t(11.5), end: t(12) }, // второй визит x — уже во 2-м окне по времени
+      { case: 'x', step: 'Приём', arrival: t(11), start: t(11.5), end: t(12) }, // the second visit of x already falls into window 2 by time
       { case: 'b', step: 'Приём', arrival: t(19), start: t(19.5), end: t(20) }];
     const w = splitWindows(parseLog(eventsCsv(evs2)).records, 2, [2]);
     if (typeof w === 'string') throw new Error(w);
@@ -172,13 +173,13 @@ describe('Б-509: окна — цели пулом обучающих окон, 
     const a = JSON.parse(out.pop()!) as { warnings: Array<{ code: string; text: string }>; result: { journal: JournalCal } };
     expect(a.result.journal.atypical.map((x) => [x.window, x.metric])).toContainEqual([2, 'priem.wq']);
     expect(a.warnings.some((w) => w.code === 'E_ATYPICAL' && /окно 2/.test(w.text))).toBe(true);
-    expect(new Set(a.result.journal.atypical.map((x) => x.window))).toEqual(new Set([2])); // соседи не метятся (медиана, не пул)
+    expect(new Set(a.result.journal.atypical.map((x) => x.window))).toEqual(new Set([2])); // neighbours are not flagged (median, not pool)
     const wq = a.result.journal.windows.map((w) => w.values['priem.wq']!);
-    expect(wq[1]!).toBeLessThan(wq[0]! / 2); // таблица по окнам: нетипичное окно видно числом
+    expect(wq[1]!).toBeLessThan(wq[0]! / 2); // per-window table: the atypical window is visible as a number
     expect(await opsMain(['calibrate', join(d, 'net.json'), '--log', join(d, 'ev.csv'), '--windows', '4', '--test-windows', '2,4', '--out', '-', ...RUN], () => {}, (s) => out.push(s))).toBe(0);
     const b = JSON.parse(out.pop()!) as { result: { journal: JournalCal } };
     expect(b.result.journal.atypical).toEqual([]);
-    // цели — ровно по обучающим окнам (1, 3): отложенные в цели не протекают
+    // targets use exactly the training windows (1, 3): hold-out windows do not leak into targets
     const ws = splitWindows(parseLog(eventsCsv(evs)).records, 4, [2, 4]);
     if (typeof ws === 'string') throw new Error(ws);
     const want = journalTargets(ws.filter((w) => w.role === 'train').flatMap((w) => w.records), clinic(10), { unitSec: 60, source: 'x' }).targets;
@@ -240,9 +241,9 @@ describe('Б-605 (решение владельца): отложенная ча�
     try { readFileSync(join(d, 'fit.json')); } catch { netWritten = false; }
     return { code, doc: JSON.parse(out.join('')), netWritten };
   };
-  /** визиты движка только с поступлением не раньше суток `day` (без хвоста разгона — окна не перекрываются) */
+  /** engine visits with arrival no earlier than day `day` (no warm-up tail — windows do not overlap) */
   const from = (evs: JEvent[], day: number): JEvent[] => evs.filter((e) => e.arrival >= T0 + day * DAY * 60);
-  /** небольшая пачка визитов (меньше 20 — не цель) в сутки `day` */
+  /** a small batch of visits (fewer than 20 — not a target) on day `day` */
   const few = (day: number, n: number): JEvent[] => from(journal(15, 40 + day, day, 1), day).slice(0, n);
 
   it('--holdout 0.05 на 3 сутках: в отложенной части < 20 наблюдений — refused E_CHECK с причиной, модель не записана', async () => {

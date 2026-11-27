@@ -1,7 +1,8 @@
 /**
- * Б-502: доля исполнителя из журнала → подгонка веса распределения работы (`dispatch: weighted`).
- * Журнал — визиты ДВИЖКА истинной модели (пул A, B на шаге S, вес B = 3) с исполнителем (`by`), переложенные в общий
- * журнал. Модель-допущение — веса равны; `ops calibrate --log --share B@S --fit-weight S@B=0.2:6` должна прийти к ≈ 3.
+ * Performer share from the journal → fitting the work dispatch weight (`dispatch: weighted`).
+ * The journal is ENGINE visits of the true model (pool A, B at step S, weight of B = 3) with the performer (`by`),
+ * converted to the generic journal. Assumed model: equal weights; `ops calibrate --log --share B@S --fit-weight
+ * S@B=0.2:6` must arrive at ≈ 3.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

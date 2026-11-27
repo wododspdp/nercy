@@ -1,15 +1,17 @@
 /**
- * Б-495: `ops calibrate-journal <journal.jsonl> --model <net.json>` — времена шагов из журнала бота «Смена» (private reference case).
+ * `ops calibrate-journal <journal.jsonl> --model <net.json>` — step times from the shift-bot journal (private reference case).
  *
- * Журнал пишет `the private bot` of the reference bot (`journal()` → `_journal()`): JSONL, у каждой записи `n` (номер с 1),
- * `ts` (серверное время, с), `ev`, `prev` (отпечаток предыдущей, у первой — 64 нуля) и `hash` = sha256 от
- * `json.dumps(запись без hash, ensure_ascii=False, sort_keys=True)`. Задача — запись `ev: "task"` с полями
- * task/kind/plate/state/who/approval… при каждой смене состояния (`hist()`).
+ * The journal is written by `the private bot` of the reference bot (`journal()` → `_journal()`): JSONL where every
+ * record has `n` (number from 1), `ts` (server time, s), `ev`, `prev` (fingerprint of the previous record, 64 zeros
+ * for the first) and `hash` = sha256 of `json.dumps(record without hash, ensure_ascii=False, sort_keys=True)`.
+ * A task is an `ev: "task"` record with task/kind/plate/state/who/approval… fields on every state change (`hist()`).
  *
- * Цепочка проверяется ДО любых чисел: битая — отказ с номером строки (как `journal_verify` бота). Отпечаток
- * считается по СЫРЫМ числам строки (Python пишет 5.0, JSON.parse отдаёт 5 — пересборка из значений дала бы другой хэш).
+ * The chain is verified BEFORE any numbers: a broken one is refused with the line number (like the bot's
+ * `journal_verify`). The fingerprint is computed over the RAW numbers of the line (Python writes 5.0, JSON.parse
+ * returns 5 — rebuilding from values would give a different hash).
  *
- * Модель сама не меняется: без `--write` — только предложение (дифф в конверте, `--net-out` — сеть-предложение).
+ * The model itself is not changed: without `--write` there is only a proposal (diff in the envelope, `--net-out` —
+ * the proposed network).
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -20,11 +22,11 @@ import { eventsCsv, readEventsCsv, stepObservations, type JEvent, type StepObs, 
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
 import { outPathError, packageAsSandboxText, writeAtomic } from './ops-run.js';
 
-/* ── разбор строки с сырыми числами и Python-канон для отпечатка ───────────────────────── */
+/* ── parsing a line with raw numbers and the Python canonical form for the fingerprint ─── */
 
 type Raw = { v: unknown; py: string; parts?: Array<[string, string]> };
 
-/** `json.dumps(str, ensure_ascii=False)` Python: экранируются только `"`, `\`, \n \r \t \b \f и прочие < 0x20 */
+/** Python `json.dumps(str, ensure_ascii=False)`: only `"`, `\`, \n \r \t \b \f and other chars < 0x20 are escaped */
 function pyStr(s: string): string {
   let o = '"';
   for (const ch of s) {
@@ -42,7 +44,7 @@ function pyStr(s: string): string {
   return o + '"';
 }
 
-/** порядок ключей `sort_keys=True` — по кодовым точкам (не по UTF-16) */
+/** `sort_keys=True` key order — by code points (not UTF-16) */
 function cpCompare(a: string, b: string): number {
   const x = Array.from(a, (c) => c.codePointAt(0)!);
   const y = Array.from(b, (c) => c.codePointAt(0)!);
@@ -50,7 +52,7 @@ function cpCompare(a: string, b: string): number {
   return x.length - y.length;
 }
 
-/** Разбор JSON-строки: значение + его Python-канон (`sort_keys`, разделители «, » и «: », числа — как в строке). */
+/** Parses a JSON string: the value + its Python canonical form (`sort_keys`, separators ", " and ": ", numbers as in the line). */
 export function parseRaw(text: string): Raw {
   let i = 0;
   const ws = () => { while (i < text.length && ' \t\r\n'.includes(text[i]!)) i++; };
@@ -127,8 +129,8 @@ export type ChainResult = { ok: true; records: BotRec[]; torn: number } | { ok: 
 const ZERO = '0'.repeat(64);
 
 /**
- * Проверка цепочки — та же логика, что `journal_verify` бота: n подряд с 1, `prev` = `hash` предыдущей, `hash` =
- * sha256 канона без `hash`. Оборванная строка допустима, только если следующая — `journal_tail_repaired`.
+ * Chain check — same logic as the bot's `journal_verify`: n consecutive from 1, `prev` = `hash` of the previous record,
+ * `hash` = sha256 of the canonical form without `hash`. A truncated line is allowed only if the next one is `journal_tail_repaired`.
  */
 export function verifyBotJournal(text: string): ChainResult {
   const lines = text.split('\n');
@@ -162,55 +164,57 @@ export function verifyBotJournal(text: string): ChainResult {
   return { ok: true, records, torn };
 }
 
-/** канон объекта без одного ключа (`hash`): пары значений — их собственный канон из разбора */
+/** canonical form of an object without one key (`hash`): value pairs use their own canonical form from parsing */
 function canonWithout(r: Raw, key: string): string {
   return '{' + r.parts!.filter(([k]) => k !== key).map(([k, p]) => `${pyStr(k)}: ${p}`).join(', ') + '}';
 }
 
-/* ── задачи: жизненные циклы ───────────────────────────────────────────────────────── */
+/* ── tasks: lifecycles ─────────────────────────────────────────────────────────────── */
 
 /**
- * Конец цикла. `transferred` — тоже (ревью calfix2, LOW 3): бот ставит его исходнику при передаче (trok) и больше не
- * трогает — работу продолжает копия «id→» (the private bot: POOL_CLOSED считает переданную закрытой, rollover её не переносит).
- * Иначе исходник висел бы «взятым, не закрытым» (ложный E_OPEN_AT_END). В работу (serviceMean) идёт только `done`.
+ * End of a cycle. `transferred` counts too: the bot sets it on the original when a task is handed over (trok) and
+ * never touches it again — the copy "id→" continues the work (the bot treats a transferred task as
+ * closed, rollover does not carry it over). Otherwise the original would hang as "taken, not closed" (a false
+ * E_OPEN_AT_END). Only `done` contributes to work time (serviceMean).
  */
 export const CLOSED_STATES: ReadonlySet<string> = new Set(['done', 'notdone', 'skipped', 'declined', 'transferred']);
-/** «взята» = на машине: `started_at` бота ставится на traveling / started */
+/** "taken" = at the car: the bot sets `started_at` on traveling / started */
 export const TAKEN_STATES: ReadonlySet<string> = new Set(['traveling', 'started']);
-/** очередь: с этих состояний задача ждёт исполнителя — от первой такой записи считается ожидание */
+/** queue: from these states a task waits for a performer — wait is counted from the first such record */
 export const BIRTH_STATES: ReadonlySet<string> = new Set(['pool', 'new', 'accepted', 'unclaimed']);
 /**
- * Перенос на новый день (the private bot rollover): id «база↻день» — копия вчерашней задачи. ↻ — в ПОСЛЕДНЕМ сегменте id
- * (ревью calfix2, MED): копии перенесённой — отказ в пул «X↻2*» (decline_to_pool) и передача «Y↻2→» (trok) —
- * рождаются сегодня, в очереди; это не перенос.
+ * Carry-over to a new day (day rollover): id "base↻day" is a copy of yesterday's task. The ↻ must be in the LAST
+ * id segment: copies of a carried-over task — returned to the pool "X↻2*" (decline_to_pool) and handed over "Y↻2→"
+ * (trok) — are born today, in the queue; they are not carry-overs.
  */
 export const isCarried = (task: string): boolean => /↻\d+$/.test(task);
 
 /**
- * Что из цикла видно в журнале (ревью фиксов калибровки Б-530, ревью calfix2).
+ * What the journal shows of a cycle.
  *
- * `seenFromBirth` — рождение видно: от него считается ожидание. Бот сам создаёт задачи и в очереди (pool, сразу
- * accepted по брони), и сразу в работе — «своя без брони» (`self_start`: запись `self_start`, затем task started),
- * поездка/обслуживание (`start_trip`: сразу started). После первого суточного якоря (`anchor`, пишет rollover) всё
- * дожившее до нового дня получило id с «↻» — задача без переноса родилась в журнале. ДО якоря рождением считается
- * только `pool` (создание) и `self_start`: первая запись accepted/started до якоря может быть у задачи, жившей до начала
- * журнала (взятие из пула — первая запись «accepted»), — начало неизвестно. Перенесённая — начало вчера.
+ * `seenFromBirth` — birth is visible: wait is counted from it. The bot creates tasks both in the queue (pool, or
+ * accepted right away for a booking) and directly in progress — an "own task without a booking" (`self_start`: a
+ * `self_start` record, then task started), a trip/service (`start_trip`: started right away). After the first daily
+ * anchor (`anchor`, written by rollover) everything that survived into the new day got an id with "↻" — so a task
+ * without a carry-over was born in the journal. BEFORE the anchor only `pool` (creation) and `self_start` count as
+ * birth: a first record accepted/started before the anchor may belong to a task that lived before the journal began
+ * (taking from the pool — first record "accepted") — its start is unknown. A carried-over task started yesterday.
  *
- * `takeSeen` — виден момент взятия: от него считается работа. Рождение видно — или первая запись в очереди (взятие
- * случилось на глазах журнала): перенесённая в очереди, задача до якоря с первой записью accepted — работа в счёт,
- * ожидание нет (Б-534, решение владельца: что измеримо — не выбрасываем).
+ * `takeSeen` — the moment of taking is visible: work is counted from it. Either birth is visible, or the first record
+ * is in the queue (the take happened within the journal): a task carried over in the queue, or a pre-anchor task
+ * whose first record is accepted — work counts, wait does not (what is measurable is not thrown away).
  */
 export interface Lifecycle {
   task: string; kind: string; created: number; firstState: string; seenFromBirth: boolean; takeSeen: boolean; taken?: number; closed?: number; closeState?: string;
-  /** кто взял (who записи взятия) */
+  /** who took it (`who` of the take record) */
   by?: string;
-  /** Б-513: сумма пауз (`paused` → следующая запись задачи) после взятия, с; открытая к закрытию пауза — до закрытия */
+  /** sum of pauses (`paused` → next record of the task) after the take, s; a pause still open at closing lasts until closing */
   pauseSec?: number;
-  /** момент начала текущей паузы (внутреннее, до её конца) */
+  /** start of the current pause (internal, until it ends) */
   pausedAt?: number;
 }
 
-/** Циклы задач по журналу. Номер задачи бот переиспользует: открытое состояние после закрытия — новый цикл. */
+/** Task cycles from the journal. The bot reuses task numbers: an open state after closing is a new cycle. */
 export function lifecycles(recs: readonly BotRec[]): { cycles: Lifecycle[]; reused: number; anchorSeen: boolean } {
   const cur = new Map<string, Lifecycle>();
   const cycles: Lifecycle[] = [];
@@ -224,16 +228,16 @@ export function lifecycles(recs: readonly BotRec[]): { cycles: Lifecycle[]; reus
     let c = cur.get(r.task);
     let reopened = false;
     if (c !== undefined && c.closed !== undefined) {
-      if (CLOSED_STATES.has(r.state)) continue; // повтор записи закрытия
+      if (CLOSED_STATES.has(r.state)) continue; // repeated closing record
       reused++; c = undefined; reopened = true;
     }
     if (c === undefined) {
-      // переоткрытие после закрытия видно в журнале; иначе — см. Lifecycle
+      // a reopening after closing is visible in the journal; otherwise see Lifecycle
       const born = reopened || (!isCarried(r.task) && (anchorSeen || r.state === 'pool' || selfStarted.has(r.task)));
       c = { task: r.task, kind: typeof r.kind === 'string' ? r.kind : '—', created: r.ts, firstState: r.state, seenFromBirth: born, takeSeen: born || BIRTH_STATES.has(r.state) };
       cur.set(r.task, c); cycles.push(c);
     }
-    // Б-513: пауза — от записи paused до следующей записи задачи (продолжение или закрытие)
+    // a pause lasts from the paused record to the next record of the task (resume or closing)
     if (c.pausedAt !== undefined && r.state !== 'paused') { c.pauseSec = (c.pauseSec ?? 0) + (r.ts - c.pausedAt); delete c.pausedAt; }
     if (c.taken !== undefined && r.state === 'paused' && c.pausedAt === undefined) c.pausedAt = r.ts;
     if (c.taken === undefined && TAKEN_STATES.has(r.state)) { c.taken = r.ts; if (typeof r.who === 'string' && r.who !== '') c.by = r.who; }
@@ -242,10 +246,10 @@ export function lifecycles(recs: readonly BotRec[]): { cycles: Lifecycle[]; reus
   return { cycles, reused, anchorSeen };
 }
 
-/* ── статистика ────────────────────────────────────────────────────────────────────── */
+/* ── statistics ────────────────────────────────────────────────────────────────────── */
 
 export interface Stat { n: number; median: number | null; p90: number | null; mean: number | null; cv: number | null }
-/** квантиль по линейной интерполяции (тип 7, как numpy по умолчанию) */
+/** quantile by linear interpolation (type 7, the numpy default) */
 export function quantile(sorted: readonly number[], p: number): number {
   const h = (sorted.length - 1) * p;
   const lo = Math.floor(h);
@@ -259,23 +263,23 @@ export function stat(xs: readonly number[]): Stat {
   return { n: s.length, median: quantile(s, 0.5), p90: quantile(s, 0.9), mean, cv: sd !== null && mean > 0 ? sd / mean : null };
 }
 const r4 = (x: number | null): number | null => (x === null ? null : +x.toPrecision(4));
-/** min/max циклом: `Math.min(...ts)` падает RangeError на больших журналах (ревью калибровки п.6) */
+/** min/max in a loop: `Math.min(...ts)` throws RangeError on large journals */
 export function minMax(xs: readonly number[]): { min: number; max: number } {
   let min = Infinity; let max = -Infinity;
   for (const x of xs) { if (x < min) min = x; if (x > max) max = x; }
   return { min, max };
 }
 
-/* ── единица времени модели ────────────────────────────────────────────────────────── */
+/* ── model time unit ───────────────────────────────────────────────────────────────── */
 
-/** единиц модели в часе по `costs.unitsPerWeek` (168 — часы, 10080 — минуты, 7 — дни, 1 — недели) */
+/** model units per hour by `costs.unitsPerWeek` (168 — hours, 10080 — minutes, 7 — days, 1 — weeks) */
 const PER_HOUR: ReadonlyMap<number, { perHour: number; short: string }> = new Map([
   [168, { perHour: 1, short: 'ч' }], [10080, { perHour: 60, short: 'мин' }], [7, { perHour: 1 / 24, short: 'дн' }], [1, { perHour: 1 / 168, short: 'нед' }],
 ]);
 export interface ModelUnit { unitsPerWeek: number | null; short: string; perHour: number; assumed: boolean }
 /**
- * Ревью калибровки п.2: журнал меряет часы, модель — в своей единице. Нет `costs.unitsPerWeek` — принят час (как у
- * migrate), но громко и без `--write`; число, не равное известной единице, — отказ (молча не пересчитываем).
+ * The journal measures hours, the model uses its own unit. Without `costs.unitsPerWeek` an hour is assumed (as in
+ * migrate), but loudly and without `--write`; a number that is not a known unit is refused (no silent conversion).
  */
 export function modelUnit(unitsPerWeek: number | undefined): ModelUnit | string {
   if (unitsPerWeek === undefined) return { unitsPerWeek: null, short: 'ч', perHour: 1, assumed: true };
@@ -283,7 +287,7 @@ export function modelUnit(unitsPerWeek: number | undefined): ModelUnit | string 
   if (u === undefined) return `единица времени модели неизвестна: costs.unitsPerWeek = ${String(unitsPerWeek)} (известны 168 — часы, 10080 — минуты, 7 — дни, 1 — недели) — перевести часы журнала не во что`;
   return { unitsPerWeek, short: u.short, perHour: u.perHour, assumed: false };
 }
-/** Б-533: что сделать, когда единица не записана — словами отказа, а не только «не задана» */
+/** what to do when the unit is not recorded — in the refusal text, not just "not set" */
 export const UNIT_HOW = 'задайте единицу: в конструкторе «Цены находок» → «единица времени» или в файле net.costs.unitsPerWeek (168 — часы, 10080 — минуты, 7 — дни, 1 — недели), затем повторите --write';
 const statH = (xs: readonly number[]): Stat => { const s = stat(xs); return { n: s.n, median: r4(s.median), p90: r4(s.p90), mean: r4(s.mean), cv: r4(s.cv) }; };
 
@@ -295,14 +299,14 @@ function byHour(pairs: ReadonlyArray<{ ts: number; h: number }>, tz: number): Ar
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([hour, xs]) => ({ hour, n: xs.length, median: r4(stat(xs).median)! }));
 }
 
-/* ── согласования старшего ─────────────────────────────────────────────────────────── */
+/* ── senior approvals ──────────────────────────────────────────────────────────────── */
 
 export interface ApprovalReq { task: string; at: number; end?: number; how: 'approved' | 'rejected' | 'withdrawn' | 'open' }
 
 /**
- * Запросы согласования по журналу. Запрос — запись задачи, где `approval` стал `pending` (было не pending).
- * Ответ — `approval_decided` (бот пишет его с 19.11) или следующая запись задачи с approved/rejected; запись задачи
- * без approval после pending — запрос ОТОЗВАН (`apprcancel`), а не решён.
+ * Approval requests from the journal. A request is a task record where `approval` became `pending` (was not pending).
+ * The answer is `approval_decided` (newer bot versions write it) or the next task record with approved/rejected; a
+ * task record without approval after pending means the request was WITHDRAWN (`apprcancel`), not decided.
  */
 export function approvalRequests(recs: readonly BotRec[]): ApprovalReq[] {
   const last = new Map<string, string | null>();
@@ -331,9 +335,9 @@ export function approvalRequests(recs: readonly BotRec[]): ApprovalReq[] {
 export interface SeniorShare { share: number | null; over: number; counted: number; requests: number; withdrawnEarly: number; openEarly: number; delays: Stat }
 
 /**
- * Доля решений старшего, оставшихся без ответа дольше порога. Запросы — с `at` в [from, to). В знаменателе:
- * решённые; отозванные и ещё открытые — только если уже прождали дольше порога (иначе исход неизвестен).
- * `cutoff` — до какого момента журнал видел мир (последняя запись).
+ * Share of senior decisions left unanswered longer than the threshold. Requests with `at` in [from, to). Denominator:
+ * decided ones; withdrawn and still open ones only if they already waited longer than the threshold (otherwise the
+ * outcome is unknown). `cutoff` — up to which moment the journal saw the world (last record).
  */
 export function seniorUnanswered(reqs: readonly ApprovalReq[], thrSec: number, cutoff: number, from = -Infinity, to = Infinity): SeniorShare {
   let over = 0; let counted = 0; let withdrawnEarly = 0; let openEarly = 0; let requests = 0;
@@ -350,7 +354,7 @@ export function seniorUnanswered(reqs: readonly ApprovalReq[], thrSec: number, c
   return { share: counted > 0 ? over / counted : null, over, counted, requests, withdrawnEarly, openEarly, delays: statH(delays) };
 }
 
-/* ── сопоставление видов задач шагам модели ───────────────────────────────────────── */
+/* ── matching task kinds to model steps ───────────────────────────────────────────── */
 
 const norm = (s: string): string => s.trim().toLowerCase().replace(/ё/g, 'е');
 
@@ -364,7 +368,7 @@ export function parseMap(s: string): Map<string, string> | string {
   return m;
 }
 
-/** вид → шаг: сначала флаг, иначе шаг с тем же id или подписью (без регистра, ё=е). Нет — честно null. */
+/** kind → step: the flag first, otherwise a step with the same id or label (case-insensitive, "yo" folded to "e"). None — an honest null. */
 export function matchKind(kind: string, net: SandboxNet, map: Map<string, string> | undefined): { step: string | null; by: 'флаг' | 'имя шага' | null; error?: string } {
   const k = norm(kind);
   if (map?.has(k)) {
@@ -375,28 +379,28 @@ export function matchKind(kind: string, net: SandboxNet, map: Map<string, string
   return st !== undefined ? { step: st.id, by: 'имя шага' } : { step: null, by: null };
 }
 
-/* ── команда ──────────────────────────────────────────────────────────────────────── */
+/* ── command ──────────────────────────────────────────────────────────────────────── */
 
-/** порог числа наблюдений для правки serviceMean/cv (владелец, Б-495) */
+/** minimum number of observations to edit serviceMean/cv */
 export const MIN_N = 20;
 
 export interface KindRow {
   kind: string; step: string | null; matchedBy: 'флаг' | 'имя шага' | null;
   cycles: number; wait: Stat; work: Stat;
-  /** начало цикла неизвестно (перенос «↻»; до первого якоря первая запись — не pool и не self_start): не в ожидании */
+  /** cycle start unknown (carry-over "↻"; before the first anchor the first record is neither pool nor self_start): not in wait */
   bornBefore: number;
-  /** из них и взятие не видно (первая запись уже «в работе»): ни в ожидании, ни в работе */
+  /** of those, the take is not visible either (first record already "in progress"): neither in wait nor in work */
   takeUnknown: number;
-  /** взятие видно, взяты, но не закрыты к концу журнала: в работу не вошли — время работы может быть занижено */
+  /** take visible, taken but not closed by the journal end: not included in work — work time may be understated */
   openAtEnd: number;
   waitByHour: Array<{ hour: number; n: number; median: number }>; workByHour: Array<{ hour: number; n: number; median: number }>;
 }
-export interface Change { step: string; field: 'serviceMean' | 'serviceCv'; from: number; to: number; n: number; /** Б-54: из n — с восстановленным временем (--with-restored) */ restored?: number }
+export interface Change { step: string; field: 'serviceMean' | 'serviceCv'; from: number; to: number; n: number; /** of n — with restored time (--with-restored) */ restored?: number }
 export interface CalJournalResult {
   chain: { ok: true; records: number; tornRepaired: number };
   period: { from: string; to: string; days: number };
   tz: number; unit: 'ч';
-  /** единица модели: в ней — `changes[].from/to` у serviceMean (времена отчёта — в часах, `unit`) */
+  /** model unit: `changes[].from/to` of serviceMean are in it (report times are in hours, `unit`) */
   modelUnit: ModelUnit;
   people: number; tasks: number; reusedIds: number;
   kinds: KindRow[];
@@ -422,10 +426,10 @@ export const DEFINITIONS = [
 ];
 
 /**
- * Б-531 (ревью фиксов калибровки, HIGH): значения слоёв (реестр, системы, `layers.people`) конструктор пишет полем
- * `layers` (sandbox-store `exportJson`), а `importSandbox` его не читает — `exportSandbox` его не пишет. Калибровка меняет
- * только serviceMean/serviceCv шагов и их метки (id шагов те же), значит слои переносятся как есть — тем же видом, что
- * у конструктора: последним полем после сцены.
+ * Layer values (registry, systems, `layers.people`) are written by the designer as the `layers` field (sandbox-store
+ * `exportJson`); `importSandbox` does not read it and `exportSandbox` does not write it. Calibration changes only
+ * serviceMean/serviceCv of steps and their marks (step ids stay), so layers are carried over as is — in the designer's
+ * form: the last field after the scene.
  */
 export function withLayers(sceneText: string, fileText: string): string {
   let raw: unknown;
@@ -434,14 +438,14 @@ export function withLayers(sceneText: string, fileText: string): string {
   return JSON.stringify({ ...(JSON.parse(sceneText) as object), layers: (raw as { layers: unknown }).layers }, null, 2);
 }
 
-/* ── адаптер: журнал бота → общий журнал событий (У-2) ───────────────────────────────── */
+/* ── adapter: bot journal → generic event journal ────────────────────────────────────── */
 
 /**
- * Цикл задачи → визит общего журнала: этап — вид задачи, поступление — рождение цикла, взято — первая traveling/started,
- * завершено — закрытие; исход — состояние закрытия (не done — работы нет). Восстановлено (не замер): поступление — если
- * рождение в очереди не видно (перенос «↻», до якоря, своя без брони — в очереди не стояла), взято — если взятие не
- * видно. Б-513: длительность — работа за вычетом пауз (`paused` → продолжение). Номер задачи, переиспользованный ботом, —
- * «номер#k» у k-го цикла.
+ * Task cycle → visit of the generic journal: stage — task kind, arrival — cycle birth, taken — first
+ * traveling/started, finished — closing; outcome — closing state (not done — no work). Restored (not measured):
+ * arrival — if birth in the queue is not visible (carry-over "↻", before the anchor, own task without a booking that
+ * never queued); taken — if the take is not visible. Duration is work minus pauses (`paused` → resume). A task number
+ * reused by the bot becomes "number#k" for the k-th cycle.
  */
 export function botEvents(cycles: readonly Lifecycle[]): JEvent[] {
   const seen = new Map<string, number>();
@@ -459,14 +463,15 @@ export function botEvents(cycles: readonly Lifecycle[]): JEvent[] {
   });
 }
 
-/* ── общий калибратор: наблюдения шагов журнала → serviceMean/serviceCv модели ─────────── */
+/* ── generic calibrator: journal step observations → model serviceMean/serviceCv ───────── */
 
 export interface ObsRow { name: string; step: string | null; matchedBy: 'флаг' | 'имя шага' | null; obs: StepObs }
 
 /**
- * Этап журнала → шаг модели (флаг --map, иначе id/подпись); работы шага (≥ MIN_N) → serviceMean (в единице модели) и
- * serviceCv с меткой «замер · журнал». Б-54: восстановленные работы в замер не идут; `withRestored` — идут, но число
- * получает метку «условно» с источником «журнал, из них k восстановлено» — восстановленное не выдаётся за замер.
+ * Journal stage → model step (--map flag, otherwise id/label); step work samples (≥ MIN_N) → serviceMean (in the
+ * model unit) and serviceCv with the mark "measured · journal". Restored samples do not go into a measurement; with
+ * `withRestored` they do, but the number gets the mark "conditional" with the source "journal, k of them restored" —
+ * restored data is never passed off as measured.
  */
 export function calibrateObs(obs: readonly StepObs[], net: SandboxNet, unit: ModelUnit, o: { map?: Map<string, string>; withRestored: boolean; sourceNote: string }): {
   rows: ObsRow[]; errors: OpsIssue[]; changes: Change[]; lowData: Array<{ step: string; n: number }>; warns: OpsIssue[]; next: SandboxNet;
@@ -492,7 +497,7 @@ export function calibrateObs(obs: readonly StepObs[], net: SandboxNet, unit: Mod
     if (!o.withRestored && w.restored.length > 0) warns.push(warnIssue('E_RESTORED', `шаг «${step}»: ${w.restored.length} работ с восстановленным временем (не замер) — в число не идут; взять их — --with-restored (число станет «условно»)`));
     if (xs.length < MIN_N) { lowData.push({ step, n: xs.length }); continue; }
     const s = stat(xs);
-    // ревью п.6: все длительности 0 (отметки «взята» и «закрыта» совпали) — артефакт записи, а не время шага; 0 не пишем
+    // all durations are 0 ("taken" and "closed" stamps coincide) — a recording artefact, not a step time; 0 is not written
     if (!(s.mean! > 0)) { warns.push(warnIssue('E_ZERO_DATA', `шаг «${step}»: мало данных — у всех ${xs.length} закрытых работ длительность 0 (отметки «взята» и «закрыта» совпадают), число не правлю`)); continue; }
     const st = next.stations.find((x) => x.id === step)!;
     const mean = r4(s.mean! * unit.perHour)!; const cv = r4(s.cv ?? 0)!;
@@ -524,7 +529,7 @@ export function calibrateJournalApply(journalText: string, netText: string, o: {
   const unit = modelUnit(net.costs?.unitsPerWeek);
   if (typeof unit === 'string') return { doc: envelope('refused', meta, [issue('E_TIME_UNIT', unit, '/net/costs/unitsPerWeek')]) as OpsDoc<CalJournalResult> };
   const { cycles, reused, anchorSeen } = lifecycles(recs);
-  // У-2: журнал бота → общий журнал событий (адаптер) → общий калибратор; бот-специфичное (начало до журнала) — сбоку
+  // bot journal → generic event journal (adapter) → generic calibrator; bot-specific facts (start before the journal) go alongside
   const events = botEvents(cycles);
   const cal = calibrateObs(stepObservations(events), net, unit, { ...(o.map !== undefined ? { map: o.map } : {}), withRestored: o.withRestored === true, sourceNote: 'журнал бота «Смена»' });
   if (cal.errors.length > 0) return { doc: envelope('error', meta, cal.errors) as OpsDoc<CalJournalResult> };
@@ -544,7 +549,7 @@ export function calibrateJournalApply(journalText: string, netText: string, o: {
   for (const l of lowData) warns.push(warnIssue('E_LOW_DATA', `шаг «${l.step}»: мало данных — ${l.n} закрытых работ < ${MIN_N}, число не правлю`));
   for (const r of rows) if (r.openAtEnd > 0) warns.push(warnIssue('E_OPEN_AT_END', `вид «${r.kind}»: не закрыто к концу журнала — ${r.openAtEnd}; в работу не вошли, время работы может быть занижено`));
   const unknownStart = rows.reduce((a, r) => a + r.bornBefore, 0);
-  // ревью calfix2 LOW 2: без якоря «до якоря» — весь журнал; почему задачи ушли в «начало неизвестно» — сказать
+  // without an anchor the whole journal is "before the anchor"; say why tasks ended up as "start unknown"
   if (!anchorSeen && unknownStart > 0) warns.push(warnIssue('E_NO_ANCHOR', `в журнале нет суточного якоря (anchor — пишет смена дня бота): задачу, чья первая запись не pool и не self_start, не отличить от жившей до журнала — начало неизвестно у ${unknownStart}; ожидание у них не считается, работа — если взятие видно. Журнал через смену дня посчитает точнее`));
   if (unit.assumed) warns.push(warnIssue('E_TIME_UNIT', `единица времени модели не записана (costs.unitsPerWeek) — принят час; --write не применяется — ${UNIT_HOW}`, '/net/costs/unitsPerWeek'));
   const notes = imp.warnings.filter(isImportNote);
@@ -563,10 +568,10 @@ export function calibrateJournalApply(journalText: string, netText: string, o: {
   };
   const doc = envelope('ok', meta, [], warns, result);
   if (changes.length === 0) return { doc };
-  // ревью калибровки п.1: «Люди» (family/critical/service) — в выход тем же путём, что пакет → сеть (packageAsSandboxText);
-  // импорт что-то отбросил или единица принята наугад — `--write` не закрепляет такую модель (writeBlock)
+  // "People" (family/critical/service) reach the output along the same path as package → network (packageAsSandboxText);
+  // if import dropped something or the unit was guessed, `--write` does not persist such a model (writeBlock)
   const writeBlock = [...lost.map((w) => `импорт отбросил часть модели — ${w}`), ...(unit.assumed ? [`единица времени модели не записана (costs.unitsPerWeek) — serviceMean посчитан в часах наугад; ${UNIT_HOW}`] : [])];
-  if (next.logSplit !== undefined) { delete next.logSplit; doc.warnings.push(warnIssue('E_SPLIT', 'срез журнала (net.logSplit) снят: числа перекалиброваны по журналу целиком — прежнее «построено по ранней части» больше не верно, сверка на этом журнале ничего не докажет')); } // U3-П5 (Б-50, ревью)
+  if (next.logSplit !== undefined) { delete next.logSplit; doc.warnings.push(warnIssue('E_SPLIT', 'срез журнала (net.logSplit) снят: числа перекалиброваны по журналу целиком — прежнее «построено по ранней части» больше не верно, сверка на этом журнале ничего не докажет')); }
   return { doc, netOut: withLayers(exportSandbox(next, imp.positions, imp.people), t.text), format:t.text !== netText ? 'package' : 'sandbox', ...(writeBlock.length > 0 ? { writeBlock } : {}) };
 }
 
@@ -579,7 +584,7 @@ export const EVENTS_DEFINITIONS = [
   'часы суток — по --tz (часы от UTC), если время в журнале ISO',
 ];
 
-/** CSV общего журнала: отчёт того же вида, что у журнала бота, без цепочки и старшего (их знает только бот) */
+/** generic journal CSV: a report of the same form as for the bot journal, without the chain and the senior (only the bot knows them) */
 export interface CalEventsResult extends Omit<CalJournalResult, 'chain' | 'senior' | 'tasks' | 'reusedIds'> {
   source: 'events'; cases: number; rejectedRows: number;
 }
@@ -630,23 +635,23 @@ export function calibrateEventsApply(csvText: string, netText: string, o: { map?
   const doc = envelope('ok', meta, [], warns, result);
   if (changes.length === 0) return { doc };
   const writeBlock = [...lost.map((w) => `импорт отбросил часть модели — ${w}`), ...(unit.assumed ? [`единица времени модели не записана (costs.unitsPerWeek) — serviceMean посчитан в часах наугад; ${UNIT_HOW}`] : [])];
-  if (cal.next.logSplit !== undefined) { delete cal.next.logSplit; doc.warnings.push(warnIssue('E_SPLIT', 'срез журнала (net.logSplit) снят: числа перекалиброваны по журналу целиком — прежнее «построено по ранней части» больше не верно, сверка на этом журнале ничего не докажет')); } // U3-П5 (Б-50, ревью)
+  if (cal.next.logSplit !== undefined) { delete cal.next.logSplit; doc.warnings.push(warnIssue('E_SPLIT', 'срез журнала (net.logSplit) снят: числа перекалиброваны по журналу целиком — прежнее «построено по ранней части» больше не верно, сверка на этом журнале ничего не докажет')); }
   return { doc, netOut: withLayers(exportSandbox(cal.next, imp.positions, imp.people), t.text), format: t.text !== netText ? 'package' : 'sandbox', ...(writeBlock.length > 0 ? { writeBlock } : {}) };
 }
 
-/** журнал бота (JSONL с цепочкой) или общий журнал событий (CSV)? По первому значащему символу: «{» — JSONL. */
+/** bot journal (JSONL with a chain) or generic event journal (CSV)? By the first significant character: "{" means JSONL. */
 export const isBotJournal = (text: string): boolean => text.replace(/^\uFEFF/, '').trimStart().startsWith('{');
 
 /**
- * Б-532 (ревью фиксов калибровки, MED): предупреждения импорта, за которыми НИЧЕГО не потеряно — модель в выходе та же:
- * метки без своего числа (привязаны к числам файла, остаются), метки долей с изъяном (названы, остаются в net.params),
- * восстановленный счётчик id. По ним --write не блокируется. Список разрешающий: всё прочее (отброшено, не загружено,
- * и любое новое предупреждение) — потеря, --write отказывает.
+ * Import warnings behind which NOTHING is lost — the output model is the same: marks without their own number (bound
+ * to the file's numbers, kept), flawed share marks (reported, kept in net.params), a restored id counter. They do not
+ * block --write. The list is an allowlist: anything else (dropped, not loaded, and any new warning) is a loss, and
+ * --write refuses.
  */
 const IMPORT_NOTES: readonly RegExp[] = [/^метки без своего числа \(/, /^метки долей переходов: /, /^net\.(idSeq|edgeSeq|personSeq): .* — восстановлен по наибольшему id в файле: \d+$/];
 export const isImportNote = (w: string): boolean => IMPORT_NOTES.some((rx) => rx.test(w));
 
-/* ── аргументы и файлы ───────────────────────────────────────────────────────────── */
+/* ── arguments and files ─────────────────────────────────────────────────────────── */
 
 export const CALJ_USAGE = 'usage: ops calibrate-journal <journal.jsonl|события.csv> --model <net.json> [--map вид=шаг[,…]] [--tz часы_от_UTC] [--with-restored] [--events-out <события.csv>] [--out <отчёт.json>] [--net-out <net-предложение.json>] [--write]';
 
@@ -680,7 +685,7 @@ export function parseCalJArgs(argv: readonly string[]): { ok: true; a: CalJArgs 
   return { ok: true, a: { journal: pos[0]!, model, ...(map !== undefined ? { map } : {}), tz, out, ...(netOut !== undefined ? { netOut } : {}), write, withRestored, ...(eventsOut !== undefined ? { eventsOut } : {}) } };
 }
 
-/** тот же файл? через realpath (если файл есть) и без регистра на Windows (ревью п.6: NET.json и net.json — один файл) */
+/** same file? via realpath (if the file exists) and case-insensitive on Windows (NET.json and net.json are one file) */
 export function samePath(a: string, b: string, platform: string = process.platform): boolean {
   const canon = (p: string): string => {
     let r = resolve(p);
@@ -720,7 +725,7 @@ export function opsCalibrateJournalMain(argv: readonly string[], log: (s: string
   if (!bot && a.eventsOut !== undefined) return emitDoc(envelope('error', opsMeta('calibrate-journal'), [issue('E_ARGS', '--events-out — выгрузка журнала бота в общий журнал событий; вход уже общий журнал (CSV)')]), a.out, log, stdout);
   const r = bot ? calibrateJournalApply(texts[0]!, texts[1]!, opt) : calibrateEventsApply(texts[0]!, texts[1]!, opt);
   const doc = r.doc as OpsDoc<CalJournalResult & Partial<CalEventsResult>>;
-  // У-2: адаптер наружу — журнал бота как общий журнал событий (его читают ops log / backtest / calibrate --log)
+  // adapter output: the bot journal as a generic event journal (read by ops log / backtest / calibrate --log)
   if (bot && a.eventsOut !== undefined && doc.status === 'ok') {
     const chain = verifyBotJournal(texts[0]!);
     if (chain.ok) { try { writeAtomic(a.eventsOut, eventsCsv(botEvents(lifecycles(chain.records).cycles))); } catch (e) { log(`ops: журнал событий не записан: ${e instanceof Error ? e.message : String(e)}`); return 3; } }

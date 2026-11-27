@@ -1,12 +1,12 @@
 /**
- * Б-53 / Б-509 / Б-502: `ops calibrate <net> --log <события.csv> [--holdout д | --windows k [--test-windows i,j]] [--share …]`.
+ * `ops calibrate <net> --log <events.csv> [--holdout d | --windows k [--test-windows i,j]] [--share …]`.
  *
- * Журнал (общий журнал событий, У-2) → цели калибровки по ОБУЧАЮЩЕЙ части (`logic/journal-targets.ts`) → та же
- * калибровка, что по `net.calibration` (подгоняются только допущения с вилкой) → проверка подогнанной модели на
- * ОТЛОЖЕННОЙ части: на каждом отложенном окне — свои цели журнала против показателя модели, совпадение — тем же
- * правилом, что у калибровки (|модель − журнал| ≤ max(допуск журнала, ½ 95 % ДИ модели)).
- * Без отложенной части цели и проверка — на одних данных; это сказано предупреждением (совпадение ничего не докажет).
- * Цели из `net.calibration` с тем же показателем заменяются журнальными; прочие остаются (предупреждение).
+ * Journal (generic event journal) → calibration targets from the TRAINING part (`logic/journal-targets.ts`) → the
+ * same calibration as with `net.calibration` (only assumptions with a range are fitted) → check of the fitted model
+ * on the HOLD-OUT part: for every hold-out window its own journal targets against the model metric, matched by the
+ * same rule as calibration (|model − journal| ≤ max(journal tolerance, ½ of the model's 95 % CI)).
+ * Without a hold-out part targets and check use the same data; a warning says so (a match proves nothing).
+ * Targets from `net.calibration` with the same metric are replaced by journal ones; the rest stay (with a warning).
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -28,7 +28,7 @@ export interface JournalCal {
   unitSec: number;
   windows: Array<{ index: number; from: string | number; to: string | number; role: 'train' | 'test'; cases: number; values: Record<string, number> }>;
   targets: JTarget[];
-  /** Б-509: обучающие окна, где показатель вне медианы обучающих окон с учётом допусков */
+  /** training windows where the metric lies outside the median of training windows, tolerances included */
   atypical: Array<{ window: number; metric: string; value: number; median: number }>;
   check: Array<{ window: number; rows: WindowRow[]; matched: number; total: number; censored: Censored }>;
   notes: string[];
@@ -45,7 +45,7 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
   try { imp = importSandbox(t.text); } catch (e) { return { code: 1, doc: envelope('invalid', m, [issue('E_MODEL', `сеть не загружена: ${e instanceof Error ? e.message : String(e)}`)]) }; }
   const unit = modelUnit(imp.net.costs?.unitsPerWeek);
   if (typeof unit === 'string') return { code: 1, doc: envelope('refused', m, [issue('E_TIME_UNIT', unit, '/net/costs/unitsPerWeek')]) };
-  // Б-533 (решение владельца 25.11: б): скрытой единицы по умолчанию нет — цели журнала в чужой единице увели бы подгонку
+  // there is no hidden default unit — journal targets in a foreign unit would mislead the fit
   if (unit.assumed) return { code: 1, doc: envelope('refused', m, [issue('E_TIME_UNIT', 'единица времени модели не записана — цели журнала перевести не во что; задайте net.costs.unitsPerWeek (168 — часы, 10080 — минуты, 7 — дни, 1 — недели) или в конструкторе «Цены находок» → «единица времени»', '/net/costs/unitsPerWeek')]) };
   const unitSec = 3600 / unit.perHour;
   const shares: ShareSpec[] = [];
@@ -58,7 +58,7 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
   if (!iso && a.unit === undefined) warns.push(warnIssue('E_LOG', 'числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit'));
   if (parsed.unrecognized.length > 0) warns.push(warnIssue('E_LOG', `в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`));
 
-  // окна: обучающие (пул) и отложенные
+  // windows: training (pooled) and hold-out
   let windows: LogWindow[];
   let split: JournalCal['split'] = 'all';
   if (a.windows !== undefined) {
@@ -81,12 +81,12 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
   const jt = journalTargets(train, imp.net, { unitSec, share: shares, source: src });
   const notes = [...jt.notes];
   if (jt.targets.length === 0) return { code: 1, doc: envelope('refused', m, [issue('E_CALIBRATE', `по журналу ни одной цели калибровки: ${notes.join('; ') || 'нет ни ожиданий, ни завершённых заявок'}`)], warns) };
-  // значения по окнам (Б-509): нетипичное окно видно, а не растворено в пуле
+  // per-window values: an atypical window stays visible instead of dissolving in the pool
   const perAll = windows.map((w) => journalTargets(w.records, imp.net, { unitSec, share: shares, source: src }));
   const per = perAll.map((x) => x.targets);
   const atypical: JournalCal['atypical'] = [];
-  // сравнение — с МЕДИАНОЙ обучающих окон (устойчива к одному выбросу: пул тянется к нетипичному окну и прячет его,
-  // пул «без себя» ложно метит соседей). Нетипично: |окно − медиана| > допуск окна + медиана допусков окон.
+  // compared with the MEDIAN of training windows (robust to one outlier: a pool is pulled towards the atypical window
+  // and hides it; a leave-one-out pool falsely flags neighbours). Atypical: |window − median| > window tolerance + median of window tolerances.
   const trainIdx = windows.map((w, i) => (w.role === 'train' ? i : -1)).filter((i) => i >= 0);
   if (split === 'windows' && trainIdx.length >= 2) {
     const med = (xs: number[]): number => { const v = [...xs].sort((p, q) => p - q); const h = v.length >> 1; return v.length % 2 === 1 ? v[h]! : (v[h - 1]! + v[h]!) / 2; };
@@ -99,12 +99,12 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
     atypical.sort((p, q) => p.window - q.window);
   }
   for (const x of atypical) warns.push(warnIssue('E_ATYPICAL', `окно ${x.window}: ${x.metric} = ${x.value} против медианы обучающих окон ${x.median} (за пределами допусков); окно нетипично (одно такое окно в роли целей увело бы калибровку)`));
-  // цели журнала заменяют одноимённые цели модели
+  // journal targets replace model targets with the same name
   const own = imp.net.calibration ?? [];
   const kept = own.filter((c) => !jt.targets.some((x) => x.metric === c.metric));
   if (kept.length > 0) warns.push(warnIssue('E_CALIBRATE', `цели модели без пары в журнале остаются: ${kept.map((c) => c.metric).join(', ')}`));
   const calibration: CalTarget[] = [...kept, ...jt.targets.map(({ n: _n, ...c }) => c)];
-  // U3-П5 (Б-50, ревью): цели не по той же обучающей части, что срез сети, — срез больше не верен, снимается
+  // targets use a different training part than the network's split — the split is no longer valid and is dropped
   const { logSplit: split0, ...net1 } = imp.net;
   const keepSplit = split0 !== undefined && a.holdout === split0.holdout;
   if (split0 !== undefined && !keepSplit) warns.push(warnIssue('E_SPLIT', `срез журнала (net.logSplit, доля ${split0.holdout}) снят: цели калибровки взяты ${a.holdout !== undefined ? `с другой долей (--holdout ${a.holdout})` : a.windows !== undefined ? 'по окнам' : 'по журналу целиком'} — сверка по прежнему срезу ничего не докажет`));
@@ -112,7 +112,7 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
   const doc = calibrateEnvelope(meta, r);
   doc.warnings.unshift(...warns);
   if (r.report.status === 'refused') return { code: 1, doc };
-  // проверка на отложенных окнах
+  // check on hold-out windows
   const fits = new Map(r.report.targets.map((x) => [x.metric, x.fitted]));
   const check: JournalCal['check'] = [];
   windows.forEach((w, i) => {
@@ -125,14 +125,14 @@ export async function opsCalibrateLogRun(text: string, file: string, csv: string
     }
     const cen = perAll[i]!.censored;
     check.push({ window: w.index, rows, matched: rows.filter((x) => x.matched).length, total: rows.length, censored: cen });
-    // ревью U1P1: предупреждения проверки идут прямо в документ (раньше — в `warns` ПОСЛЕ его сборки и терялись)
+    // check warnings go straight into the document (pushed after it was built they would be lost)
     if (rows.length === 0) doc.warnings.push(warnIssue('E_CHECK', `отложенное окно ${w.index}: ни одной цели (мало наблюдений) — проверки нет`));
     if (cen.openVisits > 0 || cen.openCases > 0) doc.warnings.push(warnIssue('E_CENSORED', `отложенное окно ${w.index}: открыто к концу журнала визитов ${cen.openVisits}, заявок ${cen.openCases} — самые долгие не в журнальных числах окна, wq/lead там занижены; промах по ним может быть артефактом конца журнала`));
   });
   /*
-   * Б-605 (решение владельца, u1int): отложенная часть есть, но ни в одном её окне не набралось ни одной цели —
-   * калибровка НЕ проверена. Итог — отказ с причиной (не ok, модель не выдаётся): «ok + предупреждение» читалось бы
-   * как «проверено на отложенной части», хотя проверки не было.
+   * A hold-out part exists but none of its windows produced a single target — the calibration is NOT verified.
+   * The result is a refusal with a reason (not ok, no model is output): "ok + warning" would read as "verified on the
+   * hold-out part" although no check took place.
    */
   if (split !== 'all' && check.length > 0 && check.every((c) => c.total === 0)) {
     const why = windows.map((w, i) => (w.role === 'test' ? `окно ${w.index}: заявок ${w.cases}${perAll[i]!.notes.length > 0 ? ` (${perAll[i]!.notes.join('; ')})` : ''}` : null)).filter((x): x is string => x !== null);

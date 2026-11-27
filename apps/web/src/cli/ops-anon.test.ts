@@ -1,9 +1,10 @@
 /**
- * Б-206 / Б-22 (23.11.2026): обезличивание команд с прогоном — общий путь `anonymizeRunDoc` (`anonymizeDeep`).
- *  Б-206: `ops explain --anonymize` — ни id, ни подписи людей нигде в JSON конверта (тексты линтера L026/L030/L031/L032/
- *    L040, отделы, мотивация, рычаги торнадо с путями `person.<id>.*`); без флага — выход бит-в-бит прежний; числа те же.
- *  Б-22: обезличенный `ops report` — метки чисел (`labels`: заметки источников, след, ключи `person.<id>.*`) и раздел
- *    «Откуда числа» несут те же замены, что остальной отчёт, — и подписи, и id людей пула.
+ * Anonymisation of commands that run the model — shared path `anonymizeRunDoc` (`anonymizeDeep`).
+ *  `ops explain --anonymize`: no person ids or labels anywhere in the envelope JSON (linter texts L026/L030/L031/L032/
+ *    L040, departments, incentives, tornado levers with `person.<id>.*` paths); without the flag the output is
+ *    bit-for-bit as before; numbers are unchanged.
+ *  Anonymised `ops report`: number labels (`labels`: source notes, trace, `person.<id>.*` keys) and the "where the numbers come from"
+ *    section carry the same substitutions as the rest of the report — both labels and ids of pool people.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
 const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'x.json', out: '-', full: false, seed: 1, replications: 2, warmup: 0, horizon: 400 };
 const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const word = (t: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(t)}(?![\\p{L}\\p{N}_])`, 'gu');
-/** все строки конверта — и значения, и ключи */
+/** all strings of the envelope — both values and keys */
 const strings = (x: unknown, out: string[] = []): string[] => {
   if (typeof x === 'string') out.push(x);
   else if (Array.isArray(x)) for (const v of x) strings(v, out);
@@ -31,7 +32,7 @@ const leaks = (doc: unknown, net: SandboxNet): string[] => {
   return (net.resources ?? []).flatMap((r) => [r.id, r.label].filter((t): t is string => t !== undefined))
     .filter((t) => all.some((s) => word(t).test(s)));
 };
-/** числа конверта (без строк) — обезличивание их не трогает */
+/** envelope numbers (strings blanked) — anonymisation does not touch them */
 const numbers = (x: unknown): unknown => (typeof x === 'string' ? '' : Array.isArray(x) ? x.map(numbers)
   : x !== null && typeof x === 'object' ? Object.values(x).map(numbers) : x);
 
@@ -61,7 +62,7 @@ const fork = (): SandboxNet => ({
   forks: [{ id: 'F', branches: ['FA', 'FB'] }],
   joins: [{ id: 'J', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
 });
-/** модель как прокат (отделы, мотивация): L026 с подписью и с id-именем, L040 с подписью */
+/** a rental-like model (departments, incentives): L026 with a label and with an id-name, L040 with a label */
 const geo = (): SandboxNet => ({
   ...RENTAL_LIKE,
   resources: [
@@ -85,13 +86,13 @@ describe('Б-206: ops explain --anonymize — ни id, ни подписи лю�
       const anon = await opsExplain(exportSandbox(net), 'x.json', RUN, { levers, anonymize: true });
       expect([raw.status, anon.status]).toEqual(['ok', 'ok']);
       for (const c of codes) expect(anon.warnings.map((w) => w.code)).toContain(c);
-      // замок не пустой: без флага люди в конверте есть
+      // the lock is not vacuous: without the flag the envelope does contain people
       expect(leaks(raw, net).length).toBeGreaterThan(0);
       expect(leaks(anon, net)).toEqual([]);
       expect(JSON.stringify(anon)).toContain('Сотрудник 1');
       expect(anon.result!.anonymized).toBe(true);
       expect('anonymized' in raw.result!).toBe(false);
-      // общий путь: тот же конверт, что обезличенный прежний; числа — те же
+      // shared path: the same envelope as the old anonymised one; numbers unchanged
       expect(anon).toEqual(anonymizeRunDoc(net, { ...raw, result: { ...raw.result!, anonymized: true } }));
       expect(numbers(anon)).toEqual(numbers({ ...raw, result: { ...raw.result!, anonymized: true } }));
     }, 120_000);

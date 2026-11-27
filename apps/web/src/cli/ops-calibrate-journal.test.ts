@@ -1,7 +1,8 @@
 /**
- * Б-495: `ops calibrate-journal` — журнал бота «Смена» → времена шагов. Фикстура `__fixtures__/bot-journal-synth.jsonl`
- * написана НАСТОЯЩИМ писателем бота (`the bot's journal writer, outside this repository` исполняет `_journal` из the private bot of the reference bot),
- * номера и люди выдуманные. Судья чисел — сценарий генератора (сколько задач, какие задержки старшего), а не код команды.
+ * `ops calibrate-journal` — shift-bot journal → step times. The fixture `__fixtures__/bot-journal-synth.jsonl` is
+ * written by the REAL bot writer (`the bot's journal writer, outside this repository` runs `_journal` from the private bot of the reference bot);
+ * plate numbers and people are made up. The judge of the numbers is the generator scenario (how many tasks, which
+ * senior delays), not the command's code.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ describe('Б-495: цепочка хэшей журнала бота', () => {
     const r = verifyBotJournal(J);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.records).toHaveLength(209); // 199 + 10 записей self_start (своя задача без брони — как пишет бот)
+    expect(r.records).toHaveLength(209); // 199 + 10 self_start records (own task without a booking — as the bot writes it)
     expect(lines[0]).toContain('"km": 12000.0');
     expect(r.records[0]!['how']).toBe('текст с "кавычкой", \\ и\nпереносом\tтаб');
   });
@@ -48,7 +49,7 @@ describe('Б-495: цепочка хэшей журнала бота', () => {
     expect(verifyBotJournal(del.join('\n') + '\n')).toMatchObject({ ok: false, line: 30 });
     const dup = [...lines.slice(0, 10), lines[5]!, ...lines.slice(10)];
     expect(verifyBotJournal(dup.join('\n') + '\n')).toMatchObject({ ok: false, line: 11 });
-    // «5.0» и «5» — разные байты для Python: подмена дробного на целое — тоже правка
+    // "5.0" and "5" are different bytes for Python: replacing a float with an int is an edit too
     const asInt = [...lines]; asInt[0] = asInt[0]!.replace('"km": 12000.0', '"km": 12000');
     expect(verifyBotJournal(asInt.join('\n') + '\n')).toMatchObject({ ok: false, line: 1 });
   });
@@ -76,11 +77,11 @@ describe('Б-495: времена задач и старший', () => {
     const { cycles } = lifecycles(recs);
     const by = (k: string) => cycles.filter((c) => c.kind === k);
     expect([by('приёмка').length, by('выдача').length, by('штраф').length]).toEqual([34, 8, 6]);
-    // Б-530: 10 с согласованием — своя задача без брони (self_start → сразу started посреди журнала): начало ИЗВЕСТНО,
-    // все 34 видны с рождения; в очереди (ожидание) — только 24 из пула
+    // the 10 with approval are own tasks without a booking (self_start → started right away mid-journal): the start is
+    // KNOWN, all 34 are visible from birth; only the 24 from the pool were in the queue (wait)
     expect(by('приёмка').filter((c) => c.seenFromBirth)).toHaveLength(34);
     expect(by('приёмка').filter((c) => c.firstState === 'pool')).toHaveLength(24);
-    // у одной из 10 — ответа так и нет, она не закрыта
+    // one of the 10 never got an answer and is not closed
     expect(by('приёмка').filter((c) => c.closeState === 'done')).toHaveLength(33);
   });
 
@@ -92,9 +93,9 @@ describe('Б-495: времена задач и старший', () => {
     const s = seniorUnanswered(reqs, 1800, last);
     expect([s.over, s.counted, s.withdrawnEarly, s.openEarly]).toEqual([4, 9, 1, 0]);
     expect(s.share).toBeCloseTo(4 / 9, 12);
-    // ровно 31 мин — уже «> 30»; порог 31 мин отсекает его
+    // exactly 31 min already counts as "> 30"; a 31 min threshold cuts it off
     expect(seniorUnanswered(reqs, 31 * 60, last).over).toBe(3);
-    // открытый запрос моложе порога к концу журнала — исход неизвестен, не в счёт
+    // an open request younger than the threshold at the journal end — outcome unknown, not counted
     const early = seniorUnanswered(reqs, 1800, reqs.find((q) => q.how === 'open')!.at + 60);
     expect(early.openEarly).toBe(1);
   });
@@ -112,11 +113,12 @@ describe('Б-495: ops calibrate-journal', () => {
     expect(x.unmatched).toEqual(['штраф']);
     expect(x.lowData).toEqual([{ step: 'V', n: 8 }]);
     expect(x.changes.map((c) => `${c.step}.${c.field}`)).toEqual(['P.serviceMean', 'P.serviceCv']);
-    // Б-530 (замок): 10 приёмок с согласованием бот создал САМ посреди журнала (self_start → started) — начало известно,
-    // их работа В СЧЁТ: 24 из пула + 9 закрытых своих = 33. Прежнее «33 → 24» (всё, что не с очереди, — «до журнала»)
-    // выкидывало настоящие полные циклы; неизвестно начало только у перенесённых «↻» и до первого якоря (краевой журнал)
+    // lock: the bot created 10 acceptances with approval ITSELF mid-journal (self_start → started) — the start is known
+    // and their work COUNTS: 24 from the pool + 9 closed own ones = 33. Treating everything not taken from the queue as
+    // "before the journal" would discard real full cycles; the start is unknown only for carried-over "↻" tasks and
+    // those before the first anchor (edge-case journal)
     expect(x.changes[0]!.n).toBe(33);
-    // генератор: работа приёмки — логнормаль со средним ≈ 40 мин (24 задачи) и +15 мин после ответа старшего у 9
+    // generator: acceptance work is lognormal with mean ≈ 40 min (24 tasks) and +15 min after the senior's answer for 9
     expect(x.changes[0]!.to).toBeGreaterThan(0.45);
     expect(x.changes[0]!.to).toBeLessThan(0.85);
     const out = importSandbox(r.netOut!).net;
@@ -124,7 +126,7 @@ describe('Б-495: ops calibrate-journal', () => {
     expect(out.stations.find((s) => s.id === 'V')!.serviceMean).toBe(0.4);
     expect(out.params?.['P.serviceMean']?.tag).toBe('measured');
     expect(x.senior.share).toBeCloseTo(4 / 9, 12);
-    expect(r.doc.warnings.map((w) => w.code).sort()).toEqual(['E_LOW_DATA', 'E_OPEN_AT_END', 'E_UNMATCHED']); // своя задача без ответа старшего — не закрыта
+    expect(r.doc.warnings.map((w) => w.code).sort()).toEqual(['E_LOW_DATA', 'E_OPEN_AT_END', 'E_UNMATCHED']); // an own task without the senior's answer is not closed
   });
 
   it('U3-П5 (Б-50, ревью): срез журнала в модели снимается — числа перекалиброваны по журналу целиком', () => {
@@ -137,7 +139,7 @@ describe('Б-495: ops calibrate-journal', () => {
     const r = run({ map: new Map([['штраф', 'V']]) });
     const x = r.doc.result!;
     expect(x.kinds.find((y) => y.kind === 'штраф')).toMatchObject({ step: 'V', matchedBy: 'флаг' });
-    expect(x.lowData).toEqual([{ step: 'V', n: 13 }]); // 8 выдач + 5 штрафов done (шестой — notdone)
+    expect(x.lowData).toEqual([{ step: 'V', n: 13 }]); // 8 hand-overs + 5 fines done (the sixth is notdone)
     expect(run({ map: new Map([['штраф', 'НЕТ']]) }).doc).toMatchObject({ status: 'error', code: 2 });
   });
 
@@ -198,12 +200,12 @@ describe('Б-495: ops calibrate-journal', () => {
   });
 });
 
-/* ── замки по выжившим мутантам ─────────────────────────────────────────────────── */
+/* ── locks for surviving mutants ────────────────────────────────────────────────── */
 
 import { createHash } from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
 
-/** переподписать строку: правка поля + новый hash (как сделал бы подделыватель, знающий формулу) */
+/** re-sign a line: edit a field + new hash (as a forger who knows the formula would) */
 function resign(line: string, edit: (s: string) => string): string {
   const body = edit(line);
   const r = parseRaw(body);
@@ -248,7 +250,7 @@ describe('Б-495: циклы задач — правила', () => {
   it('в отчёте по фикстуре: приёмка — ожидание 24 (свои без брони не ждали в очереди), работа 33 (свои — в счёт), начало неизвестно — 0; штраф notdone в работу не идёт', () => {
     const x = calibrateJournalApply(J, exportSandbox(geoNet()), { tz: 0 }).doc.result!;
     const p = x.kinds.find((k) => k.kind === 'приёмка')!;
-    // openAtEnd 1 — своя задача, чьё согласование так и не решено к концу журнала: взята, не закрыта
+    // openAtEnd 1 — an own task whose approval was never resolved by the journal end: taken, not closed
     expect([p.wait.n, p.work.n, p.bornBefore, p.openAtEnd]).toEqual([24, 33, 0, 1]);
     const f = x.kinds.find((k) => k.kind === 'штраф')!;
     expect([f.cycles, f.wait.n, f.work.n]).toEqual([6, 6, 5]);
