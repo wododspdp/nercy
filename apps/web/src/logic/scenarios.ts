@@ -1,89 +1,89 @@
 /**
- * Ф26 — сравнение сценариев бок о бок.
+  * Side-by-side scenario comparison.
  *
- * ── Зачем фаза ──────────────────────────────────────────────────────────────
+  * ── Why this module exists ──────────────────────────────────────────────────
  *
- * До сих пор Конструктор показывал ОДНУ сеть. Чтобы сравнить два решения, сеть
- * приходилось переделывать — и предыдущий вариант терялся. Инструмент, которым
- * нельзя сравнить два решения, инструментом не является.
+  * The Builder used to show ONE network. To compare two decisions the network
+  * had to be rebuilt, and the previous variant was lost. A tool that cannot
+  * compare two decisions is not a tool.
  *
- * Но сама по себе возможность «положить рядом» ничего не решает, а кое-что
- * ломает: две таблицы рядом создают ощущение вывода там, где вывода нет.
- * Разница двух прогонов = настоящий эффект + шум симуляции, и «у B среднее
- * лучше» — не вывод, а показание прибора без цены деления. Поэтому ядро этой
- * фазы — не хранение набора, а ЧЕСТНОСТЬ сравнения, собранная из четырёх частей:
+  * But merely "putting them side by side" solves nothing and breaks something:
+  * two tables next to each other suggest a conclusion where there is none.
+  * The difference of two runs = real effect + simulation noise, and "B has a
+  * better mean" is not a conclusion but an instrument reading with no scale.
+  * So the core here is not storing the set but an HONEST comparison, built from four parts:
  *
- *  1. **CRN** (common random numbers) — сценарии гоняются на ОДНИХ И ТЕХ ЖЕ
- *     потоках случайности, так что разница между ними не тонет в общем шуме.
- *  2. **Парные разности** — разница считается ПО РЕПЛИКАЦИИ, и только потом
- *     усредняется. Сравнивать два независимых средних на общих сидах нельзя:
- *     это выбрасывает ровно ту корреляцию, за которую CRN и заводился.
- *  3. **Порог по SE парных разностей** — правило проекта из Ф24/Ф41: разница
- *     объявляется значимой, только если она превышает критический множитель на
- *     SE парных разностей (`decision.ts:pairedGain`).
- *  4. **Поправка на множественность** — при 4 сценариях сравнений 6, и «лучший
- *     из шести» смещён вверх. Порог поднимается, цена поправки называется числом.
+  *  1. **CRN** (common random numbers) — scenarios run on THE SAME random
+  *     streams, so the difference between them does not drown in shared noise.
+  *  2. **Paired differences** — the difference is taken PER REPLICATION and only
+  *     then averaged. Comparing two independent means on shared seeds is wrong:
+  *     it throws away exactly the correlation CRN was introduced for.
+  *  3. **Threshold on the SE of paired differences** — a difference is declared
+  *     significant only if it exceeds the critical multiplier times the SE of
+  *     the paired differences (`decision.ts:pairedGain`).
+  *  4. **Multiplicity correction** — with 4 scenarios there are 6 comparisons, and "the best
+  *     of six" is biased upwards. The threshold is raised; the cost of the correction is reported as a number.
  *
- * ── ЗАМЕР ПРОТИВ ПОСТАНОВКИ: выигрыш CRN НЕ универсален ─────────────────────
+  * ── MEASUREMENT VS. THE ORIGINAL ASSUMPTION: the CRN gain is NOT universal ──
  *
- * Постановка фазы (и аддендум `phase30-v5-addendum.md` §4.6) утверждает: раздельные
- * субсиды в движке уже есть, значит «блокера нет» и CRN сработает. Первая половина
- * верна, вторая — только для части сравнений. Замер (R=20, 12 корневых сидов,
- * `leadMean`, отношение SE независимой схемы к SE парной) даёт:
+  * The original assumption was: the engine already has separate sub-seeds, so
+  * nothing blocks CRN and it will work. The first half is true, the second only
+  * for some comparisons. A measurement (R=20, 12 root seeds, `leadMean`, ratio
+  * of the independent-scheme SE to the paired SE) gives:
  *
- * | что меняется между сценариями | SE_нез / SE_парн (медиана) | корреляция |
+  * | what differs between scenarios | SE_indep / SE_paired (median) | correlation |
  * |---|---|---|
- * | serviceMean 1.00 → 0.97, топология та же | **6.3×** | 0.993 |
- * | serviceMean 1.00 → 0.95, топология та же | **3.9×** | 0.983 |
- * | serviceCv 1.0 → 1.3, топология та же | **2.9×** | 0.953 |
- * | m₂ второй станции тандема 0.60 → 0.55 | **32.8×** | 0.999 |
- * | **c = 1 → 2, одна станция** | **1.00×** — выигрыша НЕТ | **0.374** |
- * | c = 1 → 2 на НЕ-горлышке тандема | 3.35× | 0.802 |
- * | пул против разделения (id узлов разные) | 1.39× | 0.426 |
+  * | serviceMean 1.00 → 0.97, same topology | **6.3×** | 0.993 |
+  * | serviceMean 1.00 → 0.95, same topology | **3.9×** | 0.983 |
+  * | serviceCv 1.0 → 1.3, same topology | **2.9×** | 0.953 |
+  * | m₂ of the second tandem station 0.60 → 0.55 | **32.8×** | 0.999 |
+  * | **c = 1 → 2, single station** | **1.00×** — NO gain | **0.374** |
+  * | c = 1 → 2 on a NON-bottleneck of a tandem | 3.35× | 0.802 |
+  * | pooling vs. splitting (node ids differ) | 1.39× | 0.426 |
  *
- * Причина названа в аддендуме и подтверждена замером: время обслуживания
- * сэмплируется в МОМЕНТ старта обслуживания (`sim.ts`), поэтому при изменении
- * числа приборов i-й draw общего потока достаётся другой заявке — синхронизация
- * рассыпается, корреляция падает с 0.98 до 0.37. Плюс второй, арифметический
- * механизм: дисперсия становится асимметричной (вариант c=1 шумит в разы сильнее
- * c=2), а в `varA + varB − 2·cov` слагаемое `cov` пропорционально `sdA·sdB` —
- * при малом `sdB` даже заметная корреляция почти ничего не срезает. Отсюда 1.00×.
+  * The cause is confirmed by the measurement: service time is sampled at the
+  * MOMENT service starts (`sim.ts`), so when the number of servers changes, the
+  * i-th draw of the shared stream goes to a different job — synchronisation
+  * falls apart and correlation drops from 0.98 to 0.37. There is also a second,
+  * arithmetic mechanism: variance becomes asymmetric (the c=1 variant is several times noisier than
+  * c=2), and in `varA + varB − 2·cov` the `cov` term is proportional to `sdA·sdB` —
+  * with a small `sdB` even a noticeable correlation removes almost nothing. Hence 1.00×.
  *
- * ⚠ И сразу вторая правка постановки, тоже от замера: «структура изменилась ⇒
- * CRN бесполезен» — НЕВЕРНО. Тот же тип изменения (`servers` 1→2) дал 1.00× на
- * одиночной станции и 3.35× на не-горлышке тандема. Решает не сам факт
- * структурного изменения, а КАКАЯ ДОЛЯ метрики приходится на всё ещё
- * синхронную часть сети. Поэтому `crnSyncStrength` возвращает не число, а метку
- * «выигрыш не гарантирован, замеряй» — обещать конкретный множитель до прогона
- * инструмент не имеет права.
+  * ⚠ A second correction, also from measurement: "the structure changed ⇒
+  * CRN is useless" is WRONG. The same kind of change (`servers` 1→2) gave 1.00× on
+  * a single station and 3.35× on a non-bottleneck of a tandem. What matters is
+  * not the structural change itself but WHAT SHARE of the metric comes from the
+  * part of the network that is still synchronised. So `crnSyncStrength` returns
+  * not a number but the mark "gain not guaranteed, measure it" — the tool has
+  * no right to promise a specific factor before the run.
  *
- * Практический вывод, вшитый в код: `crnSyncStrength` ПРЕДСКАЗЫВАЕТ лишь
- * НАПРАВЛЕНИЕ («точно поможет» / «может не помочь»), а `measureCrnGain`
- * ЗАМЕРЯЕТ. Молча обещать «CRN всё вылечит» нельзя: в худшем замеренном случае
- * бюджет репликаций нужен такой же, как без CRN.
+  * The practical consequence built into the code: `crnSyncStrength` PREDICTS only
+  * the DIRECTION ("will certainly help" / "may not help"), and `measureCrnGain`
+  * MEASURES. Silently promising "CRN fixes everything" is not allowed: in the
+  * worst measured case the replication budget needed is the same as without CRN.
  *
- * Что CRN даёт там, где он работает (замер по ансамблю из 20 корневых сидов,
- * истинная разница 3% по `serviceMean`, R=8): парная схема выносит вердикт
- * в **20 случаях из 20**, независимая — в **4 из 20**, медиана отношения SE
- * **6.35×**. На том же бюджете CRN превращает «различили в 20% попыток» в
- * «различили всегда».
+  * What CRN gives where it works (measured over an ensemble of 20 root seeds,
+  * true difference of 3% in `serviceMean`, R=8): the paired scheme reaches a verdict
+  * in **20 cases out of 20**, the independent one in **4 of 20**, median SE ratio
+  * **6.35×**. On the same budget CRN turns "distinguished in 20% of attempts" into
+  * "always distinguished".
  *
- * ⚠ Третья находка, важная для понимания границ. При ПОЛНОЙ синхронизации
- * (меняются только параметры) парная разность становится почти
- * детерминированной, и t-статистика перестаёт зависеть от размера эффекта:
- * замер дал t ≈ 11 и при разнице 0.75%, и при разнице 7.5% — шум разности
- * сокращается вместе с самой разностью. Следствие для инструмента: значимость
- * тут почти бесплатна, и решающим становится вопрос «а важна ли разница», а не
- * «различима ли она». Поэтому вердикт всегда несёт РАЗМЕР разницы и её интервал,
- * а не только метку значимости.
+  * ⚠ A third finding, important for understanding the limits. Under FULL
+  * synchronisation (only parameters change) the paired difference becomes almost
+  * deterministic and the t-statistic stops depending on the effect size:
+  * the measurement gave t ≈ 11 both for a 0.75% and for a 7.5% difference — the
+  * noise of the difference shrinks together with the difference. Consequence:
+  * significance is almost free here, and the decisive question becomes "does the
+  * difference matter", not "is it distinguishable". So a verdict always carries
+  * the SIZE of the difference and its interval, not just a significance mark.
  *
- * ── Границы модуля ──────────────────────────────────────────────────────────
+  * ── Module boundaries ───────────────────────────────────────────────────────
  *
- * Числа считает только движок (`@ops/core`) и `@ops/analytic`. Языковая модель
- * здесь не участвует. Модуль чистый: ни React, ни DOM, ни хранилища.
+  * Numbers are computed only by the engine (`@ops/core`) and `@ops/analytic`. No language
+  * model is involved. The module is pure: no React, no DOM, no storage.
  */
 import { hashNetwork, ENGINE_VERSION, type RunResult } from '@ops/core';
-import { replicateReps } from './replicate-hook.js'; // U3-П12 (Б-845): пул повторов CLI, числа те же
+import { replicateReps } from './replicate-hook.js'; // CLI replication pool; the numbers are the same
 import {
   tCdf, tQuantile, holmReject, bonferroniAlpha, familywiseErrorRate,
   sampleSizePerArmMean, powerMean, spearman, type Interval,
@@ -93,23 +93,23 @@ import { pairedGain } from './decision.js';
 import { evaluateRunEconomics, money, DEFAULT_ECONOMICS, type EconomicsSpec } from './economics.js';
 import { lostCount, ECONOMICS_LOSS_BASIS } from './losses.js';
 
-/* ═══════════════════════ 0. набор сценариев ═══════════════════════ */
+/* ═══════════════════════ 0. scenario set ═══════════════════════ */
 
-/** Метрика, по которой сравниваются сценарии. */
+/** The metric scenarios are compared by. */
 export type ScenarioMetricId = 'leadMean' | 'leadP95' | 'throughput' | 'wip' | 'lossShare';
 /**
- * Д2: метрика ОДИНОЧНОГО сравнения. Прибыль — вне семьи «вердикт по всем метрикам»: она собрана из тех же
- * величин (поток, число в системе, потери), и шестой член семьи поднял бы порог значимости всем остальным.
+  * Metric of a SINGLE comparison. Profit is outside the "verdict on all metrics" family: it is built from the same
+  * quantities (flow, number in system, losses), and a sixth family member would raise the significance threshold for all the others.
  */
 export type CompareMetricId = ScenarioMetricId | 'profit' | 'appointment' | TagMetricId;
 /**
- * U3-П7 (Б-824, GAPS B2B № 3): метрика по МЕТКЕ ВЫХОДА (`Edge.tag`, `RunResult.tagged`): `tag:<метка>` — поток заявок,
- * ушедших с меткой («выиграно в неделю»), больше — лучше; `tag:<метка>:time` — среднее время прохода ушедших с меткой
- * («время до выигрыша»), меньше — лучше, по дождавшимся (учёт ушедших — как у времени прохода).
+  * Metric by EXIT TAG (`Edge.tag`, `RunResult.tagged`): `tag:<tag>` — flow of jobs that left with the tag
+  * (e.g. "won per week"), higher is better; `tag:<tag>:time` — mean lead time of jobs that left with the tag
+  * ("time to win"), lower is better, over those that made it (jobs that left are accounted as for lead time).
  */
 export type TagMetricId = `tag:${string}`;
 
-/** Д2: что нужно метрике, кроме результата движка, — сеть ЭТОГО сценария (люди, смены, ставки), окно, цены. */
+/** What a metric needs besides the engine result: the network of THIS scenario (people, shifts, rates), the window, prices. */
 export interface MetricCtx {
   net: SandboxNet;
   warmup: number;
@@ -119,29 +119,29 @@ export interface MetricCtx {
 export interface ScenarioMetricDef<I extends CompareMetricId = CompareMetricId> {
   id: I;
   label: string;
-  /** значение метрики ОДНОЙ репликации */
+    /** metric value of ONE replication */
   pick: (r: RunResult, ctx: MetricCtx) => number;
-  /** Д2: как показывать число (деньги — деньгами); без него — как раньше */
+    /** how to display the number (money as money); when absent — plain number */
   format?: (x: number) => string;
-  /** true — меньше лучше (время), false — больше лучше (поток) */
+    /** true — lower is better (time), false — higher is better (flow) */
   lowerIsBetter: boolean;
   unit: string;
   /**
-   * ЗНАМЕНАТЕЛЬ метрики словами — то, по чему считается среднее/доля.
+     * The metric's DENOMINATOR in words — what the mean/share is taken over.
    *
-   * Правило проекта: «метрика по выжившим запрещена, знаменатель называется на
-   * экране». Время прохода считается по заявкам, УСПЕВШИМ уйти в сток за окно, —
-   * это и есть выжившие, и молчать об этом нельзя: сеть, где половина заявок
-   * застряла в очереди, показывает прекрасное среднее время ровно потому, что
-   * долгие заявки в знаменатель не попали.
+     * Project rule: "survivor-only metrics are forbidden; the denominator is named
+     * on screen". Lead time is computed over jobs that MANAGED to reach the sink
+     * within the window — those are the survivors, and this must not be hidden: a
+     * network where half the jobs are stuck in the queue shows an excellent mean
+     * time precisely because the long jobs never reached the denominator.
    */
   denominator: string;
 }
 
 /**
- * Потери считаются от ВОШЕДШИХ заявок и включают DLQ: без этого «срезать поток»
- * выглядит бесплатным улучшением времени (тот же принцип `dropped=0`, что
- * держит анти-чит Ф20 и артефакт Ф41).
+  * Losses are counted from jobs that ENTERED and include the DLQ: otherwise "cutting the flow"
+  * looks like a free improvement in time (the same `dropped=0` principle that
+  * the anti-cheat checks rely on).
  */
 export const SCENARIO_METRICS: readonly ScenarioMetricDef<ScenarioMetricId>[] = [
   {
@@ -167,7 +167,7 @@ export const SCENARIO_METRICS: readonly ScenarioMetricDef<ScenarioMetricId>[] = 
   {
     id: 'lossShare',
     label: 'доля потерянного потока',
-    // Б-2: та же цифра потерь, что у экрана денег (losses.ts): отброшены + DLQ + ушли не дождавшись
+      // the same loss figure as on the money screen (losses.ts): dropped + DLQ + left without waiting
     pick: (r) => (r.arrivals > 0 ? lostCount(r, ECONOMICS_LOSS_BASIS) / r.arrivals : 0),
     lowerIsBetter: true,
     unit: 'доля',
@@ -176,8 +176,8 @@ export const SCENARIO_METRICS: readonly ScenarioMetricDef<ScenarioMetricId>[] = 
 ];
 
 /**
- * Д2: прибыль за окно — выручка доехавших минус все затраты (ФОТ по сменам, ожидание, визиты, штрафы, потери).
- * Цены общие для набора (из Конструктора), люди, смены и ставки — свои у каждого варианта: считается по его сети.
+  * Profit over the window — revenue of jobs that got through minus all costs (payroll by shift, waiting, visits, penalties, losses).
+  * Prices are shared by the set (from the Builder); people, shifts and rates are per variant: computed on its own network.
  */
 export const PROFIT_METRIC: ScenarioMetricDef = {
   id: 'profit',
@@ -190,13 +190,13 @@ export const PROFIT_METRIC: ScenarioMetricDef = {
     + 'штрафы, потерянные); цены общие, люди и ставки — свои у каждого варианта',
 };
 
-/** Д2: список выбора одиночного сравнения — семья из пяти + деньги. */
+/** Choice list for a single comparison — the family of five + money. */
 export const COMPARE_METRICS: readonly ScenarioMetricDef[] = [...SCENARIO_METRICS, PROFIT_METRIC];
 
 /**
- * Б-30: ожидание к записи — среднее «опоздания к плану» (`RunResult.appointment`: от времени записи до точки замера
- * `measureAt`) по всем группам записи, вес — число измеренных. Только у моделей с приходом по записи; вне списка
- * экрана (`COMPARE_METRICS`) — его выбирает `ops compare --metric appointment`. Нет измеренных — NaN (не ноль).
+  * Appointment wait — mean "lateness against the plan" (`RunResult.appointment`: from the appointment time to the
+  * measurement point `measureAt`) over all appointment groups, weighted by the number measured. Only for models with
+  * arrivals by appointment; not in the screen list (`COMPARE_METRICS`) — selected by `ops compare --metric appointment`. Nothing measured — NaN (not zero).
  */
 export const APPOINTMENT_METRIC: ScenarioMetricDef = {
   id: 'appointment',
@@ -212,15 +212,15 @@ export const APPOINTMENT_METRIC: ScenarioMetricDef = {
 };
 
 /**
- * Б-379 (24.11): метрика в валюте модели — у денег (прибыль за окно) подпись валюты таблицы цен (`costs.currency`,
- * напр. ₾), числа те же; нет валюты или «$» — как было. Прочие метрики — без изменений.
+  * Metric in the model's currency: money (profit over the window) is labelled with the currency of the price table
+  * (`costs.currency`, e.g. ₾), the numbers are the same; no currency or "$" — unchanged. Other metrics are not affected.
  */
 export function metricInCurrency(def: ScenarioMetricDef, currency: string | undefined): ScenarioMetricDef {
   if (def.id !== 'profit' || currency === undefined || currency.trim() === '' || currency === '$') return def;
   return { ...def, format: (x: number) => money(x, currency), unit: `${currency} за окно` };
 }
 
-/** U3-П7 (Б-824): разбор `tag:<метка>` / `tag:<метка>:time`; не метрика метки — null. */
+/** Parses `tag:<tag>` / `tag:<tag>:time`; not a tag metric — null. */
 export function parseTagMetric(id: string): { tag: string; kind: 'flow' | 'time' } | null {
   if (!id.startsWith('tag:')) return null;
   const body = id.slice('tag:'.length);
@@ -229,7 +229,7 @@ export function parseTagMetric(id: string): { tag: string; kind: 'flow' | 'time'
   return tag.trim() === '' ? null : { tag, kind: time ? 'time' : 'flow' };
 }
 
-/** U3-П7 (Б-824): метки пути на рёбрах модели (`out[].tag` шагов, дорог, источника — где бы ни стояли). */
+/** Path tags on the model's edges (`out[].tag` of steps, routes, the source — wherever they are). */
 export function netTags(net: SandboxNet): Set<string> {
   const tags = new Set<string>();
   const walk = (x: unknown): void => {
@@ -244,7 +244,7 @@ export function netTags(net: SandboxNet): Set<string> {
   return tags;
 }
 
-/** U3-П7 (Б-824): определение метрики метки выхода (поток — та же единица, что `throughput`). */
+/** Definition of an exit-tag metric (flow — same unit as `throughput`). */
 export function tagMetric(id: string): ScenarioMetricDef {
   const t = parseTagMetric(id);
   if (t === null) throw new Error(`scenarioMetric: метрика метки — tag:<метка> или tag:<метка>:time, получено «${id}»`);
@@ -252,7 +252,7 @@ export function tagMetric(id: string): ScenarioMetricDef {
   if (t.kind === 'flow') {
     return {
       id: id as TagMetricId, label: `поток с меткой «${t.tag}»`, lowerIsBetter: false, unit: 'заявок/ед. времени',
-      // departed ÷ окно; окно = departures ÷ throughput (поля окна в результате нет); ничего не ушло — 0
+        // departed ÷ window; window = departures ÷ throughput (the result has no window field); nothing departed — 0
       pick: (r) => (r.departures > 0 ? (of(r)?.departed ?? 0) * (r.throughput / r.departures) : 0),
       denominator: `ушедшие в сток с меткой «${t.tag}» ÷ длина окна наблюдения`,
     };
@@ -265,51 +265,51 @@ export function tagMetric(id: string): ScenarioMetricDef {
 }
 
 export function scenarioMetric(id: CompareMetricId): ScenarioMetricDef {
-  if (id.startsWith('tag:')) return tagMetric(id); // U3-П7 (Б-824)
+  if (id.startsWith('tag:')) return tagMetric(id);
   const m = [...COMPARE_METRICS, APPOINTMENT_METRIC].find((x) => x.id === id);
   if (!m) throw new Error(`scenarioMetric: неизвестная метрика «${id}»`);
   return m;
 }
 
-/** Именованная конфигурация сети в наборе. */
+/** A named network configuration in the set. */
 export interface ScenarioSpec {
-  /** стабильный ключ (для персиста и таблиц UI) */
+    /** stable key (for persistence and UI tables) */
   id: string;
   label: string;
   net: SandboxNet;
-  /** пометка «это база»: разности считаются относительно базы */
+    /** "this is the baseline" flag: differences are taken relative to the baseline */
   baseline?: boolean;
 }
 
 export interface ScenarioRunCfg {
-  /** КОРНЕВОЙ сид набора. Все сценарии CRN-схемы получают именно его. */
+    /** ROOT seed of the set. Every scenario of the CRN scheme gets exactly this one. */
   seed: number;
-  /** репликаций на сценарий */
+    /** replications per scenario */
   R: number;
   warmup: number;
   horizon: number;
   maxVisits?: number;
   metric: CompareMetricId;
-  /** Д2: цены для денежной метрики (общие для набора); нет — учебные `DEFAULT_ECONOMICS`, экран это называет */
+    /** prices for the money metric (shared by the set); absent — the tutorial `DEFAULT_ECONOMICS`, and the screen says so */
   economics?: EconomicsSpec;
   /**
-   * Уровень значимости ДО поправки на множественность. Дефолт 0.05.
-   * Порог проекта «2·SE» соответствует α = 0.0455 при большом R; при R=20
-   * t-квантиль на α=0.05 даёт 2.093 — то есть текущее правило чуть строже
-   * плоских 2·SE, и это осознанно (σ оценена, а не известна).
+     * Significance level BEFORE the multiplicity correction. Default 0.05.
+     * The project's "2·SE" threshold corresponds to α = 0.0455 for large R; at R=20
+     * the t-quantile at α=0.05 gives 2.093 — i.e. the current rule is slightly stricter
+     * than a flat 2·SE, deliberately (σ is estimated, not known).
    */
   alpha?: number;
-  /** мощность, под которую считается «сколько репликаций нужно». Дефолт 0.8. */
+    /** power used for "how many replications are needed". Default 0.8. */
   power?: number;
   /**
-   * `crn` (дефолт) — все сценарии на общем корневом сиде;
-   * `independent` — каждому сценарию свой сид (нужен только для замера цены CRN).
+     * `crn` (default) — all scenarios on the shared root seed;
+     * `independent` — each scenario gets its own seed (needed only to measure the cost of CRN).
    */
   scheme?: 'crn' | 'independent';
   /**
-   * Б1 (сквозная 24.11): бюджет событий проверки сценария. Нет — бюджет главного потока (`SANDBOX_EVENT_BUDGET`).
-   * Пересчёты в том же сравнении (переворот вердикта) обязаны идти с тем же бюджетом, что основное сравнение
-   * (`autoCompare` — без бюджета), иначе на большой модели пересчёт отбраковывает все сценарии.
+     * Event budget for checking a scenario. Absent — the main-thread budget (`SANDBOX_EVENT_BUDGET`).
+     * Recomputations within the same comparison (verdict flip) must use the same budget as the main comparison
+     * (`autoCompare` — no budget), otherwise on a large model the recomputation rejects every scenario.
    */
   eventBudget?: number;
 }
@@ -318,8 +318,8 @@ export const DEFAULT_ALPHA = 0.05;
 export const DEFAULT_POWER = 0.8;
 
 /**
- * Сдвиг корневого сида для НЕЗАВИСИМОЙ схемы. Большое нечётное число, чтобы
- * `hashSeed` увёл все производные субсиды: сценарий k получает свой мир.
+  * Root-seed shift for the INDEPENDENT scheme. A large odd number so that
+  * `hashSeed` moves all derived sub-seeds: scenario k gets its own world.
  */
 export const INDEPENDENT_SEED_STRIDE = 500_003;
 
@@ -327,30 +327,30 @@ export function independentSeedFor(rootSeed: number, scenarioIndex: number): num
   return (rootSeed + (scenarioIndex + 1) * INDEPENDENT_SEED_STRIDE) >>> 0;
 }
 
-/* ═══════════════════════ 1. прогон набора ═══════════════════════ */
+/* ═══════════════════════ 1. running the set ═══════════════════════ */
 
 export interface ScenarioRun {
   id: string;
   label: string;
-  /** значение метрики по КАЖДОЙ репликации — сырьё для парных разностей */
+    /** metric value for EACH replication — raw material for paired differences */
   perRep: number[];
   mean: number;
-  /** SD между репликациями */
+    /** SD between replications */
   sd: number;
-  /** SE среднего этого сценария (для сравнения НЕ используется — только для показа) */
+    /** SE of this scenario's mean (NOT used for comparison — display only) */
   se: number;
-  /** доля потерянного потока (анти-чит: выигрыш по времени за счёт потерь) */
+    /** share of lost flow (anti-cheat: a gain in time paid for with losses) */
   lossShare: number;
-  /** сид, на котором гонялся ЭТОТ сценарий (в CRN-схеме одинаков у всех) */
+    /** seed THIS scenario ran on (the same for all in the CRN scheme) */
   seed: number;
   netHash: string;
   /**
-   * Д2: отпечаток того, что РЕАЛЬНО ушло в движок (`toNetworkCfg`). Тот же отпечаток и тот же сид — движок выдал
-   * побитово те же репликации, и разница метрики между сценариями — арифметика (ставка, цена), а не шум.
-   * Хэш сценария (`netHash`) для этого не годится: ставка вне его по замыслу, а что ещё вне — не его забота.
+     * Fingerprint of what ACTUALLY went into the engine (`toNetworkCfg`). Same fingerprint and same seed — the engine
+     * produced bitwise identical replications, and the metric difference between scenarios is arithmetic (rate, price), not noise.
+     * The scenario hash (`netHash`) is unsuitable here: the rate is outside it by design, and what else is outside is not its concern.
    */
   engineKey?: string;
-  /** ошибки валидации сети; при непустом списке сценарий не гонялся */
+    /** network validation errors; if non-empty the scenario was not run */
   issues: string[];
 }
 
@@ -363,9 +363,9 @@ export interface ScenarioSetRun {
   horizon: number;
   engineVersion: string;
   scenarios: ScenarioRun[];
-  /** id сценария-базы (явный `baseline` или первый пригодный) */
+    /** id of the baseline scenario (explicit `baseline` or the first usable one) */
   baselineId: string | null;
-  /** Д2: цены, на которых посчитаны деньги (подпись отчёта — из отчёта, не из стора) */
+    /** prices the money was computed with (the report label comes from the report, not from the store) */
   economics?: EconomicsSpec;
 }
 
@@ -391,18 +391,18 @@ function corrOf(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
- * Прогон набора сценариев.
+  * Running a scenario set.
  *
- * CRN реализован буквально: КОРНЕВОЙ СИД И ИНДЕКСЫ РЕПЛИКАЦИЙ У ВСЕХ СЦЕНАРИЕВ
- * ОДИНАКОВЫ. Движок выводит субсиды как `hashSeed(root, rep, nodeId, поток)`
- * (`sim.ts`), поэтому при общем корне поток прибытий побитово совпадает у всех
- * сценариев, а станция с тем же id получает тот же поток времён обслуживания.
- * Ничего дополнительного (переупорядочивание, антитетичность) здесь НЕ делается —
- * это была бы правка движка, а движок в этой фазе read-only.
+  * CRN is implemented literally: THE ROOT SEED AND REPLICATION INDICES ARE THE SAME
+  * FOR ALL SCENARIOS. The engine derives sub-seeds as `hashSeed(root, rep, nodeId, stream)`
+  * (`sim.ts`), so with a shared root the arrival stream is bitwise identical across
+  * scenarios, and a station with the same id gets the same stream of service times.
+  * Nothing extra (reordering, antithetic variates) is done here —
+  * that would mean changing the engine, which this module only reads.
  */
 /**
- * Калькулятор 12.11: уже посчитанные повторы по id сценария (через исполнитель прогона, в фоне). Повтор r обязан быть
- * `simulate(cfg, {seed, replication: r, warmup, horizon})` — ровно то, что дал бы `replicate`; статистика та же.
+  * Already computed replications by scenario id (via the run executor, in the background). Replication r must be
+  * `simulate(cfg, {seed, replication: r, warmup, horizon})` — exactly what `replicate` would give; the statistics are the same.
  */
 export type PrecomputedReps = ReadonlyMap<string, readonly RunResult[]>;
 
@@ -415,12 +415,12 @@ export function runScenarioSet(
 }
 
 /**
- * Сырой прогон сценария: РЕЗУЛЬТАТЫ движка, из которых потом достаётся ЛЮБАЯ
- * метрика. Разделение введено ради многометричного вердикта: пять метрик — это
- * пять взглядов на ОДИН прогон, а не пять прогонов. Прогонять симуляцию по разу
- * на метрику было бы и впятеро дороже, и нечестно: метрики оказались бы
- * посчитаны на разных мирах, и «время улучшилось, а поток упал» нельзя было бы
- * отнести к одной и той же сети.
+  * Raw scenario run: the engine RESULTS from which ANY metric is later
+  * extracted. The split exists for the multi-metric verdict: five metrics are
+  * five views of ONE run, not five runs. Running the simulation once per metric
+  * would be five times more expensive and also dishonest: the metrics would be
+  * computed on different worlds, and "time improved while flow dropped" could
+  * not be attributed to one and the same network.
  */
 interface ScenarioSim {
   spec: ScenarioSpec;
@@ -433,10 +433,10 @@ interface ScenarioSim {
 }
 
 /**
- * Д2, ревью 8e6fa8e (HIGH-1): отпечаток конфигурации движка БЕЗ сортировки ключей. `hashNetwork` канонизирует
- * порядок ключей, а движок от него зависит (`probByTag`: первая подходящая метка по порядку ключей) — две разные для
- * движка сети получали один ключ, и шумная разница объявлялась «точной». Здесь порядок значим: разный порядок —
- * разный ключ, ошибка уходит в безопасную сторону (обычная статистика). FNV-1a 2×32 по JSON как есть.
+  * Fingerprint of the engine configuration WITHOUT key sorting. `hashNetwork` canonicalises
+  * key order, but the engine depends on it (`probByTag`: first matching tag in key order) — two networks that differ
+  * for the engine got the same key, and a noisy difference was declared "exact". Here order matters: different order —
+  * different key, so the error falls on the safe side (ordinary statistics). FNV-1a 2×32 over the JSON as is.
  */
 export function engineFingerprint(cfg: unknown): string {
   const text = JSON.stringify(cfg);
@@ -450,8 +450,8 @@ export function engineFingerprint(cfg: unknown): string {
 }
 
 /**
- * Д2, ревью 8e6fa8e: второй замок точности — наблюдённые парные разности ПОСТОЯННЫ (шума в них нет, с допуском
- * плавающей точки). Тот же мир движка обязан это давать; если нет — ключ соврал, и считаем как обычно.
+  * Second lock on exactness — the observed paired differences are CONSTANT (no noise in them, up to
+  * floating-point tolerance). The same engine world must produce that; if not, the key lied and we compute as usual.
  */
 function constantDiffs(a: readonly number[], b: readonly number[]): boolean {
   const n = Math.min(a.length, b.length);
@@ -476,11 +476,11 @@ function simulateScenarios(
   }
   if (!(cfg.R >= 1)) throw new Error('runScenarioSet: R ≥ 1');
   const scheme = cfg.scheme ?? 'crn';
-  // ревью c788f80 №6: готовые повторы посчитаны на общем сиде — под «независимую» схему их не подставлять
+    // precomputed replications were run on the shared seed — they must not be used for the "independent" scheme
   if (pre !== undefined && scheme !== 'crn') throw new Error('runScenarioSet: готовые повторы — только для общей схемы (crn)');
 
   return scenarios.map((spec, index) => {
-    // калькулятор 12.11: готовые повторы посчитаны в фоне (исполнитель) — бюджет событий главного потока не про них
+      // precomputed replications were run in the background (executor) — the main-thread event budget does not apply to them
     const budget = pre?.has(spec.id) ? Infinity : cfg.eventBudget;
     const issues = validateSandbox(spec.net, { horizon: cfg.horizon, replications: cfg.R, ...(budget !== undefined ? { eventBudget: budget } : {}) })
       .filter((i) => i.severity === 'error')
@@ -521,7 +521,7 @@ function buildSetRun(
         lossShare: NaN, seed: sim.seed, netHash: sim.netHash, issues: sim.issues,
       };
     }
-    // Д2: денежной метрике нужна сеть ЭТОГО сценария (ФОТ по его сменам и ставкам) и общие цены
+      // the money metric needs the network of THIS scenario (payroll by its shifts and rates) and the shared prices
     const ctx: MetricCtx = { net: sim.spec.net, warmup: cfg.warmup, economics: cfg.economics ?? DEFAULT_ECONOMICS };
     const perRep = sim.reps.map((r) => metric.pick(r, ctx));
     const sd = sdOf(perRep);
@@ -557,12 +557,12 @@ function buildSetRun(
 }
 
 /**
- * Прогон набора ОДИН раз со снятием ВСЕХ метрик.
+  * Runs the set ONCE and extracts ALL metrics.
  *
- * Ровно те же репликации, что и у `runScenarioSet`, — просто из каждого
- * `RunResult` достаётся не одно число, а пять. Проверено тестом на побитовое
- * совпадение с помётричными прогонами: многометричный отчёт не имеет права
- * оказаться «другим замером».
+  * Exactly the same replications as `runScenarioSet` — just five numbers
+  * instead of one from each `RunResult`. A test checks bitwise equality with
+  * per-metric runs: the multi-metric report must not turn out to be
+  * "a different measurement".
  */
 export interface ScenarioMultiRun {
   scheme: 'crn' | 'independent';
@@ -597,31 +597,31 @@ export function runScenarioSetAllMetrics(
   };
 }
 
-/* ═══════════════════════ 2. предсказание силы CRN ═══════════════════════ */
+/* ═══════════════════════ 2. predicting CRN strength ═══════════════════════ */
 
 export type CrnSyncStrength = 'strong' | 'weak';
 
 export interface CrnSyncVerdict {
   strength: CrnSyncStrength;
-  /** ожидаемый порядок выигрыша по замеру (см. шапку модуля) */
+    /** expected order of the gain per the measurement (see the module header) */
   expectedFactorHint: string;
   reason: string;
 }
 
 /**
- * ПРЕДСКАЗАНИЕ силы синхронизации ДО прогона — по структуре двух сетей.
+  * PREDICTION of synchronisation strength BEFORE the run — from the structure of two networks.
  *
- * Правило выведено не из теории, а из замера (таблица в шапке), и намеренно
- * АСИММЕТРИЧНО:
- *  • `strong` — утверждение: множество станций и число приборов на каждой
- *    совпадают, меняются только параметры. Замер во всех таких парах дал 2.9–33×;
- *  • `weak` — ОТКАЗ ОТ ПРОГНОЗА, а не предсказание нуля. Замер по парам с
- *    изменённой структурой дал и 1.00×, и 1.39×, и 3.35×, и 43–80× (добавленная
- *    станция). Единственное честное утверждение здесь — «выигрыш не гарантирован,
- *    запусти `measureCrnGain`».
+  * The rule comes from measurement (table in the header), not theory, and is deliberately
+  * ASYMMETRIC:
+  *  • `strong` — an assertion: the set of stations and the number of servers at each
+  *    match, only parameters change. The measurement gave 2.9–33× in all such pairs;
+  *  • `weak` — a REFUSAL TO PREDICT, not a prediction of zero. Pairs with a
+  *    changed structure measured 1.00×, 1.39×, 3.35× and 43–80× (an added
+  *    station). The only honest statement here is "gain not guaranteed,
+  *    run `measureCrnGain`".
  *
- * Ровно тот же класс ошибки, что «бесплатный рычаг выигрывает сравнение»: метка,
- * притворяющаяся числом, начинает работать как число.
+  * The same class of error as "a free lever wins the comparison": a mark
+  * pretending to be a number starts working as a number.
  */
 export function crnSyncStrength(a: SandboxNet, b: SandboxNet): CrnSyncVerdict {
   const sa = new Map(a.stations.map((s) => [s.id, s]));
@@ -656,28 +656,28 @@ export function crnSyncStrength(a: SandboxNet, b: SandboxNet): CrnSyncVerdict {
   };
 }
 
-/* ═══════════════════════ 3. ЗАМЕР выигрыша CRN ═══════════════════════ */
+/* ═══════════════════════ 3. MEASURING the CRN gain ═══════════════════════ */
 
 export interface CrnPairGain {
   aId: string;
   bId: string;
-  /** SE парной разности на общем сиде (то, как считает инструмент) */
+    /** SE of the paired difference on the shared seed (how the tool computes it) */
   sePaired: number;
   /**
-   * SE разности при НЕЗАВИСИМЫХ сидах — ЗАМЕРЕННАЯ: сценарий B прогоняется
-   * второй раз на сдвинутом корне, разности берутся с тем же A.
+     * SE of the difference with INDEPENDENT seeds — MEASURED: scenario B is run
+     * a second time on a shifted root, differences are taken against the same A.
    */
   seIndependent: number;
   /**
-   * SE независимой схемы, посчитанная по маргинальным дисперсиям CRN-набора:
-   * √(varA/R + varB/R). Второй, арифметический маршрут к тому же числу —
-   * маргинальные распределения от общего сида не зависят, поэтому это
-   * законная оценка «что было бы без общих потоков».
+     * SE of the independent scheme computed from the marginal variances of the CRN set:
+     * √(varA/R + varB/R). A second, arithmetic route to the same number —
+     * marginal distributions do not depend on the shared seed, so this is a
+     * legitimate estimate of "what it would be without shared streams".
    */
   seIndependentFromMarginals: number;
-  /** во сколько раз CRN срезал SE: seIndependent / sePaired */
+    /** by what factor CRN cut the SE: seIndependent / sePaired */
   reductionFactor: number;
-  /** корреляция метрики между сценариями по репликациям — механизм выигрыша */
+    /** correlation of the metric between scenarios across replications — the mechanism of the gain */
   correlation: number;
   predicted: CrnSyncStrength;
 }
@@ -686,24 +686,24 @@ export interface CrnGainReport {
   metric: CompareMetricId;
   R: number;
   pairs: CrnPairGain[];
-  /** медиана `reductionFactor` по парам */
+    /** median `reductionFactor` over the pairs */
   medianReductionFactor: number;
-  /** пары, где предсказание `strong` подтвердилось выигрышем > 1.5× */
+    /** pairs where a `strong` prediction was confirmed by a gain > 1.5× */
   predictionHits: number;
   predictionTotal: number;
-  /** честный текст: где выигрыш есть, где нет и почему */
+    /** honest text: where there is a gain, where there is none, and why */
   note: string;
 }
 
 /**
- * ЗАМЕР, а не обещание: во сколько раз CRN уменьшает SE парной разности против
- * независимой схемы при ТОМ ЖЕ числе репликаций.
+  * A MEASUREMENT, not a promise: by what factor CRN reduces the SE of the paired difference versus
+  * the independent scheme at THE SAME number of replications.
  *
- * Стоимость: каждый небазовый сценарий прогоняется ВТОРОЙ раз на сдвинутом сиде.
- * Поэтому это диагностика по кнопке, а не часть обычного сравнения.
+  * Cost: every non-baseline scenario is run a SECOND time on a shifted seed.
+  * So this is an on-demand diagnostic, not part of the ordinary comparison.
  *
- * Почему сравнение честное: R одинаков в обеих схемах. Если бы независимой схеме
- * дали больше репликаций «чтобы догнать», замер превратился бы в тавтологию.
+  * Why the comparison is fair: R is the same in both schemes. Giving the independent scheme
+  * more replications "to catch up" would turn the measurement into a tautology.
  */
 export function measureCrnGain(
   scenarios: readonly ScenarioSpec[],
@@ -767,16 +767,16 @@ export function measureCrnGain(
   };
 }
 
-/* ═══════════════════════ 4. парное сравнение с поправкой ═══════════════════════ */
+/* ═══════════════════════ 4. paired comparison with correction ═══════════════════════ */
 
 export type PairVerdict = 'better' | 'worse' | 'indistinguishable' | 'not-run';
 
-/** п.9 сквозной private reference case 24.11: вердикт с порогом существенности — `immaterial` = «различимо, но меньше порога». */
+/** Verdict with a materiality threshold — `immaterial` = "distinguishable but below the threshold". */
 export type MaterialVerdict = PairVerdict | 'immaterial';
 
 /**
- * Вердикт с порогом: «лучше/хуже» движка остаётся, только если |сдвиг| ≥ порог × |среднее базы|; иначе — `immaterial`
- * («различимо, но не существенно»). Среднее базы 0 — доли не посчитать, вердикт движка как есть. Чисел не меняет.
+  * Verdict with a threshold: the engine's "better/worse" stands only if |shift| ≥ threshold × |baseline mean|; otherwise `immaterial`
+  * ("distinguishable but not material"). Baseline mean 0 — shares cannot be computed, the engine verdict is kept. Changes no numbers.
  */
 export function materialVerdict(statVerdict: PairVerdict, diff: number, baseMean: number, minEffectPct: number): { verdict: MaterialVerdict; relDiff: number | null } {
   const relDiff = baseMean !== 0 && Number.isFinite(baseMean) ? diff / Math.abs(baseMean) : null;
@@ -788,36 +788,36 @@ export function materialVerdict(statVerdict: PairVerdict, diff: number, baseMean
 export interface ScenarioPairComparison {
   aId: string;
   bId: string;
-  /** средняя ПАРНАЯ разность (b − a) в единицах метрики */
+    /** mean PAIRED difference (b − a) in metric units */
   diff: number;
-  /** SE парной разности */
+    /** SE of the paired difference */
   se: number;
-  /** число пар (репликаций), по которым посчитана разность */
+    /** number of pairs (replications) the difference is computed over */
   pairs: number;
-  /** |diff| / se; NaN при se = 0 */
+    /** |diff| / se; NaN when se = 0 */
   tStat: number;
   pValue: number;
   /**
-   * Одновременный интервал разности: diff ± criticalAdjusted·SE.
-   * Именно ОДНОВРЕМЕННЫЙ (Бонферрони на m пар) — иначе интервалы в таблице
-   * рядом друг с другом врут о совокупном риске ошибки.
+     * Simultaneous interval of the difference: diff ± criticalAdjusted·SE.
+     * SIMULTANEOUS (Bonferroni over m pairs) — otherwise intervals shown side by
+     * side in a table misstate the overall error risk.
    */
   ci: Interval;
-  /** сравнение b против a по метрике с учётом направления «меньше лучше» */
+    /** comparison of b against a on the metric, respecting the "lower is better" direction */
   verdict: PairVerdict;
   /**
-   * Сколько репликаций нужно, чтобы разницу ТАКОГО размера различить с заданной
-   * мощностью при уже поправленном пороге. `null` — уже различили;
-   * `Infinity` — наблюдённая разница ровно ноль, различать нечего.
+     * How many replications are needed to distinguish a difference of THIS size with the given
+     * power at the already corrected threshold. `null` — already distinguished;
+     * `Infinity` — the observed difference is exactly zero, nothing to distinguish.
    */
   replicationsNeeded: number | null;
-  /** достигнутая мощность при текущем R против наблюдённой разницы */
+    /** achieved power at the current R against the observed difference */
   achievedPower: number;
-  /** Holm отверг бы эту гипотезу (мощнее Бонферрони при том же FWER) */
+    /** Holm would reject this hypothesis (more powerful than Bonferroni at the same FWER) */
   holmRejects: boolean;
   /**
-   * Д2: разница ТОЧНАЯ — движок получил ту же конфигурацию на том же сиде (варианты отличаются только ставкой
-   * или тем, что движок не читает). Шума нет, интервал — точка, вердикт по знаку; «добавьте репликаций» тут ложь.
+     * The difference is EXACT — the engine got the same configuration on the same seed (variants differ only in rate
+     * or in something the engine does not read). No noise, the interval is a point, the verdict follows the sign; "add replications" would be a lie here.
    */
   exact: boolean;
 }
@@ -826,17 +826,17 @@ export interface MultiplicityCost {
   comparisons: number;
   alpha: number;
   alphaAdjusted: number;
-  /** вероятность хотя бы одной ложной находки БЕЗ поправки (независимый случай) */
+    /** probability of at least one false finding WITHOUT correction (independent case) */
   fwerUncorrected: number;
-  /** критический множитель на SE без поправки */
+    /** critical multiplier on the SE without correction */
   criticalPlain: number;
-  /** критический множитель на SE с поправкой Бонферрони */
+    /** critical multiplier on the SE with the Bonferroni correction */
   criticalAdjusted: number;
-  /** во сколько раз вырос порог: criticalAdjusted / criticalPlain */
+    /** by what factor the threshold grew: criticalAdjusted / criticalPlain */
   thresholdFactor: number;
-  /** во сколько раз надо увеличить R, чтобы вернуть исходную различающую способность */
+    /** by what factor R must grow to restore the original resolving power */
   replicationFactor: number;
-  /** сколько находок добавил бы Holm по сравнению с Бонферрони на этом наборе */
+    /** how many findings Holm would add over Bonferroni on this set */
   holmExtraFindings: number;
 }
 
@@ -848,16 +848,16 @@ export interface ScenarioComparison {
   R: number;
   pairwise: ScenarioPairComparison[];
   multiplicity: MultiplicityCost;
-  /** сценарии, которые не гонялись (ошибки валидации) */
+    /** scenarios that were not run (validation errors) */
   skipped: Array<{ id: string; issues: string[] }>;
 }
 
 /**
- * Порог значимости в единицах SE.
+  * Significance threshold in SE units.
  *
- * `tQuantile`, а не плоская двойка: σ парных разностей ОЦЕНЕНА по R точкам, и при
- * R=5 плоские 2·SE — это уже не 5%, а ~12%. При R→∞ t-квантиль на α=0.0455
- * сходится ровно к 2, то есть правило проекта из Ф24/Ф41 остаётся частным случаем.
+  * `tQuantile`, not a flat two: σ of the paired differences is ESTIMATED from R points, and at
+  * R=5 a flat 2·SE is no longer 5% but ~12%. As R→∞ the t-quantile at α=0.0455
+  * converges exactly to 2, so the project's "2·SE" rule remains a special case.
  */
 export function criticalMultiplier(alpha: number, pairs: number): number {
   if (!(pairs > 1)) return Infinity;
@@ -865,15 +865,15 @@ export function criticalMultiplier(alpha: number, pairs: number): number {
 }
 
 /**
- * Сколько репликаций нужно, чтобы разницу `delta` различить с мощностью `power`
- * при уровне `alphaAdjusted`.
+  * How many replications are needed to distinguish a difference `delta` with power `power`
+  * at level `alphaAdjusted`.
  *
- * Формула не своя: используется `sampleSizePerArmMean` из `@ops/analytic/abtest`.
- * Мостик между двухвыборочным дизайном (что считает функция) и ПАРНЫМ (что нужно
- * здесь): двухвыборочный размер равен `2(z_α+z_β)²σ²/δ²`, парный — `(z_α+z_β)²σ_d²/δ²`.
- * Значит подстановка `σ = σ_d/√2` даёт ровно парное число. Тот же мостик работает
- * для `powerMean` — поэтому мощность и размер выборки здесь заведомо согласованы
- * между собой, а тождество проверено и симуляцией (см. тесты).
+  * The formula is not ours: `sampleSizePerArmMean` from `@ops/analytic/abtest` is used.
+  * The bridge between the two-sample design (what the function computes) and the PAIRED one (what is needed
+  * here): the two-sample size is `2(z_α+z_β)²σ²/δ²`, the paired one is `(z_α+z_β)²σ_d²/δ²`.
+  * So substituting `σ = σ_d/√2` gives exactly the paired number. The same bridge works
+  * for `powerMean` — so power and sample size here are consistent with each other
+  * by construction, and the identity is also checked by simulation (see tests).
  */
 export function pairedReplicationsNeeded(
   delta: number, sdDiff: number, alphaAdjusted: number, power: number,
@@ -883,7 +883,7 @@ export function pairedReplicationsNeeded(
   return sampleSizePerArmMean(delta, sdDiff / Math.SQRT2, alphaAdjusted, power);
 }
 
-/** Мощность парного сравнения при R репликациях против разницы `delta`. */
+/** Power of the paired comparison at R replications against a difference `delta`. */
 export function pairedPower(
   delta: number, sdDiff: number, R: number, alphaAdjusted: number,
 ): number {
@@ -892,15 +892,15 @@ export function pairedPower(
 }
 
 /**
- * Все парные сравнения набора с базой + поправка на множественность.
+  * All paired comparisons of the set against the baseline + multiplicity correction.
  *
- * Что здесь принципиально:
- *  • разность считается ПО РЕПЛИКАЦИИ (`pairedGain` из `decision.ts`), а не как
- *    разница двух независимых средних;
- *  • порог поднят поправкой на число сравнений: «лучший из шести» смещён вверх,
- *    и без поправки таблица находит победителя там, где его нет;
- *  • при непройденном пороге вердикт — `indistinguishable` ПЛЮС число репликаций,
- *    нужное чтобы различить. Молчаливое «B лучше на 3%» не выдаётся никогда.
+  * What matters here:
+  *  • the difference is taken PER REPLICATION (`pairedGain` from `decision.ts`), not as
+  *    the difference of two independent means;
+  *  • the threshold is raised by the correction for the number of comparisons: "the best of six" is biased upwards,
+  *    and without the correction the table finds a winner where there is none;
+  *  • if the threshold is not passed the verdict is `indistinguishable` PLUS the number of replications
+  *    needed to distinguish. A silent "B is 3% better" is never returned.
  */
 export function compareScenarios(run: ScenarioSetRun, opts: { alpha?: number; power?: number } = {}): ScenarioComparison {
   const alpha = opts.alpha ?? DEFAULT_ALPHA;
@@ -912,11 +912,11 @@ export function compareScenarios(run: ScenarioSetRun, opts: { alpha?: number; po
 
   const others = ok.filter((s) => s.id !== base.id);
   /**
-   * Число сравнений. Инструмент сравнивает каждый сценарий с базой, значит
-   * сравнений `k−1`, а не `k(k−1)/2`. Считать 6 при 4 сценариях (как в постановке
-   * фазы) правильно ТОЛЬКО для полного набора пар — а он тут не строится, потому
-   * что все выводы адресны: «менять базу на этот вариант или нет».
-   * Число называется явно, чтобы поправка не оказалась то ли той, то ли другой.
+     * Number of comparisons. The tool compares each scenario with the baseline, so
+     * there are `k−1` comparisons, not `k(k−1)/2`. Counting 6 for 4 scenarios
+     * is correct ONLY for the full set of pairs — which is not built here, because
+     * every conclusion is targeted: "replace the baseline with this variant or not".
+     * The number is stated explicitly so the correction is unambiguous.
    */
   const m = Math.max(1, others.length);
   const alphaAdjusted = bonferroniAlpha(m, alpha);
@@ -942,28 +942,28 @@ export function compareScenarios(run: ScenarioSetRun, opts: { alpha?: number; po
       && constantDiffs(r.s.perRep, base.perRep);
     const half = exact ? 0 : critAdj * r.se;
     /**
-     * Два конъюнкта, и оба несут вес — проверено мутацией по КАЖДОМУ:
+       * Two conjuncts, both carrying weight — each verified by mutation:
      *
-     *  • `r.se > 0` — нулевая НАБЛЮДЁННАЯ дисперсия разности не означает нулевую
-     *    неопределённость. При CRN разности почти детерминированы, и на малом R
-     *    выборочная SD легко выходит ровно в ноль; тогда `half = 0`, и любая, даже
-     *    случайная, разница объявлялась бы значимой. Это ровно та подмена,
-     *    которую в Ф41 закрывала формулировка «2·SE = $0 означает „не измерено“,
-     *    а не „нулевая погрешность“».
-     *  • `Math.abs(r.gain) > half` — сам порог. Он же закрывает нефинитные
-     *    случаи: при `se = NaN` (испорченные данные) или `se = 0` при R=1
-     *    (`critAdj = Infinity`, произведение — NaN) сравнение даёт false, то есть
-     *    «различить нельзя». Отдельная проверка `Number.isFinite` здесь стояла и
-     *    была снята: мутация показала, что она не меняет ни одного исхода, а
-     *    мёртвый конъюнкт создаёт ложное чувство защиты.
+       *  • `r.se > 0` — zero OBSERVED variance of the difference does not mean zero
+       *    uncertainty. Under CRN the differences are almost deterministic, and at small R
+       *    the sample SD easily comes out exactly zero; then `half = 0` and any, even
+       *    random, difference would be declared significant. This is the substitution
+       *    the rule "2·SE = $0 means 'not measured',
+       *    not 'zero error'" guards against.
+       *  • `Math.abs(r.gain) > half` — the threshold itself. It also covers the non-finite
+       *    cases: with `se = NaN` (corrupted data) or `se = 0` at R=1
+       *    (`critAdj = Infinity`, the product is NaN) the comparison yields false, i.e.
+       *    "cannot distinguish". A separate `Number.isFinite` check used to be here and
+       *    was removed: mutation showed it changes no outcome, and a
+       *    dead conjunct creates a false sense of protection.
      */
     const significant = exact ? r.gain !== 0 : r.se > 0 && Math.abs(r.gain) > half;
-    /** «лучше» = сдвиг метрики в нужную сторону */
+      /** "better" = the metric shifts in the desired direction */
     const improves = metric.lowerIsBetter ? r.gain < 0 : r.gain > 0;
     const verdict: PairVerdict = significant ? (improves ? 'better' : 'worse') : 'indistinguishable';
     const needed = significant
       ? null
-      : pairedReplicationsNeeded(r.gain, sdDiff, alphaAdjusted, power); // ноль разницы → ∞ (тот же мир движка — тоже)
+      : pairedReplicationsNeeded(r.gain, sdDiff, alphaAdjusted, power); // zero difference → ∞ (same engine world — likewise)
     return {
       aId: base.id,
       bId: r.s.id,
@@ -976,7 +976,7 @@ export function compareScenarios(run: ScenarioSetRun, opts: { alpha?: number; po
       verdict,
       replicationsNeeded: needed,
       achievedPower: pairedPower(r.gain, sdDiff, run.R, alphaAdjusted),
-      // ревью 8e6fa8e (LOW-5): у точной пары p не определён — «отвергнуто» следует вердикту, не p = 1
+        // for an exact pair p is undefined — "rejected" follows the verdict, not p = 1
       holmRejects: exact ? significant : holm[i] ?? false,
       exact,
     };
@@ -1006,43 +1006,43 @@ export function compareScenarios(run: ScenarioSetRun, opts: { alpha?: number; po
   };
 }
 
-/* ═══════════════════════ 5. ранжирование с честной неопределённостью ═══════════════════════ */
+/* ═══════════════════════ 5. ranking with honest uncertainty ═══════════════════════ */
 
 export interface RankTier {
-  /** 1 — лучший уровень */
+    /** 1 — the best tier */
   rank: number;
-  /** сценарии, которые между собой РАЗЛИЧИТЬ НЕЛЬЗЯ при текущем R */
+    /** scenarios that CANNOT BE DISTINGUISHED from each other at the current R */
   ids: string[];
 }
 
 export interface ScenarioRanking {
   metric: CompareMetricId;
   R: number;
-  /** уровни: внутри уровня порядка нет, между уровнями — есть */
+    /** tiers: no order within a tier, order between tiers */
   tiers: RankTier[];
-  /** есть ли полный порядок (все уровни по одному сценарию) */
+    /** whether there is a full order (every tier holds one scenario) */
   strictOrder: boolean;
-  /** пары, которые различить нельзя, с числом нужных репликаций */
+    /** pairs that cannot be distinguished, with the number of replications needed */
   unresolved: Array<{ aId: string; bId: string; replicationsNeeded: number }>;
-  /** максимальное R по всем неразрешённым парам — «сколько прогонов нужно, чтобы получить порядок» */
+    /** maximum R over all unresolved pairs — "how many runs are needed to get an order" */
   replicationsForOrder: number | null;
   verdict: string;
 }
 
 /**
- * Ранжирование СО ЧЕСТНЫМИ НИЧЬИМИ.
+  * Ranking WITH HONEST TIES.
  *
- * Уровни строятся жадным проходом по отсортированному списку: новый уровень
- * начинается, когда сценарий отличим от ВСЕХ членов текущего уровня. Определение
- * приходится задавать явно, потому что «неотличимость» НЕ транзитивна: A может
- * быть неотличим от B, B от C, а A от C — отличим. Любая схема группировки в этом
- * месте — соглашение, а не факт; поэтому рядом с уровнями всегда идёт список
- * `unresolved` с конкретными парами. Уровни — для чтения, `unresolved` — для
- * выводов.
+  * Tiers are built by a greedy pass over the sorted list: a new tier
+  * starts when a scenario is distinguishable from ALL members of the current tier. The definition
+  * has to be explicit because "indistinguishable" is NOT transitive: A may be
+  * indistinguishable from B, B from C, and A distinguishable from C. Any grouping scheme here
+  * is a convention, not a fact; so the tiers always come with the
+  * `unresolved` list of concrete pairs. Tiers are for reading, `unresolved` is for
+  * conclusions.
  *
- * Порядок внутри уровня НЕ выдаётся принципиально: показать «1-е, 2-е место» там,
- * где интервалы пересекаются, — это и есть тот самый смещённый вверх «лучший из
- * шести».
+  * Order within a tier is deliberately NOT given: showing "1st, 2nd place" where
+  * the intervals overlap is exactly that upward-biased "best of
+  * six".
  */
 export function rankScenarios(
   run: ScenarioSetRun,
@@ -1060,8 +1060,8 @@ export function rankScenarios(
   }
 
   /**
-   * Поправка берётся по числу ВСЕХ пар — здесь сравнивается каждый с каждым,
-   * поэтому m = k(k−1)/2. Это и есть «при 4 сценариях сравнений 6».
+     * The correction uses the number of ALL pairs — everyone is compared with everyone here,
+     * so m = k(k−1)/2. This is the "6 comparisons for 4 scenarios".
    */
   const k = ok.length;
   const m = Math.max(1, (k * (k - 1)) / 2);
@@ -1075,7 +1075,7 @@ export function rankScenarios(
     const a = byId.get(aId)!;
     const b = byId.get(bId)!;
     const { gain, se, pairs } = pairedGain(b.perRep, a.perRep);
-    // Д2: тот же мир движка — разница точная (как в `compareScenarios`), иначе ранжир спорил бы с таблицей
+      // same engine world — the difference is exact (as in `compareScenarios`), otherwise the ranking would contradict the table
     const exact = a.engineKey !== undefined && a.engineKey === b.engineKey && a.seed === b.seed
       && constantDiffs(b.perRep, a.perRep);
     const yes = exact ? gain !== 0 : se > 0 && Math.abs(gain) > crit * se;
@@ -1122,7 +1122,7 @@ export function rankScenarios(
   return { metric: run.metric, R: run.R, tiers, strictOrder, unresolved, replicationsForOrder, verdict };
 }
 
-/* ═══════════════════════ 6. сводка для UI ═══════════════════════ */
+/* ═══════════════════════ 6. summary for the UI ═══════════════════════ */
 
 export interface ScenarioWarning {
   scenarioId: string;
@@ -1133,15 +1133,15 @@ export interface ScenarioReport {
   run: ScenarioSetRun;
   comparison: ScenarioComparison;
   ranking: ScenarioRanking;
-  /** предсказание силы CRN для каждой небазовой пары (без дополнительных прогонов) */
+    /** predicted CRN strength for each non-baseline pair (no extra runs) */
   crnSync: Array<{ bId: string; strength: CrnSyncStrength; reason: string; expectedFactorHint: string }>;
   warnings: ScenarioWarning[];
-  /** строки таблицы «бок о бок», готовые к отрисовке */
+    /** rows of the side-by-side table, ready to render */
   rows: Array<{
     id: string;
     label: string;
     mean: number;
-    /** ± половина одновременного интервала разности с базой; NaN для базы */
+      /** ± half of the simultaneous interval of the difference from the baseline; NaN for the baseline */
     diff: number;
     ciLo: number;
     ciHi: number;
@@ -1152,11 +1152,11 @@ export interface ScenarioReport {
 }
 
 /**
- * Полный отчёт по набору. Один вход для UI: сеть → таблица + вердикт.
+  * Full report on a set. Single entry point for the UI: network → table + verdict.
  *
- * Предупреждения — не украшение: сценарий, который выигрывает по времени, теряя
- * поток, обязан быть помечен, иначе инструмент рекомендует «срезать спрос» как
- * улучшение (тот же класс ошибки, что закрывал BLOCKER B-1 в Ф41).
+  * Warnings are not decoration: a scenario that wins on time by losing
+  * flow must be flagged, otherwise the tool recommends "cut demand" as
+  * an improvement.
  */
 export function scenarioReport(
   scenarios: readonly ScenarioSpec[],
@@ -1237,55 +1237,55 @@ export function scenarioReport(
   return { run, comparison, ranking, crnSync, warnings, rows };
 }
 
-/* ═══════════════════════ 7. вердикт по КАЖДОЙ метрике ═══════════════════════ */
+/* ═══════════════════════ 7. verdict on EACH metric ═══════════════════════ */
 
 /**
- * ── Зачем блок ──────────────────────────────────────────────────────────────
+  * ── Why this block exists ───────────────────────────────────────────────────
  *
- * Всё выше считает ОДНУ метрику, выбранную до прогона. Человек при этом решает
- * не «изменилось ли p95», а «стало ли лучше». А «лучше» разложено минимум по
- * пяти осям, и они спорят: время падает, когда часть потока не приняли; поток
- * растёт, когда очередь набивается. Показать одну ось и назвать это выводом —
- * то же самое, что показать среднее без разброса.
+  * Everything above computes ONE metric chosen before the run. But a person decides
+  * not "did p95 change" but "did it get better". And "better" has at least
+  * five axes that argue: time drops when part of the flow was not admitted; flow
+  * grows when the queue fills up. Showing one axis and calling it a conclusion is
+  * the same as showing a mean without spread.
  *
- * Отсюда три обязанности этого блока, и каждая закрывает конкретную ловушку.
+  * Hence three duties of this block, each closing a specific trap.
  *
- *  1. **Вердикт СЛОВАМИ по каждой метрике.** Не «Δ = −0.07», а «лучше значимо»
- *     либо «различить нельзя при таком числе репликаций». Число само по себе
- *     читается как эффект, потому что рядом с ним нет ничего, что напоминало бы
- *     о шуме.
+  *  1. **A verdict IN WORDS for each metric.** Not "Δ = −0.07" but "significantly better"
+  *     or "cannot be distinguished at this number of replications". A bare number
+  *     reads as an effect because nothing next to it reminds the reader
+  *     of noise.
  *
- *  2. **Поправка на ВСЮ семью, а не на сценарии.** Ловушка называется «хоть
- *     где-то значимо»: при 5 метриках и 3 вариантах сравнений 10, и вероятность
- *     хотя бы одной ложной находки без поправки — 40.1%, а не 5%. Замер на
- *     A/A-наборах (тесты этой фазы) даёт ровно тот порядок: без поправки хотя бы
- *     одна «находка» случается в 25% наборов, с поправкой — в 0%.
- *     ⚠ Важно, ЧТО ИМЕННО поправляется. Порог для метрики поднимает НЕ число
- *     метрик само по себе, а число всех сравнений семьи `(k−1)·M`. Если
- *     поправлять только на сценарии, метрики достаются «бесплатно» — и в UI
- *     возвращается подглядывание: переключай ось, пока не найдёшь значимую.
+  *  2. **Correction for the WHOLE family, not for scenarios.** The trap is "significant
+  *     somewhere": with 5 metrics and 3 variants there are 10 comparisons, and the probability
+  *     of at least one false finding without correction is 40.1%, not 5%. A measurement on
+  *     A/A sets (in the tests) gives that order of magnitude: without correction at least
+  *     one "finding" occurs in 25% of sets, with correction in 0%.
+  *     ⚠ WHAT exactly is corrected matters. The threshold for a metric is raised NOT by the number
+  *     of metrics itself but by the number of all comparisons of the family `(k−1)·M`. If
+  *     only scenarios are corrected for, metrics come "for free" — and peeking returns
+  *     to the UI: switch the axis until a significant one turns up.
  *
- *  3. **Сколько репликаций нужно — ВСЕГДА, а не только при отказе.** «Различить
- *     нельзя» без этого числа — не ответ, а пожатие плечами. Плюс обратная
- *     величина, которой не было раньше: MDE — какой эффект вообще различим на
- *     текущем бюджете. Она отвечает на вопрос, который человек задаёт следующим:
- *     «а если я добавлю прогонов, что я увижу?»
+  *  3. **How many replications are needed — ALWAYS, not only on refusal.** "Cannot
+  *     distinguish" without that number is a shrug, not an answer. Plus the inverse
+  *     quantity: MDE — what effect is distinguishable at all on the
+  *     current budget. It answers the question a person asks next:
+  *     "if I add runs, what will I see?"
  *
- * ── Чего блок НЕ делает ─────────────────────────────────────────────────────
+  * ── What the block does NOT do ──────────────────────────────────────────────
  *
- * Он не сводит пять метрик в один балл. Свёртка требует ЦЕН (сколько стоит
- * секунда ожидания против потерянной заявки), а цен здесь нет — их знает
- * владелец процесса, и подставлять свои значит выдать вкус за расчёт. Поэтому
- * блок доводит до «вот пять вердиктов и вот где они спорят», и на этом честно
- * останавливается. Согласованность метрик измеряется рангом (`spearman`), а не
- * усредняется.
+  * It does not fold five metrics into one score. Folding requires PRICES (what a
+  * second of waiting costs against a lost job), and there are none here — the
+  * process owner knows them, and substituting our own would pass taste off as calculation. So
+  * the block goes as far as "here are five verdicts and here is where they argue" and honestly
+  * stops there. Agreement between metrics is measured by rank (`spearman`), not
+  * averaged.
  */
 
 export interface MetricPairVerdict {
   metric: ScenarioMetricId;
   metricLabel: string;
   unit: string;
-  /** знаменатель метрики словами — правило «метрика по выжившим запрещена» */
+    /** the metric's denominator in words — the "survivor-only metrics are forbidden" rule */
   denominator: string;
   lowerIsBetter: boolean;
   aId: string;
@@ -1293,79 +1293,79 @@ export interface MetricPairVerdict {
   label: string;
   baseMean: number;
   variantMean: number;
-  /** средняя ПАРНАЯ разность (вариант − база) */
+    /** mean PAIRED difference (variant − baseline) */
   diff: number;
   se: number;
   pairs: number;
-  /** ПОЛУШИРИНА интервала: critAdj·SE. При m=1 и большом R это ровно 2·SE */
+    /** HALF-WIDTH of the interval: critAdj·SE. With m=1 and large R this is exactly 2·SE */
   half: number;
   ci: Interval;
-  /** разница в долях от базы; NaN — база нулевая или не посчитана */
+    /** difference as a share of the baseline; NaN — baseline is zero or not computed */
   relDiff: number;
   tStat: number;
   pValue: number;
   verdict: PairVerdict;
   holmRejects: boolean;
   /**
-   * Прошло бы БЕЗ поправки на семью (порог `criticalPlain`). Именно это поле
-   * показывает цену ловушки «хоть где-то значимо»: разница между ним и
-   * `verdict` — это находки, рождённые числом сравнений, а не физикой.
+     * Would pass WITHOUT the family correction (threshold `criticalPlain`). This field
+     * shows the cost of the "significant somewhere" trap: the gap between it and
+     * `verdict` is the findings produced by the number of comparisons, not by physics.
    */
   significantWithoutMultiplicity: boolean;
   /**
-   * Сколько репликаций нужно, чтобы РАЗНИЦУ ТАКОГО РАЗМЕРА увидеть с заданной
-   * мощностью при поправленном пороге. Считается ВСЕГДА, в том числе когда уже
-   * различили (тогда это число ≤ текущего R и служит проверкой обещания).
-   * `Infinity` — наблюдённая разница ровно ноль; NaN — SE не измерена.
+     * How many replications are needed to see a DIFFERENCE OF THIS SIZE with the given
+     * power at the corrected threshold. ALWAYS computed, including when already
+     * distinguished (then the number is ≤ the current R and serves as a check of the promise).
+     * `Infinity` — the observed difference is exactly zero; NaN — SE not measured.
    */
   replicationsForEffect: number;
   achievedPower: number;
   /**
-   * MDE — минимальная разница, различимая при ТЕКУЩЕМ R и поправленном пороге.
-   * NaN, если разброс парных разностей не измерен: это «не измерено», а не ноль.
+     * MDE — the minimal difference distinguishable at the CURRENT R and corrected threshold.
+     * NaN if the spread of paired differences is not measured: that is "not measured", not zero.
    */
   mde: number;
-  /** MDE в долях от базы; NaN — база нулевая */
+    /** MDE as a share of the baseline; NaN — baseline is zero */
   mdeRel: number;
-  /** вердикт СЛОВАМИ, готовый к показу */
+    /** verdict IN WORDS, ready to display */
   text: string;
 }
 
 export interface MetricFamilyMultiplicity {
-  /** сколько вариантов сравнивается с базой */
+    /** how many variants are compared with the baseline */
   scenariosCompared: number;
   metricsCompared: number;
-  /** размер семьи: (k−1)·M */
+    /** family size: (k−1)·M */
   comparisons: number;
   alpha: number;
   alphaAdjusted: number;
-  /** вероятность хотя бы одной ложной находки БЕЗ поправки при таком размере семьи */
+    /** probability of at least one false finding WITHOUT correction at this family size */
   fwerUncorrected: number;
   criticalPlain: number;
   criticalAdjusted: number;
   thresholdFactor: number;
   replicationFactor: number;
-  /** находок с поправкой на всю семью — то, что показывается */
+    /** findings with the whole-family correction — what is shown */
   findings: number;
-  /** находок, если бы поправляли ТОЛЬКО на число сценариев (метрики «бесплатно») */
+    /** findings if correcting ONLY for the number of scenarios (metrics "for free") */
   findingsIfMetricsIgnored: number;
-  /** находок вовсе без поправки */
+    /** findings with no correction at all */
   findingsUncorrected: number;
-  /** находок по Holm (мощнее Бонферрони при том же FWER) */
+    /** findings by Holm (more powerful than Bonferroni at the same FWER) */
   holmFindings: number;
   note: string;
 }
 
 export interface ReplicationBudget {
-  /** минимальное R, чтобы получить ХОТЬ ОДИН новый вердикт; null — все различены */
+    /** minimal R to get AT LEAST ONE new verdict; null — all distinguished */
   forAny: number | null;
   forAnyOn: { scenarioId: string; metric: ScenarioMetricId } | null;
-  /** R, чтобы различить ВСЕ пары с ненулевой разницей; null — нечего добирать */
+    /** R to distinguish ALL pairs with a non-zero difference; null — nothing left to resolve */
   forAll: number | null;
   forAllOn: { scenarioId: string; metric: ScenarioMetricId } | null;
-  /** сравнения с нулевой наблюдённой разницей: различать нечего ни при каком R */
+    /** comparisons with zero observed difference: nothing to distinguish at any R */
   hopeless: Array<{ scenarioId: string; metric: ScenarioMetricId }>;
-  /** сравнения, где SE не измерена (R=1 или вырожденный разброс) */
+    /** comparisons where the SE is not measured (R=1 or degenerate spread) */
   unmeasured: Array<{ scenarioId: string; metric: ScenarioMetricId }>;
   text: string;
 }
@@ -1373,24 +1373,24 @@ export interface ReplicationBudget {
 export interface MetricAgreementPair {
   a: ScenarioMetricId;
   b: ScenarioMetricId;
-  /** ранговая корреляция «кто лучше» между двумя метриками; NaN — не определена */
+    /** rank correlation of "who is better" between two metrics; NaN — undefined */
   rho: number;
 }
 
 export interface MetricAgreement {
-  /** сколько сценариев вошло в ранжирование */
+    /** how many scenarios entered the ranking */
   scenarios: number;
   pairs: MetricAgreementPair[];
   minRho: number;
   medianRho: number;
-  /** пары метрик, которые спорят (ρ < 0): улучшение по одной = ухудшение по другой */
+    /** metric pairs that argue (ρ < 0): improvement on one = deterioration on the other */
   conflicts: MetricAgreementPair[];
-  /** метрики без разброса по сценариям — ранга у них нет, ρ не определена */
+    /** metrics with no spread across scenarios — they have no rank, ρ is undefined */
   flatMetrics: ScenarioMetricId[];
   /**
-   * Метрики, чей порядок НЕ ПОДКРЕПЛЁН ни одним значимым различием: средние
-   * различны, но все различия внутри шума. Ранг по ним — жеребьёвка, и корреляция
-   * с ним говорит о генераторе случайных чисел, а не о сети. Исключены.
+     * Metrics whose order is NOT SUPPORTED by any significant difference: the means
+     * differ, but all differences are within noise. A rank on them is a coin toss, and correlation
+     * with it says something about the random number generator, not the network. Excluded.
    */
   unsupportedMetrics: ScenarioMetricId[];
   text: string;
@@ -1403,19 +1403,19 @@ export interface MultiMetricReport {
   R: number;
   alpha: number;
   power: number;
-  /** строки «вариант × метрика» */
+    /** "variant × metric" rows */
   verdicts: MetricPairVerdict[];
   multiplicity: MetricFamilyMultiplicity;
   budget: ReplicationBudget;
   agreement: MetricAgreement;
-  /** сценарии, которые не гонялись (ошибки валидации) */
+    /** scenarios that were not run (validation errors) */
   skipped: Array<{ id: string; issues: string[] }>;
   warnings: ScenarioWarning[];
-  /** общий вывод словами — первое, что читает человек */
+    /** overall conclusion in words — the first thing a person reads */
   headline: string;
 }
 
-/* ── форматирование чисел: «нет данных» = NaN и ПОДПИСЬ, а не ноль ── */
+/* ── number formatting: "no data" = NaN and a LABEL, not zero ── */
 
 const nd = 'не измерено';
 
@@ -1441,17 +1441,17 @@ function plural(n: number, one: string, few: string, many: string): string {
 }
 
 /**
- * MDE: минимальная разница, различимая при R репликациях с заданной мощностью.
+  * MDE: the minimal difference distinguishable at R replications with the given power.
  *
- * Считается ОБРАЩЕНИЕМ той же функции мощности, которой пользуется остальной
- * модуль (`pairedPower` → `powerMean` из `@ops/analytic`), делением пополам.
- * Своей формулы здесь нет намеренно: вторая формула рядом с первой — это два
- * источника истины, которые однажды разойдутся. Закрытая форма
- * `δ = (z_{1−α/2} + z_power)·σ_d/√R` существует и используется в тестах КАК
- * НЕЗАВИСИМАЯ СВЕРКА — расхождение пинится числом, а не описывается словами.
+  * Computed by INVERTING the same power function the rest of the module
+  * uses (`pairedPower` → `powerMean` from `@ops/analytic`), by bisection.
+  * There is deliberately no separate formula here: a second formula next to the first means two
+  * sources of truth that will diverge one day. The closed form
+  * `δ = (z_{1−α/2} + z_power)·σ_d/√R` exists and is used in the tests AS AN
+  * INDEPENDENT CROSS-CHECK — the discrepancy is pinned by a number, not described in words.
  *
- * NaN при неизмеренном разбросе: «MDE = 0» означало бы «различим любой эффект»,
- * что ровно наоборот.
+  * NaN when the spread is not measured: "MDE = 0" would mean "any effect is distinguishable",
+  * which is exactly the opposite.
  */
 export function minimalDetectableEffect(
   sdDiff: number, R: number, alphaAdjusted: number, power: number,
@@ -1470,19 +1470,19 @@ export function minimalDetectableEffect(
 }
 
 /**
- * Вердикт по каждой метрике для каждого варианта против базы.
+  * Verdict on each metric for each variant against the baseline.
  *
- * Значимость — тот же двухконъюнктный порог, что и в `compareScenarios`, и оба
- * конъюнкта здесь несут вес (мутация по каждому — в тестах):
- *  • `se > 0` — при CRN парные разности почти детерминированы, и на малом R
- *    выборочный разброс легко выходит ровно в ноль. Тогда полуширина ноль, и
- *    ЛЮБАЯ разница объявлялась бы значимой;
- *  • `|diff| > half` — сам порог, поднятый поправкой на ВСЮ семью.
+  * Significance is the same two-conjunct threshold as in `compareScenarios`, and both
+  * conjuncts carry weight here (mutation of each — in the tests):
+  *  • `se > 0` — under CRN paired differences are almost deterministic, and at small R
+  *    the sample spread easily comes out exactly zero. Then the half-width is zero and
+  *    ANY difference would be declared significant;
+  *  • `|diff| > half` — the threshold itself, raised by the correction for the WHOLE family.
  *
- * Отличие от `compareScenarios` — размер семьи. Там сравнений `k−1`, потому что
- * метрика зафиксирована ДО прогона; здесь метрик `M`, все показываются
- * одновременно, значит семья `(k−1)·M`. Взять `k−1` тут — это и есть ловушка
- * «хоть где-то значимо», только спрятанная в код.
+  * The difference from `compareScenarios` is the family size. There the comparisons are `k−1` because
+  * the metric is fixed BEFORE the run; here there are `M` metrics, all shown
+  * at once, so the family is `(k−1)·M`. Using `k−1` here is exactly the "significant
+  * somewhere" trap, just hidden in code.
  */
 export function compareAllMetrics(
   multi: ScenarioMultiRun,
@@ -1504,7 +1504,7 @@ export function compareAllMetrics(
   const alphaAdjusted = bonferroniAlpha(comparisons, alpha);
   const critPlain = criticalMultiplier(alpha, R);
   const critAdj = criticalMultiplier(alphaAdjusted, R);
-  /** порог, если бы поправляли только на сценарии — метрики «бесплатно» */
+    /** threshold if correcting only for scenarios — metrics "for free" */
   const critScenariosOnly = criticalMultiplier(bonferroniAlpha(kMinusOne, alpha), R);
 
   const verdicts: MetricPairVerdict[] = [];
@@ -1528,12 +1528,12 @@ export function compareAllMetrics(
       const mde = minimalDetectableEffect(sdDiff, R, alphaAdjusted, power);
       const mdeRel = Number.isFinite(base.mean) && base.mean !== 0 ? mde / Math.abs(base.mean) : NaN;
       /**
-       * Два вырожденных случая РАЗНЫЕ, и путать их нельзя:
-       *  • `gain === 0` — разница ровно ноль на каждой репликации. Различать
-       *    нечего ни при каком R → Infinity.
-       *  • `se === 0` при ненулевой разнице — разброс НЕ ИЗМЕРЕН. Здесь нельзя
-       *    звать `pairedReplicationsNeeded`: при σ_d = 0 она вернёт 1, то есть
-       *    «хватит одной репликации», что ровно противоположно правде → NaN.
+         * Two degenerate cases that are DIFFERENT and must not be confused:
+         *  • `gain === 0` — the difference is exactly zero on every replication. Nothing
+         *    to distinguish at any R → Infinity.
+         *  • `se === 0` with a non-zero difference — the spread is NOT MEASURED. Do not
+         *    call `pairedReplicationsNeeded` here: with σ_d = 0 it returns 1, i.e.
+         *    "one replication is enough", the exact opposite of the truth → NaN.
        */
       const needed = gain === 0
         ? Infinity
@@ -1559,7 +1559,7 @@ export function compareAllMetrics(
         tStat: Number.isFinite(t) ? Math.abs(t) : NaN,
         pValue: p,
         verdict,
-        holmRejects: false, // проставляется ниже: Holm смотрит на ВСЮ семью сразу
+        holmRejects: false, // set below: Holm looks at the WHOLE family at once
         significantWithoutMultiplicity: se > 0 && Math.abs(gain) > critPlain * se,
         replicationsForEffect: needed,
         achievedPower: se > 0 ? pairedPower(gain, sdDiff, R, alphaAdjusted) : NaN,
@@ -1574,17 +1574,17 @@ export function compareAllMetrics(
   const holm = holmReject(pValues, alpha);
   verdicts.forEach((v, i) => { v.holmRejects = holm[i] ?? false; });
 
-  /* ── тексты вердиктов: словами, с размером, интервалом и бюджетом ── */
+    /* ── verdict texts: in words, with size, interval and budget ── */
   for (const v of verdicts) {
     const size = `Δ = ${signedNum(v.diff)} ± ${num(v.half)} ${v.unit}`
       + (Number.isFinite(v.relDiff) ? ` (${relPct(v.relDiff)} от базы ${num(v.baseMean)})` : ' (доля от базы не определена: база = 0)');
     const denom = `знаменатель: ${v.denominator}`;
     if (v.diff === 0 && v.se === 0) {
       /**
-       * Разница ровно ноль на КАЖДОЙ репликации. На общих случайных числах это
-       * не «мало данных», а совпадение по построению: метрика на изменение не
-       * отреагировала вовсе. Смешивать это с «разброс не измерен» нельзя —
-       * лечится оно разными вещами (первое не лечится репликациями совсем).
+         * The difference is exactly zero on EVERY replication. On common random numbers this
+         * is not "too little data" but a match by construction: the metric did not
+         * react to the change at all. This must not be mixed with "spread not measured" —
+         * they are cured by different things (the first is not cured by replications at all).
        */
       v.text = `${v.metricLabel}: РАЗНИЦЫ НЕТ — Δ ровно ноль на каждой из ${R} ${plural(R, 'репликации', 'репликаций', 'репликаций')}. `
         + 'На общих случайных числах это означает, что метрика на изменение не отреагировала, '
@@ -1616,7 +1616,7 @@ export function compareAllMetrics(
       + `Эффект такого размера различим уже при R≈${v.replicationsForEffect}, прогнано ${R}. ${denom}.`;
   }
 
-  /* ── цена множественности ── */
+    /* ── cost of multiplicity ── */
   const findings = verdicts.filter((v) => v.verdict !== 'indistinguishable').length;
   const findingsUncorrected = verdicts.filter((v) => v.significantWithoutMultiplicity).length;
   const findingsIfMetricsIgnored = verdicts.filter(
@@ -1648,7 +1648,7 @@ export function compareAllMetrics(
       + `Находок: с поправкой на семью ${findings}, с поправкой только на сценарии ${findingsIfMetricsIgnored}, без поправки ${findingsUncorrected}.`,
   };
 
-  /* ── бюджет репликаций ── */
+    /* ── replication budget ── */
   const undecided = verdicts.filter((v) => v.verdict === 'indistinguishable');
   const finiteNeeds = undecided.filter((v) => Number.isFinite(v.replicationsForEffect));
   const hopeless = undecided.filter((v) => v.replicationsForEffect === Infinity)
@@ -1679,18 +1679,18 @@ export function compareAllMetrics(
           + `${hopeless.length} с разницей ровно ноль, ${unmeasured.length} с неизмеренным разбросом.`,
   };
 
-  /* ── согласованность метрик ── */
+    /* ── agreement between metrics ── */
   /**
-   * Метрика, по которой НИ ОДНО различие не прошло порог, в ранговое сравнение
-   * не идёт: её порядок задан шумом, и «корреляция с ним» измеряла бы генератор
-   * случайных чисел. Ровно тот же класс ошибки, что «лучший из шести».
+     * A metric on which NOT A SINGLE difference passed the threshold does not enter the rank
+     * comparison: its order is set by noise, and "correlation with it" would measure the random
+     * number generator. The same class of error as "the best of six".
    */
   const unsupported = SCENARIO_METRICS
     .filter((d) => !verdicts.some((v) => v.metric === d.id && v.verdict !== 'indistinguishable'))
     .map((d) => d.id);
   const agreement = metricAgreement(multi, unsupported);
 
-  /* ── предупреждения ── */
+    /* ── warnings ── */
   const warnings: ScenarioWarning[] = [];
   const lossBase = anyRun.scenarios.find((s) => s.id === baselineId)!.lossShare;
   for (const s of others) {
@@ -1739,7 +1739,7 @@ export function compareAllMetrics(
     });
   }
 
-  /* ── заголовок ── */
+    /* ── headline ── */
   const headline = findings > 0
     ? `Значимо: ${findings} из ${comparisons} ${plural(comparisons, 'сравнения', 'сравнений', 'сравнений')} «вариант × метрика» `
       + `(порог ${critAdj.toFixed(3)}·SE с поправкой на семью). `
@@ -1774,20 +1774,20 @@ export function compareAllMetrics(
 }
 
 /**
- * Согласованность метрик: ранговая корреляция «кто лучше» между парами метрик.
+  * Agreement between metrics: rank correlation of "who is better" between pairs of metrics.
  *
- * Здесь наконец используется `spearman` из `@ops/analytic/stats`. Почему ранг, а
- * не Пирсон: метрики в РАЗНЫХ единицах (секунды, заявки, доли), и линейная
- * корреляция между ними — величина без смысла. Вопрос стоит «одинаково ли они
- * упорядочивают сценарии», а это ровно ранговая постановка.
+  * This is where `spearman` from `@ops/analytic/stats` is used. Why rank and
+  * not Pearson: the metrics are in DIFFERENT units (seconds, jobs, shares), and a linear
+  * correlation between them is meaningless. The question is "do they order the scenarios
+  * the same way", which is exactly a rank question.
  *
- * Две честные границы, обе выдают NaN с подписью, а не число:
- *  • сценариев меньше трёх — ρ на двух точках всегда ровно ±1 независимо от
- *    данных; «полное согласие» тут было бы артефактом длины, а не выводом;
- *  • метрика без разброса по сценариям (например, потерь нигде нет) ранга не
- *    имеет. `spearman` в этом месте возвращает 0 — «нет связи», — что читается
- *    как «метрики спорят». Поэтому такие метрики отсекаются ДО вызова и
- *    называются в `flatMetrics`.
+  * Two honest limits, both yielding NaN with a label rather than a number:
+  *  • fewer than three scenarios — ρ on two points is always exactly ±1 regardless of
+  *    the data; "full agreement" here would be an artefact of length, not a conclusion;
+  *  • a metric with no spread across scenarios (e.g. no losses anywhere) has no
+  *    rank. `spearman` returns 0 there — "no relation" — which reads
+  *    as "the metrics argue". So such metrics are cut off BEFORE the call and
+  *    listed in `flatMetrics`.
  */
 export function metricAgreement(
   multi: ScenarioMultiRun,
@@ -1797,7 +1797,7 @@ export function metricAgreement(
   const okIds = anyRun.scenarios.filter((s) => s.issues.length === 0 && s.perRep.length > 0).map((s) => s.id);
   const n = okIds.length;
 
-  /** «выше — лучше» для всех метрик: время инвертируется, поток нет */
+    /** "higher is better" for all metrics: time is inverted, flow is not */
   const goodness = new Map<ScenarioMetricId, number[]>();
   const flat: ScenarioMetricId[] = [];
   const skipped: ScenarioMetricId[] = [];
@@ -1860,7 +1860,7 @@ export function metricAgreement(
   return { scenarios: n, pairs, minRho, medianRho, conflicts, flatMetrics: flat, unsupportedMetrics: skipped, text };
 }
 
-/** Один вход для UI: набор + настройки → вердикт по каждой метрике. */
+/** Single entry point for the UI: set + settings → verdict on each metric. */
 export function multiMetricReport(
   scenarios: readonly ScenarioSpec[],
   cfg: ScenarioRunCfg,
