@@ -1,67 +1,69 @@
 /**
- * Ф44, стык 1: «буфер — это запас». Очереди × запасы × деньги.
+ * Cross-discipline case 1: "a buffer is inventory". Queues × inventory × money.
  *
- * Один вопрос — сколько мест держать перед узлом — имеет ТРИ разных ответа в
- * зависимости от того, какой дисциплиной его решать, и эти ответы расходятся
- * не на проценты, а в разы. Это и есть предмет междисциплинарности: не сумма
- * блоков, а задача, где ответ из одной оптики измеримо хуже.
+ * One question — how many places to keep in front of a station — has THREE
+ * different answers depending on which discipline solves it, and those answers
+ * differ not by percent but by multiples. That is the point of
+ * cross-discipline work: not a sum of blocks, but a problem where the answer
+ * from a single lens is measurably worse.
  *
- * Три оптики:
- *  • ОЧЕРЕДИ — «поставь буфер, чтобы потери не превышали порога». Классическое
- *    инженерное требование, которое молчит о цене ожидания.
- *  • ЗАПАСЫ — «буфер есть страховой запас: покрой колебания за время
- *    обслуживания с заданным уровнем сервиса». Переносит логику склада на
- *    очередь и молчит о том, что заявка в буфере ждёт, а деталь на складе — нет.
- *  • ДЕНЬГИ — максимум прибыли: слот стоит за такт, отказ стоит штраф,
- *    ожидание оплачивают ВСЕ заявки, а не только отвергнутые.
+ * Three lenses:
+ *  • QUEUEING — "size the buffer so that loss stays under a threshold". The
+ *    classic engineering requirement, silent about the cost of waiting.
+ *  • INVENTORY — "a buffer is safety stock: cover demand fluctuations over the
+ *    service time at a given service level". Carries warehouse logic over to a
+ *    queue and ignores that a job in a buffer waits while a part on a shelf
+ *    does not.
+ *  • MONEY — maximum profit: a slot costs per unit time, a rejection costs a
+ *    penalty, and waiting is paid by ALL jobs, not only the rejected ones.
  *
- * **Главный урок, который здесь измеряется:** буфер не спасает от перегрузки,
- * он превращает потери в ожидание. Выгодно это или нет — решают цены, а не
- * физика (тот же вывод, что в Ф41 про ранг интервенций).
+ * **The main lesson measured here:** a buffer does not save you from overload;
+ * it turns loss into waiting. Whether that pays off is decided by prices, not
+ * by physics (the same conclusion as for the ranking of interventions).
  *
- * Замер, на котором построена фаза (`docs/plans/phase44-crossdisc.md`):
- * при дорогом ожидании оптика «очереди» теряет от 38% до 1225% прибыли и на
- * ρ=0.9 c=1 уводит систему в убыток; при дешёвом ожидании та же оптика теряет
- * 1.3–3.7%, а оптимум сдвигается ВВЕРХ. Расхождение задаётся ценами — если бы
- * оно держалось при любых ценах, это была бы ловушка, а не урок.
+ * The measurement this module is built on: with expensive waiting the
+ * "queueing" lens loses from 38% to 1225% of profit and at ρ=0.9, c=1 drives
+ * the system into a loss; with cheap waiting the same lens loses 1.3–3.7%, and
+ * the optimum shifts UP. The gap is set by prices — if it held at any prices,
+ * it would be a trap, not a lesson.
  */
 import { mmck } from './queues.js';
 import { sigmaDDLT, safetyStock, zForCycleServiceLevel } from './inventory.js';
 
 export interface BufferPrices {
-  /** выручка за обслуженную заявку */
+  /** revenue per served job */
   revenuePerUnit: number;
-  /** цена одного места буфера за единицу времени */
+  /** price of one buffer slot per unit time */
   costPerBufferSlot: number;
-  /** штраф за отвергнутую заявку */
+  /** penalty per rejected job */
   lostPenalty: number;
-  /** цена ожидания: платит КАЖДАЯ заявка в системе за единицу времени */
+  /** price of waiting: paid by EVERY job in the system per unit time */
   costOfDelayPerUnitTime: number;
-  /** цена прибора за единицу времени */
+  /** price of a server per unit time */
   costPerServer: number;
 }
 
 export interface BufferSystem {
   lambda: number;
   mu: number;
-  /** число приборов */
+  /** number of servers */
   c: number;
-  /** порог потерь для инженерной оптики (доля, напр. 0.01) */
+  /** loss threshold for the engineering lens (a share, e.g. 0.01) */
   lossTarget: number;
-  /** целевой уровень сервиса для складской оптики (доля, напр. 0.95) */
+  /** target service level for the inventory lens (a share, e.g. 0.95) */
   serviceTarget: number;
-  /** верхняя граница перебора K; за ней ответ считается недостижимым */
+  /** upper bound of the search over K; beyond it the answer counts as unreachable */
   maxK?: number;
 }
 
 export interface LensAnswer {
-  /** ёмкость системы K (приборы + места ожидания) */
+  /** system capacity K (servers + waiting places) */
   K: number;
-  /** прибыль за единицу времени при этом K */
+  /** profit per unit time at this K */
   profit: number;
-  /** доля потерь при этом K */
+  /** loss share at this K */
   loss: number;
-  /** среднее число заявок в системе */
+  /** mean number of jobs in the system */
   L: number;
 }
 
@@ -69,16 +71,16 @@ export interface BufferVerdict {
   byQueueing: LensAnswer | null;
   byInventory: LensAnswer;
   byMoney: LensAnswer;
-  /** во сколько обошлась однодисциплинарная оптика, % от оптимума */
+  /** what the single-discipline lens cost, % of the optimum */
   costOfQueueingLens: number | null;
   costOfInventoryLens: number;
-  /** оптика, давшая ответ ближе всех к оптимуму */
+  /** the lens whose answer is closest to the optimum */
   closest: 'queueing' | 'inventory';
 }
 
 const DEFAULT_MAX_K = 400;
 
-/** Прибыль за единицу времени при ёмкости K. */
+/** Profit per unit time at capacity K. */
 export function bufferProfit(sys: BufferSystem, K: number, p: BufferPrices): number {
   const r = mmck(sys.lambda, sys.mu, sys.c, K);
   const served = sys.lambda * (1 - r.pBlock);
@@ -98,9 +100,9 @@ function answerAt(sys: BufferSystem, K: number, p: BufferPrices): LensAnswer {
 }
 
 /**
- * Оптика ОЧЕРЕДЕЙ: минимальная ёмкость, при которой потери не выше порога.
- * `null`, если порог недостижим в пределах `maxK` — это честнее, чем вернуть
- * верхнюю границу перебора и выдать её за ответ.
+ * QUEUEING lens: the minimum capacity at which loss does not exceed the
+ * threshold. `null` if the threshold is unreachable within `maxK` — more
+ * honest than returning the search bound and passing it off as the answer.
  */
 export function capacityByQueueing(sys: BufferSystem): number | null {
   const maxK = sys.maxK ?? DEFAULT_MAX_K;
@@ -111,24 +113,24 @@ export function capacityByQueueing(sys: BufferSystem): number | null {
 }
 
 /**
- * Оптика ЗАПАСОВ: ёмкость как «средний спрос за время обслуживания плюс
- * страховой запас под целевой уровень сервиса».
+ * INVENTORY lens: capacity as "mean demand over the service time plus safety
+ * stock for the target service level".
  *
- * Здесь сознательно воспроизводится ошибка переноса: складская формула не знает,
- * что заявка в буфере ЖДЁТ и платит за ожидание, тогда как деталь на складе
- * просто лежит. Ошибка не в арифметике — она в том, что величина, которую
- * оптимизируют, другая.
+ * The transfer error is reproduced here on purpose: the warehouse formula does
+ * not know that a job in the buffer WAITS and pays for waiting, whereas a part
+ * in stock just sits there. The error is not in the arithmetic — the quantity
+ * being optimized is a different one.
  */
 export function capacityByInventory(sys: BufferSystem): number {
   const leadMean = 1 / sys.mu;
   const demandMean = sys.lambda;
-  const sigmaDemand = Math.sqrt(sys.lambda); // пуассоновский поток: σ² = λ
+  const sigmaDemand = Math.sqrt(sys.lambda); // Poisson arrivals: σ² = λ
   const sd = sigmaDDLT(leadMean, sigmaDemand, demandMean, 0);
   const ss = safetyStock(zForCycleServiceLevel(sys.serviceTarget), sd);
   return sys.c + Math.max(0, Math.ceil(demandMean * leadMean + ss));
 }
 
-/** Оптика ДЕНЕГ: ёмкость, максимизирующая прибыль. */
+/** MONEY lens: the capacity that maximizes profit. */
 export function capacityByMoney(sys: BufferSystem, p: BufferPrices): number {
   const maxK = sys.maxK ?? DEFAULT_MAX_K;
   let bestK = sys.c;
@@ -140,7 +142,7 @@ export function capacityByMoney(sys: BufferSystem, p: BufferPrices): number {
   return bestK;
 }
 
-/** Все три ответа сразу и цена каждой однодисциплинарной оптики. */
+/** All three answers at once and the cost of each single-discipline lens. */
 export function bufferThreeWays(sys: BufferSystem, p: BufferPrices): BufferVerdict {
   const kQ = capacityByQueueing(sys);
   const kI = capacityByInventory(sys);
@@ -168,28 +170,29 @@ export function bufferThreeWays(sys: BufferSystem, p: BufferPrices): BufferVerdi
   };
 }
 
-/** Цена, по которой ищется граница применимости инженерной оптики. */
+/** The price along which the applicability boundary of the engineering lens is searched. */
 export type PriceKnob = 'costOfDelayPerUnitTime' | 'costPerBufferSlot' | 'lostPenalty';
 
 /**
- * При каком значении цены инженерная оптика перестаёт быть верной.
+ * The price value at which the engineering lens stops being right.
  *
- * Это и есть «оправдание дисциплины»: правило «ставь буфер, пока потери выше
- * порога» не бессмысленно — оно **неявно предполагает определённое соотношение
- * цен**, и ровно при нём оптимально. Функция ищет бисекцией границу по одной
- * цене при фиксированных остальных: ниже неё потеря укладывается в допуск,
- * выше — нет.
+ * This is the "justification of the discipline": the rule "add buffer while
+ * loss is above the threshold" is not meaningless — it **implicitly assumes a
+ * certain price ratio**, and is optimal exactly at it. The function bisects
+ * for the boundary along one price with the others fixed: below it the loss is
+ * within tolerance, above it is not.
  *
- * Возвращает `null`, если на всём диапазоне оптика остаётся по одну сторону
- * допуска: молчаливо вернуть край перебора значило бы выдать границу поиска за
- * границу применимости.
+ * Returns `null` if the lens stays on one side of the tolerance over the whole
+ * range: silently returning the edge of the search would pass off a search
+ * bound as an applicability boundary.
  *
- * ⚠ Замер (Ф44) поймал ошибку атрибуции в первой редакции этого модуля: там
- * граница искалась только по цене ожидания, и эффект приписывался ей одной. На
- * деле буфер платит по ДВУМ независимым каналам — за слоты (постоянно, вне
- * зависимости от занятости) и за ожидание (каждой заявкой). При нулевой цене
- * ожидания и дорогих слотах инженерная оптика теряет 154%; при бесплатных
- * слотах и дорогом ожидании — 275%. Поэтому канал задаётся параметром `knob`.
+ * ⚠ Measurement caught an attribution error in the first version of this
+ * module: the boundary was searched only along the waiting price, and the
+ * effect was attributed to it alone. In fact a buffer pays through TWO
+ * independent channels — for slots (constantly, regardless of occupancy) and
+ * for waiting (by every job). With a zero waiting price and expensive slots
+ * the engineering lens loses 154%; with free slots and expensive waiting —
+ * 275%. Hence the channel is selected by the `knob` parameter.
  */
 export function priceWhereQueueingLensBecomesWrong(
   sys: BufferSystem,
@@ -204,7 +207,7 @@ export function priceWhereQueueingLensBecomesWrong(
   const atLo = lossAt(bounds.lo);
   const atHi = lossAt(bounds.hi);
   if (atLo === null || atHi === null) return null;
-  // граница существует, только если концы диапазона лежат по РАЗНЫЕ стороны допуска
+  // a boundary exists only if the ends of the range lie on DIFFERENT sides of the tolerance
   if (!(atLo <= tolerancePct && atHi > tolerancePct)) return null;
 
   let lo = bounds.lo;
@@ -219,15 +222,16 @@ export function priceWhereQueueingLensBecomesWrong(
 }
 
 /**
- * Соотношение цен, при котором инженерное правило совпадает с оптимумом.
+ * The price ratio at which the engineering rule coincides with the optimum.
  *
- * Здесь дисциплина оправдывает себя окончательно: правило «потери ≤ порога» —
- * не суеверие, а **скрытое утверждение о ценах**. Функция перебирает цену слота
- * при заданной цене ожидания и возвращает ту, при которой ответ инженерной
- * оптики точно совпадает с денежным (или ближе всего к нему).
+ * Here the discipline justifies itself completely: the rule "loss ≤ threshold"
+ * is not a superstition but a **hidden statement about prices**. The function
+ * scans the slot price at a given waiting price and returns the one at which
+ * the engineering lens's answer matches the money answer exactly (or comes
+ * closest to it).
  *
- * Замер: при `costOfDelayPerUnitTime = 0` и цене слота около 0.02 потеря падает
- * до 0.06%, то есть правило попадает в оптимум практически точно.
+ * Measured: at `costOfDelayPerUnitTime = 0` and a slot price around 0.02 the
+ * loss drops to 0.06%, i.e. the rule hits the optimum almost exactly.
  */
 export function slotPriceMatchingQueueingLens(
   sys: BufferSystem,

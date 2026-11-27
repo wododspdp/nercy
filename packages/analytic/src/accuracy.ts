@@ -1,13 +1,13 @@
 /**
- * Процентные метрики точности прогноза (корпус 2.11): MAPE и sMAPE.
- * Дополняют forecast.ts (mae/mase-семейство там НЕ дублируется).
- * Порядок аргументов: (actual, forecast) — как в формулах корпуса (y, ŷ).
+ * Percentage forecast-accuracy metrics: MAPE and sMAPE.
+ * They complement forecast.ts (the mae/mase family there is NOT duplicated).
+ * Argument order: (actual, forecast) — as in the reference formulas (y, ŷ).
  */
 
 /**
- * MAPE = (100/n)·Σ|y−ŷ|/|y|. Проценты. НЕ симметрична к перестановке y↔ŷ.
- * Не определена при y=0 → NaN (документированное поведение, не throw:
- * стиль mae() в forecast.ts — NaN на вырожденном входе).
+ * MAPE = (100/n)·Σ|y−ŷ|/|y|. In percent. NOT symmetric under swapping y↔ŷ.
+ * Undefined at y=0 → NaN (documented behaviour, not a throw: same style as
+ * mae() in forecast.ts — NaN on degenerate input).
  */
 export function mape(actual: readonly number[], forecast: readonly number[]): number {
   const n = Math.min(actual.length, forecast.length);
@@ -22,8 +22,8 @@ export function mape(actual: readonly number[], forecast: readonly number[]): nu
 }
 
 /**
- * sMAPE = (100/n)·Σ 2|y−ŷ|/(|y|+|ŷ|). Проценты, диапазон [0, 200].
- * Симметрична к перестановке y↔ŷ. Член с y=ŷ=0 считается 0 (конвенция).
+ * sMAPE = (100/n)·Σ 2|y−ŷ|/(|y|+|ŷ|). In percent, range [0, 200].
+ * Symmetric under swapping y↔ŷ. A term with y=ŷ=0 counts as 0 (convention).
  */
 export function smape(actual: readonly number[], forecast: readonly number[]): number {
   const n = Math.min(actual.length, forecast.length);

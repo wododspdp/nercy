@@ -1,52 +1,57 @@
 /**
- * Ф47 — A/B-тестирование: мощность, подглядывание, множественность, хвост, деньги.
+ * A/B testing: power, peeking, multiplicity, tail, money.
  *
- * ── Зачем этот модуль, если статистика уже есть ─────────────────────────────
+ * ── Why this module exists when the statistics are already there ────────────
  *
- * В проекте уже живут интервалы (`inference.ts`), SPC с ARL и ложными тревогами
- * (`spc.ts`) и симулятор, который умеет порождать данные с ИЗВЕСТНОЙ истиной.
- * A/B-тест — это ровно та же машинерия, повёрнутая в сторону решения «катить или
- * не катить». Новое здесь не «посчитай p-value», а пять мест, где ошибаются:
+ * The project already has intervals (`inference.ts`), SPC with ARL and false
+ * alarms (`spc.ts`) and a simulator that can generate data with a KNOWN truth.
+ * An A/B test is exactly the same machinery turned towards the "ship or do not
+ * ship" decision. What is new here is not "compute a p-value" but five places
+ * where people go wrong:
  *
- *  1. МОЩНОСТЬ. «Не значимо» — это не «эффекта нет», это «мы бы его и не увидели».
- *     При базовой конверсии 10% и приросте в 1 п.п. тест на 1000 наблюдений в
- *     группе имеет мощность ≈16% — то есть в пяти случаях из шести реальный
- *     эффект будет объявлен отсутствующим.
- *  2. ПОДГЛЯДЫВАНИЕ. Остановка «как только стало значимо» превращает номинальные
- *     5% в десятки процентов. Число замерено симуляцией, см. `PEEKING_TYPE_I`.
- *  3. МНОЖЕСТВЕННОСТЬ. 20 метрик при α=0.05 дают 64.2% шанса, что хотя бы одна
- *     «значима» просто так. Поправки чинят это ценой мощности — цена считается.
- *  4. ХВОСТ ≠ СРЕДНЕЕ. Конверсия — доля, время отклика — распределение с хвостом.
- *     При cv≈2 t-критерий по средним и сравнение p95 систематически расходятся:
- *     среднее молчит, хвост кричит (и наоборот). Это стык A/B с очередями.
- *  5. ЗНАЧИМО ≠ ВЫГОДНО. Эффект может быть достоверным и при этом не окупать
- *     внедрение. Проверка идёт на ГРАНИЦАХ интервала эффекта (правило Ф41),
- *     а не по точечной оценке.
+ *  1. POWER. "Not significant" does not mean "no effect"; it means "we would
+ *     not have seen it anyway". With a 10% baseline conversion and a 1 pp lift,
+ *     a test with 1000 observations per arm has a power of ≈16% — in five cases
+ *     out of six a real effect is declared absent.
+ *  2. PEEKING. Stopping "as soon as it is significant" turns the nominal 5%
+ *     into tens of percent. The number is measured by simulation, see
+ *     `PEEKING_TYPE_I`.
+ *  3. MULTIPLICITY. 20 metrics at α=0.05 give a 64.2% chance that at least one
+ *     is "significant" by chance. Corrections fix this at the cost of power —
+ *     and that cost is computed.
+ *  4. TAIL ≠ MEAN. Conversion is a proportion; response time is a distribution
+ *     with a tail. At cv≈2 the t-test on means and a p95 comparison diverge
+ *     systematically: the mean is silent while the tail screams (and vice
+ *     versa). This is where A/B meets queueing.
+ *  5. SIGNIFICANT ≠ PROFITABLE. An effect can be reliable and still not pay
+ *     for the rollout. The check is made at the BOUNDS of the effect interval,
+ *     not at the point estimate.
  *
- * ── Анти-циркулярность ──────────────────────────────────────────────────────
+ * ── Anti-circularity ────────────────────────────────────────────────────────
  *
- * Мощность и уровень ложных срабатываний НЕЛЬЗЯ проверять той же формулой,
- * которая их считает. Поэтому здесь есть второй, независимый маршрут:
- * `simulatePowerProportion` тянет ЧЕСТНЫЕ бернуллиевские наблюдения (по одному
- * броску на посетителя, без нормального приближения) и считает долю прогонов,
- * где тест сработал. Расхождение формулы и симуляции — измеряемая величина,
- * названная в тестах числом, а не спрятанная в допуск.
+ * Power and the false-positive rate MUST NOT be checked with the same formula
+ * that computes them. Hence a second, independent route:
+ * `simulatePowerProportion` draws HONEST Bernoulli observations (one draw per
+ * visitor, no normal approximation) and counts the share of runs where the
+ * test fired. The gap between formula and simulation is a measured quantity,
+ * stated as a number in the tests rather than hidden in a tolerance.
  *
- * То же с распределением Стьюдента: `tCdf` считается через неполную бета-функцию
- * (непрерывная дробь), а сверяется с ОПУБЛИКОВАННОЙ таблицей `tCritical95` из
- * `stats.ts` — два независимых источника одной истины.
+ * The same holds for the Student distribution: `tCdf` is computed via the
+ * incomplete beta function (continued fraction) and checked against the
+ * PUBLISHED table `tCritical95` from `stats.ts` — two independent sources of
+ * one truth.
  */
 import { normCdf } from './spc.js';
 import { normInv } from './newsvendor.js';
 import { mean, sampleVariance, quantileUnsorted, type Interval } from './stats.js';
 import { npv, cashFlowPayback } from './finance.js';
 
-/* ═══════════════════════ 0. вспомогательное: t-распределение ═══════════════════════ */
+/* ═══════════════════════ 0. helpers: t-distribution ═══════════════════════ */
 
 /**
- * ln Γ(x) — Ланцош (g=7). Дубль того, что лежит приватно в `inference.ts`.
- * Дублируется намеренно: там он приватен, а тащить его наружу ради одного
- * модуля — расширять публичный контракт без нужды. Точность ~1e-15.
+ * ln Γ(x) — Lanczos (g=7). A copy of the private function in `inference.ts`.
+ * Duplicated on purpose: exporting it for a single module would widen the
+ * public contract needlessly. Accuracy ~1e-15.
  */
 function lnGamma(x: number): number {
   const g = 7;
@@ -63,7 +68,7 @@ function lnGamma(x: number): number {
   return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(a);
 }
 
-/** Непрерывная дробь для неполной бета-функции (Numerical Recipes, betacf). */
+/** Continued fraction for the incomplete beta function (Numerical Recipes, betacf). */
 function betaContinuedFraction(a: number, b: number, x: number): number {
   const tiny = 1e-300;
   const qab = a + b;
@@ -96,7 +101,7 @@ function betaContinuedFraction(a: number, b: number, x: number): number {
   return h;
 }
 
-/** Регуляризованная неполная бета I_x(a,b). */
+/** Regularized incomplete beta I_x(a,b). */
 export function incompleteBeta(x: number, a: number, b: number): number {
   if (!(x >= 0 && x <= 1)) return NaN;
   if (x === 0) return 0;
@@ -112,9 +117,9 @@ export function incompleteBeta(x: number, a: number, b: number): number {
 }
 
 /**
- * CDF распределения Стьюдента с `df` степенями свободы.
- * Маршрут: I_x(df/2, 1/2) при x = df/(df + t²) — независим от таблицы
- * `tCritical95` в `stats.ts`, поэтому их совпадение — настоящая сверка.
+ * CDF of the Student distribution with `df` degrees of freedom.
+ * Route: I_x(df/2, 1/2) at x = df/(df + t²) — independent of the `tCritical95`
+ * table in `stats.ts`, so their agreement is a real cross-check.
  */
 export function tCdf(t: number, df: number): number {
   if (!(df > 0) || !Number.isFinite(t)) return NaN;
@@ -123,7 +128,7 @@ export function tCdf(t: number, df: number): number {
   return t > 0 ? 1 - half : half;
 }
 
-/** Квантиль Стьюдента: такое t, что tCdf(t, df) = p. Бисекция (CDF монотонна). */
+/** Student quantile: the t such that tCdf(t, df) = p. Bisection (the CDF is monotone). */
 export function tQuantile(p: number, df: number): number {
   if (!(df > 0) || !(p > 0 && p < 1)) return NaN;
   let lo = -1e3;
@@ -136,36 +141,36 @@ export function tQuantile(p: number, df: number): number {
   return (lo + hi) / 2;
 }
 
-/** Двусторонний z-критический для уровня α: z_{1−α/2}. */
+/** Two-sided critical z for level α: z_{1−α/2}. */
 export function zTwoSided(alpha: number): number {
   if (!(alpha > 0 && alpha < 1)) throw new Error('zTwoSided: α в (0,1)');
   return normInv(1 - alpha / 2);
 }
 
-/* ═══════════════════════ 1. доли: тест, интервалы ═══════════════════════ */
+/* ═══════════════════════ 1. proportions: test, intervals ═══════════════════════ */
 
 export interface ProportionTestResult {
-  /** наблюдённая доля контроля */
+  /** observed control proportion */
   pControl: number;
-  /** наблюдённая доля варианта */
+  /** observed treatment proportion */
   pTreatment: number;
-  /** абсолютная разница долей (вариант − контроль) */
+  /** absolute difference of proportions (treatment − control) */
   diff: number;
-  /** относительный прирост, доля от базы (NaN при нулевой базе) */
+  /** relative lift as a fraction of the baseline (NaN at a zero baseline) */
   relativeLift: number;
   z: number;
   pValue: number;
   significant: boolean;
-  /** интервал на РАЗНИЦЕ долей (Ньюкомб, см. `diffProportionCiNewcombe`) */
+  /** interval on the DIFFERENCE of proportions (Newcombe, see `diffProportionCiNewcombe`) */
   diffCi: Interval;
 }
 
 /**
- * Двусторонний z-тест разницы двух долей с ОБЪЕДИНЁННОЙ оценкой дисперсии
- * (стандартный вариант при H₀: p₁ = p₂).
+ * Two-sided z-test for the difference of two proportions with a POOLED
+ * variance estimate (the standard form under H₀: p₁ = p₂).
  *
- * Возвращает и интервал на разнице — потому что «значимо/не значимо» без
- * величины эффекта не решение, а лампочка.
+ * Also returns an interval on the difference — because "significant / not
+ * significant" without an effect size is an indicator light, not a decision.
  */
 export function proportionZTest(
   xControl: number, nControl: number,
@@ -192,8 +197,8 @@ export function proportionZTest(
 }
 
 /**
- * Интервал Уилсона (score) для одной доли. В отличие от Вальда не схлопывается
- * при x=0 или x=n и держит номинальное покрытие на малых n.
+ * Wilson (score) interval for a single proportion. Unlike Wald it does not
+ * collapse at x=0 or x=n and keeps nominal coverage at small n.
  */
 export function wilsonCi(x: number, n: number, level = 0.95): Interval {
   if (!(n > 0)) return { lo: NaN, hi: NaN };
@@ -206,7 +211,7 @@ export function wilsonCi(x: number, n: number, level = 0.95): Interval {
   return { lo: Math.max(0, center - half), hi: Math.min(1, center + half) };
 }
 
-/** Интервал Вальда на разнице долей — тот, который все пишут и который течёт. */
+/** Wald interval on the difference of proportions — the one everybody uses, and which under-covers. */
 export function diffProportionCiWald(
   x1: number, n1: number, x2: number, n2: number, level = 0.95,
 ): Interval {
@@ -218,12 +223,12 @@ export function diffProportionCiWald(
 }
 
 /**
- * Гибридный score-интервал Ньюкомба на разнице долей: границы собираются из
- * ВИЛСОНОВСКИХ интервалов каждой доли.
+ * Newcombe's hybrid score interval on the difference of proportions: the
+ * bounds are assembled from the WILSON intervals of each proportion.
  *
- * Зачем второй маршрут: интервал Вальда при малых долях (а конверсии почти всегда
- * малы) систематически у́же номинала — замер в тестах называет насколько.
- * Ньюкомб держит покрытие и на p≈0.02, и на n≈200.
+ * Why a second route: at small proportions (and conversions are almost always
+ * small) the Wald interval is systematically narrower than nominal — the
+ * tests measure by how much. Newcombe keeps coverage at both p≈0.02 and n≈200.
  */
 export function diffProportionCiNewcombe(
   x1: number, n1: number, x2: number, n2: number, level = 0.95,
@@ -237,23 +242,23 @@ export function diffProportionCiNewcombe(
   return { lo, hi };
 }
 
-/* ═══════════════════════ 2. мощность и MDE ═══════════════════════ */
+/* ═══════════════════════ 2. power and MDE ═══════════════════════ */
 
 /**
- * Мощность двустороннего теста двух долей при размере `nPerArm` в каждой группе:
+ * Power of the two-sided test of two proportions with `nPerArm` in each arm:
  *
  *   power = Φ( (|δ|·√n − z_{1−α/2}·√(2·p̄·q̄)) / √(p₀q₀ + p₁q₁) ),  p̄ = (p₀+p₁)/2.
  *
- * Формула нормального приближения (дисперсия под H₀ — объединённая, под H₁ —
- * раздельная). Её ПРАВДИВОСТЬ проверяется симуляцией, а не верой:
- * см. `simulatePowerProportion` и тесты.
+ * A normal-approximation formula (pooled variance under H₀, separate under
+ * H₁). Its CORRECTNESS is checked by simulation, not taken on faith:
+ * see `simulatePowerProportion` and the tests.
  */
 export function powerProportion(
   pControl: number, pTreatment: number, nPerArm: number, alpha = 0.05,
 ): number {
   if (!(nPerArm > 0)) return NaN;
   const delta = Math.abs(pTreatment - pControl);
-  if (delta === 0) return alpha; // при нулевом эффекте «мощность» = уровень значимости
+  if (delta === 0) return alpha; // at zero effect "power" = the significance level
   const pBar = (pControl + pTreatment) / 2;
   const sdNull = Math.sqrt(2 * pBar * (1 - pBar));
   const sdAlt = Math.sqrt(pControl * (1 - pControl) + pTreatment * (1 - pTreatment));
@@ -263,12 +268,12 @@ export function powerProportion(
 }
 
 /**
- * Размер выборки НА ГРУППУ для обнаружения абсолютного эффекта `absoluteMde`:
+ * Sample size PER ARM to detect the absolute effect `absoluteMde`:
  *
  *   n = ⌈ [z_{1−α/2}·√(2p̄q̄) + z_power·√(p₀q₀ + p₁q₁)]² / δ² ⌉
  *
- * Пруф внешним якорем: p₀=0.10, δ=0.02, α=0.05, power=0.80 → 3841 на группу —
- * совпадает со стандартными калькуляторами размера выборки.
+ * External anchor: p₀=0.10, δ=0.02, α=0.05, power=0.80 → 3841 per arm —
+ * matches standard sample-size calculators.
  */
 export function sampleSizePerArmProportion(
   pControl: number, absoluteMde: number, alpha = 0.05, power = 0.8,
@@ -284,12 +289,13 @@ export function sampleSizePerArmProportion(
 }
 
 /**
- * Обратная задача: какой минимальный эффект (абсолютный) ловится с заданной
- * мощностью при УЖЕ имеющемся размере выборки. Бисекция по δ — `powerProportion`
- * монотонно растёт по δ.
+ * The inverse problem: the minimum (absolute) effect detectable with the given
+ * power at the sample size ALREADY available. Bisection on δ — `powerProportion`
+ * increases monotonically in δ.
  *
- * Это то самое число, которого не хватает при выводе «эффекта нет»: если MDE
- * дизайна 3 п.п., а бизнес ждал 1 п.п., тест не мог ответить на вопрос в принципе.
+ * This is the number missing from a "no effect" conclusion: if the design's
+ * MDE is 3 pp and the business expected 1 pp, the test could not have answered
+ * the question at all.
  */
 export function mdeProportion(
   pControl: number, nPerArm: number, alpha = 0.05, power = 0.8,
@@ -306,14 +312,14 @@ export function mdeProportion(
   return (lo + hi) / 2;
 }
 
-/** Мощность двустороннего теста РАЗНИЦЫ СРЕДНИХ при известном σ (общем). */
+/** Power of the two-sided test of a DIFFERENCE OF MEANS with a known (common) σ. */
 export function powerMean(delta: number, sd: number, nPerArm: number, alpha = 0.05): number {
   if (!(nPerArm > 0) || !(sd > 0)) return NaN;
   const ncp = (Math.abs(delta) * Math.sqrt(nPerArm)) / (sd * Math.SQRT2);
   return normCdf(ncp - zTwoSided(alpha));
 }
 
-/** Размер выборки на группу для разницы средних: n = 2(z_{1−α/2}+z_power)²σ²/δ². */
+/** Sample size per arm for a difference of means: n = 2(z_{1−α/2}+z_power)²σ²/δ². */
 export function sampleSizePerArmMean(
   delta: number, sd: number, alpha = 0.05, power = 0.8,
 ): number {
@@ -322,14 +328,14 @@ export function sampleSizePerArmMean(
   return Math.ceil((2 * k * k * sd * sd) / (delta * delta));
 }
 
-/* ═══════════════════════ 3. средние с хвостом: Уэлч ═══════════════════════ */
+/* ═══════════════════════ 3. means with a tail: Welch ═══════════════════════ */
 
 export interface WelchResult {
   meanControl: number;
   meanTreatment: number;
   diff: number;
   t: number;
-  /** степени свободы Уэлча–Саттертуэйта (дробные) */
+  /** Welch–Satterthwaite degrees of freedom (fractional) */
   df: number;
   pValue: number;
   significant: boolean;
@@ -337,12 +343,12 @@ export interface WelchResult {
 }
 
 /**
- * Критерий Уэлча (двухвыборочный t без предположения о равных дисперсиях).
+ * Welch's test (two-sample t without the equal-variance assumption).
  *
- * Именно его применяют к временам отклика — и именно там он врёт: при cv≈2
- * распределение скошено, среднее оценивается плохо, а операционно важен хвост.
- * Функция честно считает то, что её просят, а расхождение с p95 показывает
- * `compareTailAndMean`.
+ * This is the test usually applied to response times — and exactly where it
+ * misleads: at cv≈2 the distribution is skewed, the mean is estimated poorly,
+ * and operationally the tail is what matters. The function computes what it is
+ * asked for; the divergence from p95 is shown by `compareTailAndMean`.
  */
 export function welchTTest(
   control: readonly number[], treatment: readonly number[], alpha = 0.05,
@@ -378,56 +384,58 @@ export function welchTTest(
   };
 }
 
-/* ═══════════════════════ 4. множественные сравнения ═══════════════════════ */
+/* ═══════════════════════ 4. multiple comparisons ═══════════════════════ */
 
 /**
- * Вероятность ХОТЯ БЫ ОДНОГО ложного срабатывания среди m независимых проверок:
- * FWER = 1 − (1−α)^m. При m=20, α=0.05 это 0.641514 — то самое «проверяешь 20
- * метрик, одна значима просто так».
+ * Probability of AT LEAST ONE false positive among m independent tests:
+ * FWER = 1 − (1−α)^m. At m=20, α=0.05 it is 0.641514 — the familiar "check 20
+ * metrics and one is significant by chance".
  *
- * ⚠ Независимость — допущение. Метрики продукта коррелированы, и тогда реальный
- * FWER НИЖЕ этой границы. Число здесь — верхняя оценка для независимого случая,
- * и симуляция в тестах гоняет именно независимый случай, чтобы сверять яблоки с
- * яблоками. Наивная сумма маргинальных вероятностей m·α (0.05·20 = 1.0) завышает:
- * в этом проекте такая подмена уже ловилась на ARL (завышала в 1.73×).
+ * ⚠ Independence is an assumption. Product metrics are correlated, and then
+ * the real FWER is BELOW this bound. The number here is an upper estimate for
+ * the independent case, and the simulation in the tests runs exactly that
+ * case, to compare like with like. The naive sum of marginal probabilities m·α
+ * (0.05·20 = 1.0) overstates; the same substitution overstated ARL-based
+ * false-alarm rates by 1.73× elsewhere in this project.
  */
 export function familywiseErrorRate(m: number, alpha = 0.05): number {
   if (!(m >= 1)) return NaN;
   return 1 - (1 - alpha) ** m;
 }
 
-/** Порог Бонферрони: α/m. */
+/** Bonferroni threshold: α/m. */
 export function bonferroniAlpha(m: number, alpha = 0.05): number {
   if (!(m >= 1)) return NaN;
   return alpha / m;
 }
 
-/** Бонферрони: отвергаем H₀ там, где p < α/m. */
+/** Bonferroni: reject H₀ where p < α/m. */
 export function bonferroniReject(pValues: readonly number[], alpha = 0.05): boolean[] {
   const thr = bonferroniAlpha(pValues.length, alpha);
   return pValues.map((p) => p < thr);
 }
 
-/** Хольм (step-down): равномерно мощнее Бонферрони при том же контроле FWER. */
+/** Holm (step-down): uniformly more powerful than Bonferroni with the same FWER control. */
 export function holmReject(pValues: readonly number[], alpha = 0.05): boolean[] {
   const m = pValues.length;
   const order = pValues.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
   const out = new Array<boolean>(m).fill(false);
   for (let k = 0; k < m; k++) {
     if (order[k]!.p < alpha / (m - k)) out[order[k]!.i] = true;
-    else break; // step-down: как только не отвергли — дальше не отвергаем
+    else break; // step-down: once one is not rejected, nothing after it is rejected
   }
   return out;
 }
 
 /**
- * Бенджамини–Хохберг: контроль ДОЛИ ЛОЖНЫХ среди отвергнутых (FDR), а не
- * вероятности хотя бы одной ошибки. Отвергаем p_(k) при p_(k) ≤ k·α/m,
- * до максимального такого k включительно.
+ * Benjamini–Hochberg: controls the SHARE OF FALSE discoveries among the
+ * rejected (FDR), not the probability of at least one error. Reject p_(k) when
+ * p_(k) ≤ k·α/m, up to and including the largest such k.
  *
- * Разница с Бонферрони содержательная: FWER бережёт от «хоть одной» ошибки и
- * потому дорог по мощности; FDR допускает α-долю мусора среди находок и потому
- * дешевле. Что выбирать — вопрос цены ошибки, а не вкуса.
+ * The difference from Bonferroni is substantive: FWER guards against "even
+ * one" error and is therefore expensive in power; FDR tolerates an α share of
+ * junk among the discoveries and is therefore cheaper. Which to choose depends
+ * on the cost of an error, not on taste.
  */
 export function benjaminiHochbergReject(pValues: readonly number[], alpha = 0.05): boolean[] {
   const m = pValues.length;
@@ -440,19 +448,19 @@ export function benjaminiHochbergReject(pValues: readonly number[], alpha = 0.05
 }
 
 export interface CorrectionCost {
-  /** мощность без поправки */
+  /** power without correction */
   powerPlain: number;
-  /** мощность при пороге α/m */
+  /** power at threshold α/m */
   powerBonferroni: number;
-  /** потеря мощности в процентных пунктах */
+  /** power loss in percentage points */
   lossPp: number;
-  /** во сколько раз надо увеличить выборку, чтобы вернуть исходную мощность */
+  /** factor by which the sample must grow to restore the original power */
   sampleSizeFactor: number;
 }
 
 /**
- * ЦЕНА поправки на множественность в мощности — то, о чём молчат, советуя
- * «просто раздели α на число метрик».
+ * The COST of a multiplicity correction in power — the part left unsaid by the
+ * advice "just divide α by the number of metrics".
  */
 export function correctionCost(
   pControl: number, pTreatment: number, nPerArm: number, m: number, alpha = 0.05,
@@ -470,24 +478,24 @@ export function correctionCost(
   };
 }
 
-/* ═══════════════════════ 5. подглядывание ═══════════════════════ */
+/* ═══════════════════════ 5. peeking ═══════════════════════ */
 
 /**
- * Один прогон последовательного теста: `looks` равномерных проверок по мере
- * накопления данных. Статистика моделируется как Z_k = S_k/√k, где S_k — сумма
- * k независимых стандартных приращений информации (броуновский мост накопления —
- * ровно та модель, из которой получается классическая таблица повторных
- * проверок значимости).
+ * One run of a sequential test: `looks` evenly spaced checks as data
+ * accumulates. The statistic is modelled as Z_k = S_k/√k, where S_k is the sum
+ * of k independent standard information increments (the Brownian accumulation
+ * model — exactly the one that yields the classic table of repeated
+ * significance tests).
  *
- * `driftPerLook` — эффект в единицах стандартного приращения: 0 = никакого
- * эффекта (A/A), >0 = реальный эффект.
+ * `driftPerLook` is the effect in units of a standard increment: 0 = no effect
+ * (A/A), >0 = a real effect.
  */
 export interface SequentialRun {
-  /** номер проверки (1-based), на которой впервые перешли порог; null — не перешли */
+  /** look number (1-based) at which the threshold was first crossed; null — never crossed */
   stoppedAt: number | null;
-  /** значение статистики в момент остановки (или на последней проверке) */
+  /** value of the statistic at the stop (or at the last look) */
   zAtStop: number;
-  /** значение статистики на ПОСЛЕДНЕЙ проверке (то, что увидели бы, досидев) */
+  /** value of the statistic at the LAST look (what would be seen by waiting to the end) */
   zFinal: number;
 }
 
@@ -518,9 +526,9 @@ export function runSequentialTest(
 }
 
 /**
- * ЗАМЕР доли ложных срабатываний при `looks` подглядываниях (A/A, эффекта нет).
- * Возвращаемое число — не формула, а частота: доля прогонов, где хоть раз
- * перешли порог.
+ * MEASUREMENT of the false-positive rate with `looks` peeks (A/A, no effect).
+ * The returned number is a frequency, not a formula: the share of runs that
+ * crossed the threshold at least once.
  */
 export function simulatePeeking(
   looks: number, runs: number, rng: () => number, alpha = 0.05,
@@ -533,19 +541,19 @@ export function simulatePeeking(
 }
 
 /**
- * ЗАМЕРЕННАЯ таблица: доля ложных срабатываний при K подглядываниях, α=0.05.
+ * MEASURED table: false-positive rate with K peeks, α=0.05.
  *
- * Числа получены `simulatePeeking(K, 200000, mulberry32(20260729 + K))` — то есть
- * СИМУЛЯЦИЕЙ, а не формулой. Стандартная ошибка при 200k прогонах ≈0.0008, то
- * есть четвёртый знак уже шум.
+ * The numbers come from `simulatePeeking(K, 200000, mulberry32(20260729 + K))`
+ * — i.e. from SIMULATION, not a formula. The standard error at 200k runs is
+ * ≈0.0008, so the fourth digit is already noise.
  *
- * ГЛАВНОЕ ЧИСЛО: при 30 ежедневных подглядываниях за 5%-ный порог переходят
- * **28.1%** прогонов, где никакого эффекта нет. Это в 5.6 раза больше объявленного.
+ * THE KEY NUMBER: with 30 daily peeks, **28.1%** of runs with no effect at all
+ * cross the 5% threshold. That is 5.6 times the declared level.
  *
- * Сверка с внешним источником: классическая таблица повторных проверок значимости
- * (Armitage, McPherson & Rowe, JRSS-A 1969) даёт 1→0.05, 2→0.083, 3→0.107,
- * 4→0.126, 5→0.142, 10→0.193, 20→0.246. Наш замер отличается не более чем на
- * 0.2 п.п. на всех точках — два независимых источника одной истины сошлись.
+ * Check against an external source: the classic table of repeated significance
+ * tests (Armitage, McPherson & Rowe, JRSS-A 1969) gives 1→0.05, 2→0.083,
+ * 3→0.107, 4→0.126, 5→0.142, 10→0.193, 20→0.246. Our measurement differs by at
+ * most 0.2 pp at every point — two independent sources of one truth agree.
  */
 export const PEEKING_TYPE_I: readonly { looks: number; rate: number }[] = [
   { looks: 1, rate: 0.04979 },
@@ -562,9 +570,10 @@ export const PEEKING_TYPE_I: readonly { looks: number; rate: number }[] = [
 ];
 
 /**
- * Доля ложных срабатываний при K подглядываниях — интерполяция ЗАМЕРЕННОЙ
- * таблицы (линейно по log K: рост α с числом проверок близок к логарифмическому).
- * За правым краем таблицы экстраполируем тем же наклоном.
+ * False-positive rate with K peeks — interpolation of the MEASURED table
+ * (linear in log K: the growth of α with the number of looks is close to
+ * logarithmic). Beyond the right edge of the table we extrapolate with the
+ * same slope.
  */
 export function peekingTypeIRate(looks: number): number {
   if (!(looks >= 1)) return NaN;
@@ -588,23 +597,24 @@ export function peekingTypeIRate(looks: number): number {
 }
 
 /**
- * Во сколько раз подглядывание раздувает объявленный уровень значимости.
- * При 30 ежедневных проверках и номинальных 5% это ≈5.6×.
+ * How many times peeking inflates the declared significance level.
+ * With 30 daily looks and a nominal 5% it is ≈5.6×.
  */
 export function peekingInflation(looks: number, alpha = 0.05): number {
   return peekingTypeIRate(looks) / alpha;
 }
 
-/* ═══════════════════════ 6. честная генерация данных ═══════════════════════ */
+/* ═══════════════════════ 6. honest data generation ═══════════════════════ */
 
 /**
- * Бернуллиевская выборка: `n` независимых бросков с вероятностью `p`.
+ * Bernoulli sample: `n` independent draws with probability `p`.
  *
- * До n=2000 бросаем ЧЕСТНО, по одному на наблюдение. Это принципиально для
- * анти-циркулярности: если бы мы порождали число успехов нормальным
- * приближением, симуляция разделяла бы допущение с проверяемой формулой и
- * «подтверждала» бы её тавтологически. Выше 2000 — нормальное приближение
- * (документировано); проверки мощности в тестах держатся ниже этого порога.
+ * Up to n=2000 we draw HONESTLY, one draw per observation. This is essential
+ * for anti-circularity: if the number of successes were generated by a normal
+ * approximation, the simulation would share an assumption with the formula
+ * under test and "confirm" it tautologically. Above 2000 a normal
+ * approximation is used (documented); the power checks in the tests stay
+ * below that threshold.
  */
 export function binomialSample(n: number, p: number, rng: () => number): number {
   if (!(n > 0)) return 0;
@@ -621,12 +631,12 @@ export function binomialSample(n: number, p: number, rng: () => number): number 
 }
 
 /**
- * ЗАМЕР мощности: `runs` честных A/B-прогонов с ИЗВЕСТНОЙ истиной,
- * доля тех, где тест объявил значимость.
+ * MEASUREMENT of power: `runs` honest A/B runs with a KNOWN truth, and the
+ * share of those where the test declared significance.
  *
- * При pTreatment = pControl это замер уровня ЛОЖНЫХ срабатываний (должен
- * получиться ≈α, и отклонение — находка о качестве нормального приближения,
- * а не повод крутить допуск).
+ * With pTreatment = pControl this measures the FALSE-positive rate (it should
+ * come out ≈α; a deviation is a finding about the quality of the normal
+ * approximation, not a reason to adjust the tolerance).
  */
 export function simulatePowerProportion(
   pControl: number, pTreatment: number, nPerArm: number,
@@ -641,19 +651,19 @@ export function simulatePowerProportion(
   return hits / runs;
 }
 
-/** Параметры логнормали по заданным среднему и cv. */
+/** Lognormal parameters from a given mean and cv. */
 export function lognormalParams(meanValue: number, cv: number): { mu: number; sigma: number } {
   const s2 = Math.log(1 + cv * cv);
   return { mu: Math.log(meanValue) - s2 / 2, sigma: Math.sqrt(s2) };
 }
 
-/** Теоретический квантиль логнормали с заданными средним и cv. */
+/** Theoretical quantile of a lognormal with the given mean and cv. */
 export function lognormalQuantile(meanValue: number, cv: number, q: number): number {
   const { mu, sigma } = lognormalParams(meanValue, cv);
   return Math.exp(mu + sigma * normInv(q));
 }
 
-/** Выборка из логнормали с заданными средним и cv. */
+/** Sample from a lognormal with the given mean and cv. */
 export function sampleLognormal(
   meanValue: number, cv: number, n: number, rng: () => number,
 ): number[] {
@@ -663,12 +673,12 @@ export function sampleLognormal(
   return out;
 }
 
-/* ═══════════════════════ 6b. сценарий «тело против хвоста» ═══════════════════════ */
+/* ═══════════════════════ 6b. the "body versus tail" scenario ═══════════════════════ */
 
 /**
- * Сценарий изменения, которое двигает ТЕЛО и ХВОСТ в РАЗНЫЕ стороны:
- * доля `missShare` наблюдений получает добавку `penalty` (промах кэша, ретрай,
- * таймаут), остальные ускоряются в `bodyFactor` раз.
+ * Scenario of a change that moves the BODY and the TAIL in OPPOSITE directions:
+ * a share `missShare` of observations gets an additive `penalty` (cache miss,
+ * retry, timeout), the rest are sped up by a factor of `bodyFactor`.
  */
 export interface TailScenario {
   bodyFactor: number;
@@ -677,20 +687,22 @@ export interface TailScenario {
 }
 
 /**
- * Подбирает `bodyFactor` так, чтобы СРЕДНЕЕ не изменилось вовсе:
+ * Picks `bodyFactor` so that the MEAN does not change at all:
  *   (1−q)·f·m + q·(m + c) = m  ⇒  f = (1 − q·(1 + c/m)) / (1 − q).
  *
- * ⚠ ЗАМЕР ОПРОВЕРГ ОЧЕВИДНУЮ ПОСТАНОВКУ. Первая редакция строила расхождение
- * среднего и p95 через МУЛЬТИПЛИКАТИВНОЕ загрязнение хвоста (5% наблюдений ×2.5).
- * Расхождения не вышло: при cv≈2 такое загрязнение поднимает и среднее (+7.6%),
- * и p95 (+8.2%) практически ОДИНАКОВО — оба критерия говорят одно и то же и оба
- * одинаково слепы. Тяжёлый хвост сам по себе среднее и квантиль не разводит.
+ * ⚠ MEASUREMENT REFUTED THE OBVIOUS SETUP. The first version built the
+ * mean-vs-p95 divergence through MULTIPLICATIVE tail contamination (5% of
+ * observations ×2.5). No divergence appeared: at cv≈2 such contamination
+ * raises the mean (+7.6%) and p95 (+8.2%) almost EQUALLY — both tests say the
+ * same thing and both are equally blind. A heavy tail alone does not separate
+ * the mean from the quantile.
  *
- * Разводит их только НЕПРОПОРЦИОНАЛЬНОЕ изменение: тело в одну сторону, хвост в
- * другую. Это ровно паттерн кэша/ретраев — «медиана улучшилась на 35%, p95 вырос
- * в 1.5 раза, среднее не сдвинулось». Замер: при q=0.08, c=5·m истинное среднее
- * ×1.001, медиана ×0.65, p95 ×1.49; t-критерий по средним объявляет изменение в
- * 6% прогонов (то есть на уровне шума), сравнение p95 — в 60%.
+ * Only a DISPROPORTIONATE change separates them: the body one way, the tail
+ * the other. This is exactly the cache/retry pattern — "the median improved by
+ * 35%, p95 grew 1.5×, the mean did not move". Measured: at q=0.08, c=5·m the
+ * true mean is ×1.001, the median ×0.65, p95 ×1.49; the t-test on means
+ * declares a change in 6% of runs (i.e. at noise level), the p95 comparison
+ * in 60%.
  */
 export function compensatedTailScenario(
   missShare: number, penaltyInMeans: number, meanValue = 1,
@@ -704,45 +716,45 @@ export function compensatedTailScenario(
   };
 }
 
-/** Применяет сценарий к выборке: промахи получают добавку, остальные — множитель. */
+/** Applies the scenario to a sample: misses get the additive penalty, the rest get the multiplier. */
 export function applyTailScenario(
   base: readonly number[], sc: TailScenario, rng: () => number,
 ): number[] {
   return base.map((x) => (rng() < sc.missShare ? x + sc.penalty : x * sc.bodyFactor));
 }
 
-/* ═══════════════════════ 7. хвост против среднего ═══════════════════════ */
+/* ═══════════════════════ 7. tail versus mean ═══════════════════════ */
 
 export interface TailVsMeanResult {
   meanControl: number;
   meanTreatment: number;
-  /** p-value t-критерия Уэлча по СРЕДНИМ */
+  /** p-value of Welch's t-test on the MEANS */
   meanPValue: number;
   meanSaysChange: boolean;
   p95Control: number;
   p95Treatment: number;
-  /** отношение p95 варианта к p95 контроля */
+  /** ratio of the treatment p95 to the control p95 */
   p95Ratio: number;
-  /** бутстрап-интервал отношения p95 */
+  /** bootstrap interval of the p95 ratio */
   p95RatioCi: Interval;
   tailSaysChange: boolean;
-  /** выводы по среднему и по хвосту ПРОТИВОРЕЧАТ друг другу */
+  /** the conclusions from the mean and from the tail CONTRADICT each other */
   disagree: boolean;
 }
 
 /**
- * Сравнение двух выборок ДВУМЯ разными глазами: средним (t-критерий Уэлча) и
- * хвостом (отношение p95 с бутстрап-интервалом).
+ * Compares two samples from TWO different angles: the mean (Welch's t-test)
+ * and the tail (p95 ratio with a bootstrap interval).
  *
- * Почему это не педантизм: пользователь ждёт ответа, а не среднего ответа.
- * Изменение, при котором среднее время не сдвинулось, а p95 вырос вдвое, —
- * это ухудшение, которое t-критерий по средним объявит «нет эффекта». И
- * обратно: при cv≈2 среднее болтается так сильно, что «значимый» сдвиг среднего
- * может не менять ничего в том, что чувствует пользователь.
+ * Why this is not pedantry: a user waits for a response, not for the mean
+ * response. A change where the mean time did not move but p95 doubled is a
+ * degradation that the t-test on means will call "no effect". And conversely:
+ * at cv≈2 the mean fluctuates so much that a "significant" shift of the mean
+ * may change nothing in what the user feels.
  *
- * Интервал отношения p95 — бутстрап (перевыборка обеих групп независимо),
- * потому что аналитического интервала на отношение квантилей при неизвестном
- * распределении нет.
+ * The p95-ratio interval is a bootstrap (both groups resampled independently),
+ * because there is no analytic interval for a ratio of quantiles under an
+ * unknown distribution.
  */
 export function compareTailAndMean(
   control: readonly number[], treatment: readonly number[],
@@ -785,39 +797,39 @@ export function compareTailAndMean(
   };
 }
 
-/* ═══════════════════════ 8. значимо ≠ выгодно ═══════════════════════ */
+/* ═══════════════════════ 8. significant ≠ profitable ═══════════════════════ */
 
 export interface AbEconomics {
-  /** посетителей в период (в обеих группах суммарно после раскатки — весь трафик) */
+  /** visitors per period (after rollout: both groups combined, i.e. all traffic) */
   visitorsPerPeriod: number;
-  /** денег с одной конверсии */
+  /** revenue per conversion */
   revenuePerConversion: number;
-  /** разовая стоимость внедрения (положительное число) */
+  /** one-off implementation cost (a positive number) */
   implementationCost: number;
-  /** постоянные издержки на период после внедрения */
+  /** fixed cost per period after the rollout */
   costPerPeriod: number;
-  /** горизонт в периодах */
+  /** horizon in periods */
   horizonPeriods: number;
-  /** ставка дисконтирования за период */
+  /** discount rate per period */
   discountRate: number;
 }
 
 export type AbBusinessVerdict = 'ship' | 'no-ship' | 'inconclusive';
 
 export interface AbBusinessCase {
-  /** NPV при ТОЧЕЧНОЙ оценке эффекта — число, которым обычно и ограничиваются */
+  /** NPV at the POINT estimate of the effect — the number people usually stop at */
   npvPoint: number;
-  /** NPV на пессимистичной границе интервала эффекта */
+  /** NPV at the pessimistic bound of the effect interval */
   npvLo: number;
-  /** NPV на оптимистичной границе */
+  /** NPV at the optimistic bound */
   npvHi: number;
-  /** окупаемость по точечной оценке, периодов (Infinity — не окупается) */
+  /** payback at the point estimate, in periods (Infinity — never pays back) */
   paybackPeriods: number;
   /**
-   * `ship` — выгодно даже на пессимистичной границе;
-   * `no-ship` — убыточно даже на оптимистичной;
-   * `inconclusive` — знак NPV меняется внутри интервала, данных не хватает для
-   * ЭКОНОМИЧЕСКОГО вывода (а не для статистического).
+   * `ship` — profitable even at the pessimistic bound;
+   * `no-ship` — loss-making even at the optimistic bound;
+   * `inconclusive` — the sign of NPV changes inside the interval; there is not
+   * enough data for an ECONOMIC conclusion (as opposed to a statistical one).
    */
   verdict: AbBusinessVerdict;
 }
@@ -831,12 +843,12 @@ function npvOfLift(absoluteLift: number, econ: AbEconomics): number {
 }
 
 /**
- * Экономический вердикт по A/B-тесту.
+ * Economic verdict on an A/B test.
  *
- * Ключевое: решение проверяется на ГРАНИЦАХ интервала эффекта, а не по точечной
- * оценке (правило Ф41 — рекомендация обязана выдерживать края замера). Значимый
- * эффект с NPV<0 на оптимистичной границе — это «не катить», сколько бы звёздочек
- * ни стояло рядом с p-value.
+ * The key point: the decision is checked at the BOUNDS of the effect interval,
+ * not at the point estimate (a recommendation must hold at the edges of the
+ * measurement). A significant effect with NPV<0 at the optimistic bound means
+ * "do not ship", however many stars stand next to the p-value.
  */
 export function abBusinessCase(
   lift: { point: number; lo: number; hi: number }, econ: AbEconomics,

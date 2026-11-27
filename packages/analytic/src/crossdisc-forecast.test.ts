@@ -1,10 +1,11 @@
 /**
- * Ф44, стык 2: прогноз × запасы × очереди × деньги.
+ * Cross-discipline case: forecast × inventory × queues × money.
  *
- * Все числа в ожиданиях получены ПРОГОНОМ, а не выведены из плана. Там, где
- * есть независимый аналитический маршрут (√L/z, p* из условия оптимальности,
- * break-even из определения цены), он проверяется ОТДЕЛЬНО от того, которым
- * считает код — сверять формулу той же формулой бессмысленно.
+ * All numbers in the expectations come from a RUN, not from a plan. Where an
+ * independent analytic route exists (√L/z, p* from the optimality condition,
+ * break-even from the definition of the price), it is checked SEPARATELY from
+ * the route the code uses — checking a formula with the same formula is
+ * pointless.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -19,25 +20,26 @@ import {
 } from './crossdisc-forecast.js';
 import { zForCycleServiceLevel, sigmaDDLT } from './inventory.js';
 
-/** Базовый стенд: спрос 100/день, партия 500, узел пополнения ρ=0.5 при одном приборе. */
+/** Baseline rig: demand 100/day, batch 500, replenishment station at ρ=0.5 with one server. */
 const SYS: ForecastBridgeSystem = {
   demandMean: 100, sigmaDemand: 30, sigmaForecastError: 12, forecastBias: 0,
   baseLeadTime: 5, sigmaLead: 0.5, orderQty: 500, targetCsl: 0.95,
   supplierMu: 0.4, supplierCa2: 1, supplierCs2: 1, baselineServers: 1,
 };
 /**
- * Цена дефицита взята НЕ с потолка: 50 — ровно тот штраф, при котором целевой
- * CSL 95% и есть денежный оптимум (см. `shortagePriceMakingTargetCslOptimal`).
- * Пока она была 20, замер показывал, что ЗАНИЖЕННЫЙ прогноз экономит деньги, —
- * правда про те цены и ложь про смысл.
+ * The shortage price is NOT arbitrary: 50 is exactly the penalty at which the
+ * target CSL of 95% is the money optimum (see
+ * `shortagePriceMakingTargetCslOptimal`). While it was 20, the measurement
+ * showed that an UNDER-forecast saves money — true for those prices and
+ * misleading about the point.
  */
 const PRICES: BridgePrices = {
   holdingPerUnitPerPeriod: 0.5, shortagePerUnit: 50,
   capacityPerServerPerPeriod: 150, forecastProgramPerPeriod: 40,
 };
-/** Тот же стенд с длинным базовым сроком поставки. */
+/** The same rig with a long base lead time. */
 const SLOW: ForecastBridgeSystem = { ...SYS, baseLeadTime: 30, sigmaLead: 0.2 };
-/** Стенд без разброса срока вообще: тут работают чистые аналитические тождества. */
+/** A rig with no lead-time spread at all: pure analytic identities hold here. */
 const PURE: ForecastBridgeSystem = { ...SYS, sigmaLead: 0, waitCv: 0, baselineServers: 2 };
 const L2 = { servers: 2, sigmaFactor: 1 };
 
@@ -51,7 +53,7 @@ describe('мост: ошибка прогноза → очередь → зап�
     expect(b.supplierWait).toBeCloseTo(0.2234441390832976, 9);
     expect(a.leadTime).toBeCloseTo(7.5, 9);
     expect(b.leadTime).toBeCloseTo(5.2234441390833, 9);
-    // прогноз НЕ менялся, изменилась только мощность узла пополнения
+    // the forecast did NOT change; only the capacity of the replenishment station did
     expect(a.sigmaErrorUsed).toBe(b.sigmaErrorUsed);
     expect(a.plannedSafetyStock).toBeCloseTo(422.827, 3);
     expect(b.plannedSafetyStock).toBeCloseTo(100.746, 3);
@@ -61,13 +63,13 @@ describe('мост: ошибка прогноза → очередь → зап�
   it('нестабильность срока от очереди входит в σ_DDLT умноженной на СРЕДНИЙ спрос', () => {
     const st = bridgeState(SYS, PRICES, { servers: 1, sigmaFactor: 1 });
     expect(st.sigmaLeadTotal).toBeCloseTo(Math.sqrt(0.5 ** 2 + 2.5 ** 2), 9);
-    // вклад срока (100²·6.5=65 000) на порядок больше вклада ошибки прогноза (7.5·12²=1080)
+    // the lead-time term (100²·6.5=65 000) is an order of magnitude larger than the forecast-error term (7.5·12²=1080)
     const fromError = st.leadTime * st.sigmaErrorUsed ** 2;
     const fromLead = SYS.demandMean ** 2 * st.sigmaLeadTotal ** 2;
     expect(fromError).toBeCloseTo(1080, 6);
     expect(fromLead).toBeCloseTo(65000, 6);
     expect(fromLead / fromError).toBeGreaterThan(60);
-    // waitCv=0 обнуляет ровно вклад очереди, собственный σ_L остаётся
+    // waitCv=0 zeroes exactly the queue term; the intrinsic σ_L stays
     const noWait = bridgeState({ ...SYS, waitCv: 0 }, PRICES, { servers: 1, sigmaFactor: 1 });
     expect(noWait.sigmaLeadTotal).toBeCloseTo(0.5, 12);
     expect(noWait.sigmaLeadTotal).toBeLessThan(st.sigmaLeadTotal);
@@ -78,7 +80,7 @@ describe('мост: ошибка прогноза → очередь → зап�
     expect(st.sigmaDDLT).toBeCloseTo(61.249, 3);
     expect(st.sigmaDDLTFromDemandSpread).toBeCloseTo(87.7518, 4);
     expect(st.sigmaDDLTFromDemandSpread / st.sigmaDDLT).toBeCloseTo(1.433, 3);
-    // независимый маршрут: та же величина прямо из inventory.ts
+    // independent route: the same quantity straight from inventory.ts
     expect(st.sigmaDDLT).toBeCloseTo(
       sigmaDDLT(st.leadTime, SYS.sigmaForecastError, SYS.demandMean, st.sigmaLeadTotal), 9,
     );
@@ -107,9 +109,9 @@ describe('мост: ошибка прогноза → очередь → зап�
 describe('смещение против шума — разные болезни', () => {
   it('политика ВИДИТ шум и не видит смещения: CSL 0.95 → 0.791 при том же «уровне сервиса на бумаге»', () => {
     const v = biasVsNoise(SLOW, PRICES, L2, 2);
-    // шум входит в σ, политика пересчитывает запас и держит цель ТОЧНО
+    // noise enters σ, the policy recomputes the stock and holds the target EXACTLY
     expect(v.cslNoiseOnly).toBeCloseTo(0.95, 9);
-    // смещение в σ не входит вообще — сервис проседает, а планировщик уверен, что держит 95%
+    // bias does not enter σ at all — service sags while the planner believes it holds 95%
     expect(v.cslBiasOnly).toBeCloseTo(0.7912, 4);
     expect(v.cslBiasOnly).toBeLessThan(v.cslNoiseOnly - 0.15);
   });
@@ -124,7 +126,7 @@ describe('смещение против шума — разные болезни
     expect(fast.biasPremium).toBeCloseTo(1.009, 3);
     expect(fast.noisePremium).toBeCloseTo(2.247, 3);
     expect(fast.premiumRatio).toBeCloseTo(0.4489, 4);
-    // ранг задаётся ДЛИНОЙ СРОКА, а не тем, какая болезнь «страшнее» сама по себе
+    // the ranking is set by the LEAD-TIME LENGTH, not by which defect is "scarier" in itself
     expect(fast.premiumRatio).toBeLessThan(1);
     expect(slow.premiumRatio).toBeGreaterThan(1);
   });
@@ -133,7 +135,7 @@ describe('смещение против шума — разные болезни
     const b = leadTimeWhereBiasCostsMoreThanNoise(SYS, PRICES, L2, 2);
     expect(b).not.toBeNull();
     expect(b!).toBeCloseTo(10.413, 2);
-    // по разные стороны границы ранг РАЗНЫЙ — иначе это была бы не граница
+    // the ranking DIFFERS on the two sides of the boundary — otherwise it would not be a boundary
     expect(biasVsNoise({ ...SYS, baseLeadTime: b! - 1 }, PRICES, L2, 2).premiumRatio).toBeLessThan(1);
     expect(biasVsNoise({ ...SYS, baseLeadTime: b! + 1 }, PRICES, L2, 2).premiumRatio).toBeGreaterThan(1);
   });
@@ -142,12 +144,12 @@ describe('смещение против шума — разные болезни
     const v = biasVsNoise(PURE, PRICES, L2, 2);
     const L = bridgeState(PURE, PRICES, L2).leadTime;
     const z = zForCycleServiceLevel(PURE.targetCsl);
-    // на стенде без разброса срока формула замкнутая — и она НЕ та, которой считает код
+    // on the rig without lead-time spread the formula is closed-form — and it is NOT the one the code uses
     expect(v.stockToCureBias).toBeCloseTo(L * 2, 6);
     expect(v.stockToCureNoise).toBeCloseTo(z * 2 * Math.sqrt(L), 6);
     expect(v.cureRatio).toBeCloseTo(Math.sqrt(L) / z, 6);
     expect(v.cureRatio).toBeCloseTo(1.3895, 4);
-    // рост как √L: вчетверо длиннее срок — вдвое дороже смещение относительно шума
+    // grows as √L: a 4× longer lead time makes bias twice as costly relative to noise
     const long = biasVsNoise({ ...PURE, baseLeadTime: PURE.baseLeadTime * 4 }, PRICES, L2, 2);
     expect(long.cureRatio / v.cureRatio).toBeCloseTo(2, 1);
   });
@@ -163,7 +165,7 @@ describe('смещение против шума — разные болезни
   it('без обратной связи от факта буфер ПРОЕДАЕТСЯ за конечное число периодов, а шумом — нет', () => {
     const ss = bridgeState(SYS, PRICES, L2).plannedSafetyStock;
     expect(periodsUntilBiasExhaustsBuffer(ss, -2)).toBeCloseTo(50.37, 2);
-    // нулевое смещение не копится — это не «очень долго», это другой механизм
+    // zero bias does not accumulate — this is not "a very long time", it is a different mechanism
     expect(periodsUntilBiasExhaustsBuffer(ss, 0)).toBe(Infinity);
     expect(periodsUntilBiasExhaustsBuffer(ss, +2)).toBe(Infinity);
   });
@@ -229,8 +231,8 @@ describe('три оптики на один вопрос', () => {
 
   it('эталон не построился — вердикта нет', () => {
     const dead: ForecastBridgeSystem = { ...SYS, supplierMu: 0.001, baselineServers: 1 };
-    expect(leversByStockLens(dead)).not.toBeNull();  // статус-кво задан явно
-    expect(leversByMoney(dead, PRICES)).toBeNull();  // конечной стоимости нет ни при какой мощности
+    expect(leversByStockLens(dead)).not.toBeNull();  // the status quo is given explicitly
+    expect(leversByMoney(dead, PRICES)).toBeNull();  // there is no finite cost at any capacity
     expect(bridgeThreeWays(dead, PRICES)).toBeNull();
   });
 });
@@ -242,7 +244,7 @@ describe('граница «улучшать прогноз ⟷ держать з
     expect(fast.breakEvenPrice).toBeCloseTo(4.943, 3);
     expect(slow.breakEvenPrice).toBeCloseTo(28.762, 3);
     expect(slow.breakEvenPrice / fast.breakEvenPrice).toBeCloseTo(5.82, 2);
-    // ценность прогноза задаёт ЛИД-ТАЙМ, то есть очередь, а не сам прогноз
+    // the value of the forecast is set by the LEAD TIME, i.e. by the queue, not by the forecast itself
     expect(fast.winner).toBe('stock');
     expect(slow.winner).toBe('stock');
     expect(forecastVsStock(SLOW, { ...PRICES, forecastProgramPerPeriod: 20 }, 2, 0.5).winner)
@@ -280,7 +282,7 @@ describe('граница «улучшать прогноз ⟷ держать з
 
   it('цена дефицита, при которой целевой CSL и есть оптимум: p*=50 — и это подтверждается перебором', () => {
     expect(shortagePriceMakingTargetCslOptimal(SYS, 0.5)).toBeCloseTo(50, 9);
-    // НЕЗАВИСИМАЯ проверка: прямой перебор уровня запаса при p=50 даёт z ≈ 1.645
+    // INDEPENDENT check: a direct search over the stock level at p=50 gives z ≈ 1.645
     const st = bridgeState(SYS, PRICES, L2);
     const cycles = SYS.demandMean / SYS.orderQty;
     const costAt = (ss: number): number => {
@@ -299,9 +301,9 @@ describe('граница «улучшать прогноз ⟷ держать з
   });
 });
 
-/** Простая erf для независимой сверки — намеренно НЕ та реализация, что в spc.ts. */
+/** A simple erf for an independent check — deliberately NOT the implementation in spc.ts. */
 function erf(x: number): number {
-  // ряд Тейлора; на |x| ≤ 3 сходится с запасом
+  // Taylor series; converges comfortably for |x| ≤ 3
   const s = x < 0 ? -1 : 1;
   const a = Math.abs(x);
   let term = a;
@@ -319,7 +321,7 @@ describe('горизонт прогноза = лид-тайм', () => {
     expect(st.leadTime).toBeCloseTo(5.2234441390833, 9);
     expect(st.horizonGap).toBeCloseTo((7 - st.leadTime) * 100, 6);
     expect(st.horizonGap).toBeCloseTo(177.66, 2);
-    // для сравнения: весь страховой запас под 95% — всего 100.7
+    // for comparison: the whole safety stock for 95% is only 100.7
     expect(st.horizonGap).toBeGreaterThan(bridgeState(SYS, PRICES, L2).plannedSafetyStock);
   });
 
@@ -337,15 +339,15 @@ describe('горизонт прогноза = лид-тайм', () => {
     expect(h6.excessPct).toBeCloseTo(5.545, 3);
     expect(h7.excessPct).toBeCloseTo(15.921, 3);
     expect(h10.excessPct).toBeCloseTo(47.208, 3);
-    // асимметрия: недобор горизонта наказывается на порядок сильнее перебора
+    // asymmetry: a horizon that is too short is punished an order of magnitude harder than one too long
     expect(h3.excessPct / h10.excessPct).toBeGreaterThan(5);
   });
 
   it('«прогноз на базовый срок» — самая незаметная ошибка: срок ДЛИННЕЕ базового на величину очереди', () => {
-    // планировщик прогнозирует на baseLeadTime=5, не зная про ожидание 0.223
+    // the planner forecasts over baseLeadTime=5, unaware of the 0.223 wait
     const naive = bridgeState({ ...SYS, forecastHorizon: SYS.baseLeadTime }, PRICES, L2);
     expect(naive.cycleServiceLevel).toBeCloseTo(0.8985, 4);
-    // «сервис 95%» на бумаге, 89.8% на деле — при том что ошибка горизонта всего 4.3%
+    // "95% service" on paper, 89.8% in reality — although the horizon error is only 4.3%
     expect((naive.leadTime - SYS.baseLeadTime) / naive.leadTime).toBeCloseTo(0.0428, 4);
   });
 
@@ -358,15 +360,15 @@ describe('горизонт прогноза = лид-тайм', () => {
 
 describe('замки на входах (мутация каждого конъюнкта по отдельности)', () => {
   it('supplierLoad: дробное число приборов ≠ ноль приборов', () => {
-    expect(() => supplierLoad(SYS, 1.5)).toThrow(/целое/);   // нарушено ТОЛЬКО «целое»
-    expect(() => supplierLoad(SYS, 0)).toThrow(/целое/);     // нарушено ТОЛЬКО «≥1»
+    expect(() => supplierLoad(SYS, 1.5)).toThrow(/целое/);   // ONLY "integer" is violated
+    expect(() => supplierLoad(SYS, 0)).toThrow(/целое/);     // ONLY "≥1" is violated
     expect(() => supplierLoad({ ...SYS, orderQty: 0 }, 1)).toThrow(/партии/);
     expect(() => supplierLoad({ ...SYS, supplierMu: 0 }, 1)).toThrow(/μ/);
   });
 
   it('forecastProgramCost: отрицательный коэффициент ≠ коэффициент больше единицы', () => {
-    expect(() => forecastProgramCost(40, -0.5)).toThrow(/\(0,1\]/); // −0.5 ≤ 1, но не > 0
-    expect(() => forecastProgramCost(40, 2)).toThrow(/\(0,1\]/);    // 2 > 0, но не ≤ 1
+    expect(() => forecastProgramCost(40, -0.5)).toThrow(/\(0,1\]/); // −0.5 ≤ 1, but not > 0
+    expect(() => forecastProgramCost(40, 2)).toThrow(/\(0,1\]/);    // 2 > 0, but not ≤ 1
     expect(forecastProgramCost(40, 1)).toBe(0);
     expect(forecastProgramCost(40, 0.5)).toBe(40);
     expect(forecastProgramCost(40, 0.25)).toBe(120);
@@ -419,23 +421,23 @@ describe('замки на входах (мутация каждого конъю
   });
 
   it('бисекции возвращают null, когда нарушен КАЖДЫЙ конъюнкт по отдельности', () => {
-    // цена: сверху есть перелом (граница 4.94), но если хи-конец её не перешагнул — null
+    // price: there is a break above (boundary 4.94), but if the hi end has not crossed it — null
     expect(forecastPriceWhereStockBeatsForecast(SYS, PRICES, 2, 0.5, { lo: 0, hi: 1 })).toBeNull();
-    // ...а если улучшать нечего, выгода нулевая и на lo-конце — тоже null
+    // ...and if there is nothing to improve, the benefit is zero at the lo end too — also null
     expect(forecastPriceWhereStockBeatsForecast(SYS, PRICES, 2, 1)).toBeNull();
 
-    // лид-тайм: прогноз бесплатен → выигрывает уже на lo-конце
+    // lead time: the forecast is free → it already wins at the lo end
     expect(leadTimeWhereForecastBeatsStock(SYS, { ...PRICES, forecastProgramPerPeriod: 0 }, 2, 0.5)).toBeNull();
-    // прогноз запретительно дорог → не выигрывает и на hi-конце
+    // the forecast is prohibitively expensive → it does not win even at the hi end
     expect(leadTimeWhereForecastBeatsStock(SYS, { ...PRICES, forecastProgramPerPeriod: 1e9 }, 2, 0.5)).toBeNull();
 
-    // смещение уже дороже шума на lo-конце
+    // bias already costs more than noise at the lo end
     expect(leadTimeWhereBiasCostsMoreThanNoise(SYS, PRICES, L2, 2, { lo: 300, hi: 400 })).toBeNull();
-    // ...и наоборот, ещё не дороже на hi-конце
+    // ...and conversely, not yet more at the hi end
     expect(leadTimeWhereBiasCostsMoreThanNoise(SYS, PRICES, L2, 2, { lo: 0.1, hi: 1 })).toBeNull();
 
-    // хранение: раздутый статус-кво мощности делает оптику склада плохой на ОБОИХ
-    // концах — нарушен ровно lo-конъюнкт, hi-конъюнкт выполнен (789.4% и 6.2% > 5%)
+    // holding: an inflated capacity status quo makes the stock lens bad at BOTH
+    // ends — exactly the lo conjunct is violated, the hi conjunct holds (789.4% and 6.2% > 5%)
     const fat = { ...SYS, baselineServers: 12 };
     expect(bridgeThreeWays(fat, { ...PRICES, holdingPerUnitPerPeriod: 0 })!.costOfStockLens)
       .toBeCloseTo(789.44, 1);
@@ -443,8 +445,8 @@ describe('замки на входах (мутация каждого конъю
       .toBeCloseTo(6.183, 2);
     expect(holdingPriceWhereStockLensBecomesWrong(fat, PRICES)).toBeNull();
 
-    // ...и наоборот: если крутить нечего, оптика склада хороша на ОБОИХ концах —
-    // нарушен ровно hi-конъюнкт (0% и 0% ≤ 5%)
+    // ...and conversely: if there is nothing to tune, the stock lens is good at BOTH ends —
+    // exactly the hi conjunct is violated (0% and 0% ≤ 5%)
     const nothingToTune = { ...SYS, supplierMu: 50 };
     const noGrid = { sigmaGrid: [1] };
     expect(bridgeThreeWays(nothingToTune, { ...PRICES, holdingPerUnitPerPeriod: 0 }, noGrid)!.costOfStockLens)

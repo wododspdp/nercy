@@ -1,10 +1,11 @@
 /**
- * Ф44, стык «вариабельность»: SPC × Кингман × деньги.
+ * Cross-discipline case "variability": SPC × Kingman × money.
  *
- * Все числа здесь — ЗАМЕР, а не вера. Порог по стоимости остановки проверяется
- * с ОБЕИХ сторон границы, обе бисекции сверяются с закрытыми формами, выведенными
- * в тесте отдельно от реализации (анти-циркулярность), а каждое утверждение
- * сопровождается мутацией — по одному конъюнкту за раз.
+ * Every number here is a MEASUREMENT, not a belief. The stop-cost threshold is
+ * checked from BOTH sides of the boundary, both bisections are checked against
+ * closed forms derived in the test separately from the implementation
+ * (anti-circularity), and each claim is accompanied by a mutation — one
+ * conjunct at a time.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -28,12 +29,12 @@ import { kingmanWq, kingmanWqMultiServer } from './queues.js';
 import { detectRules, funnelVariance, IN_CONTROL_ARL, type SpcRule } from './spc.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Якорная конфигурация
+// Anchor configuration
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Участок: λ=10 заявок/час, τ=0.08 ч (μ=12.5), один прибор → ρ=0.8.
- * Карта поймала рост cv обслуживания с 1.0 до 1.5 (SCV 1 → 2.25).
+ * Station: λ=10 jobs/hour, τ=0.08 h (μ=12.5), one server → ρ=0.8.
+ * The chart caught the service cv growing from 1.0 to 1.5 (SCV 1 → 2.25).
  */
 const P0: VariabilityProcess = {
   lambda: 10,
@@ -46,10 +47,11 @@ const P0: VariabilityProcess = {
 };
 
 /**
- * Цены: час ожидания одной заявки — 50 ₽; остановка с расследованием — 500 ₽;
- * до следующей плановой проверки 40 ч; расследование помогает в 90% случаев;
- * настоящая особая причина возникает на 2% наблюдений карты; ARL₀ набора из
- * четырёх правил Western Electric — 91.5 (ЗАМЕР, `IN_CONTROL_ARL.we4`).
+ * Prices: an hour of waiting for one job — 50 ₽; a stop with an investigation
+ * — 500 ₽; 40 h until the next scheduled check; the investigation helps in 90%
+ * of cases; a real special cause arises on 2% of chart observations; ARL₀ of
+ * the set of four Western Electric rules — 91.5 (MEASURED,
+ * `IN_CONTROL_ARL.we4`).
  */
 const PR0: VariabilityPrices = {
   costOfDelayPerUnitTime: 50,
@@ -63,7 +65,7 @@ const PR0: VariabilityPrices = {
 const EPS = 1e-9;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 1. Кингман: во сколько раз растёт ожидание (DoD 2)
+// 1. Kingman: by what factor the wait grows
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('оптика ОЧЕРЕДЕЙ: рост cv 1.0 → 1.5 поднимает Wq ровно в 1.625 раза', () => {
@@ -73,7 +75,7 @@ describe('оптика ОЧЕРЕДЕЙ: рост cv 1.0 → 1.5 поднима�
     expect(imp.rho).toBeCloseTo(0.8, 12);
     expect(imp.vBase).toBe(1);
     expect(imp.vNow).toBe(1.625);
-    // ручной расчёт: Wq = V·(ρ/(1−ρ))·τ = 1·4·0.08 = 0.32
+    // hand calculation: Wq = V·(ρ/(1−ρ))·τ = 1·4·0.08 = 0.32
     expect(imp.wqBase).toBeCloseTo(0.32, 12);
     expect(imp.wqNow).toBeCloseTo(0.52, 12);
     expect(imp.wqRatio).toBeCloseTo(1.625, 12);
@@ -94,9 +96,9 @@ describe('оптика ОЧЕРЕДЕЙ: рост cv 1.0 → 1.5 поднима�
     expect(excess[0]).toBeCloseTo(625, 9);
     expect(excess[1]).toBeCloseTo(4000, 9);
     expect(excess[2]).toBeCloseTo(22562.5, 9);
-    // тот же сигнал карты стоит 625 ₽ на ρ=0.5 и 22562.5 ₽ на ρ=0.95
+    // the same chart signal costs 625 ₽ at ρ=0.5 and 22562.5 ₽ at ρ=0.95
     expect(excess[2]! / excess[0]!).toBeCloseTo(36.1, 6);
-    // три прибора, та же ρ=0.8 → ратио тот же, абсолютное ожидание другое
+    // three servers, the same ρ=0.8 → the same ratio, a different absolute wait
     const c3 = waitingImpact({ ...P0, servers: 3, meanServiceTime: 0.24 });
     expect(c3.wqRatio).toBeCloseTo(1.625, 12);
     expect(c3.wqBase).toBeCloseTo(0.2659910935091676, 12);
@@ -108,29 +110,29 @@ describe('оптика ОЧЕРЕДЕЙ: рост cv 1.0 → 1.5 поднима�
     const single = kingmanWq(rho, 1, 2.25, P0.meanServiceTime);
     const multi = kingmanWqMultiServer(rho, 1, 2.25, P0.meanServiceTime, 1);
     expect(imp.wqNow).toBe(single);
-    // √(2·(1+1))−1 = 1 → формулы алгебраически тождественны; фиксируем это ЯВНО,
-    // чтобы никто не принял совпадение за перекрёстную проверку двух маршрутов
+    // √(2·(1+1))−1 = 1 → the formulas are algebraically identical; this is pinned
+    // EXPLICITLY so that nobody mistakes the match for a cross-check of two routes
     expect(multi).toBeCloseTo(single, 12);
-    // а при c=3 они уже расходятся — значит выбор маршрута действительно значим
+    // while at c=3 they already diverge — so the choice of route really matters
     expect(kingmanWqMultiServer(rho, 1, 2.25, 0.24, 3)).not.toBeCloseTo(kingmanWq(rho, 1, 2.25, 0.24), 6);
   });
 
   it('МУТАЦИЯ: множитель — среднее SCV, а не сумма и не максимум', () => {
     const ca2 = 1; const cs2 = 2.25;
     expect(imp.vNow).toBe((ca2 + cs2) / 2);
-    expect(imp.vNow).not.toBe(ca2 + cs2);        // мутант «без /2» → 3.25
-    expect(imp.vNow).not.toBe(Math.max(ca2, cs2)); // мутант «по худшему» → 2.25
-    expect(imp.vNow).not.toBe(cs2);               // мутант «только сервис» → 2.25
+    expect(imp.vNow).not.toBe(ca2 + cs2);        // mutant "without /2" → 3.25
+    expect(imp.vNow).not.toBe(Math.max(ca2, cs2)); // mutant "by the worst" → 2.25
+    expect(imp.vNow).not.toBe(cs2);               // mutant "service only" → 2.25
   });
 
   it('обе ветки wqRatio исполняются: wqBase=0 даёт 1 или Infinity, и это РАЗНЫЕ случаи', () => {
-    // ветка 1: разброса нет ни до, ни после → 0/0, договорились считать 1
+    // branch 1: no spread before or after → 0/0, defined as 1 by convention
     const flat = waitingImpact({ ...P0, cvArrivalBase: 0, cvServiceBase: 0, cvArrivalNow: 0, cvServiceNow: 0 });
     expect(flat.wqBase).toBe(0);
     expect(flat.wqNow).toBe(0);
     expect(flat.wqRatio).toBe(1);
     expect(flat.deltaWq).toBe(0);
-    // ветка 2: был детерминированный процесс, стал случайный → рост бесконечен
+    // branch 2: the process was deterministic and became random → the growth is infinite
     const born = waitingImpact({ ...P0, cvArrivalBase: 0, cvServiceBase: 0 });
     expect(born.wqBase).toBe(0);
     expect(born.wqRatio).toBe(Number.POSITIVE_INFINITY);
@@ -138,21 +140,21 @@ describe('оптика ОЧЕРЕДЕЙ: рост cv 1.0 → 1.5 поднима�
   });
 
   it('guard: каждый вход нарушает РОВНО ОДНО предусловие', () => {
-    // ρ≥1 (всё остальное валидно)
+    // ρ≥1 (everything else is valid)
     expect(() => processUtilization({ ...P0, meanServiceTime: 0.1 })).toThrow(/нестационарно/);
-    // дробное c (ρ=0.8·… остаётся <1: 10·0.08/1.5 = 0.533)
+    // fractional c (ρ stays <1: 10·0.08/1.5 = 0.533)
     expect(() => processUtilization({ ...P0, servers: 1.5 })).toThrow(/целое/);
-    // λ≤0 (τ, c, cv валидны)
+    // λ≤0 (τ, c, cv are valid)
     expect(() => processUtilization({ ...P0, lambda: 0 })).toThrow(/λ/);
-    // τ≤0 (λ, c, cv валидны)
+    // τ≤0 (λ, c, cv are valid)
     expect(() => processUtilization({ ...P0, meanServiceTime: 0 })).toThrow(/τ/);
-    // отрицательный cv (ρ=0.8 в норме, c целое)
+    // negative cv (ρ=0.8 is fine, c is an integer)
     expect(() => processUtilization({ ...P0, cvServiceNow: -1 })).toThrow(/cvServiceNow/);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. Деньги: ожидание оплачивают ВСЕ заявки
+// 2. Money: waiting is paid by ALL jobs
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('цена выросшего ожидания за горизонт: платят все λ·H заявок', () => {
@@ -165,20 +167,21 @@ describe('цена выросшего ожидания за горизонт: п
     expect(excessWaitingCost(P0, { ...PR0, horizon: 80 }) / base).toBeCloseTo(2, 9);
     expect(excessWaitingCost(P0, { ...PR0, costOfDelayPerUnitTime: 100 }) / base).toBeCloseTo(2, 9);
     /**
-     * 🔴 Замер поправил формулировку: λ — не просто «число плательщиков». Рост
-     * λ на 20% (10 → 12 при τ=0.08) поднимает ρ с 0.8 до 0.96 и удорожает тот же
-     * самый сигнал карты в 7.2 раза, а не в 1.2. Тот же рост cv на загруженном
-     * участке стоит принципиально других денег.
+     * Measurement corrected the wording: λ is not merely "the number of payers".
+     * A 20% rise in λ (10 → 12 at τ=0.08) lifts ρ from 0.8 to 0.96 and makes the
+     * very same chart signal 7.2 times more expensive, not 1.2. The same growth
+     * in cv on a loaded station costs fundamentally different money.
      */
     const busier = excessWaitingCost({ ...P0, lambda: 12 }, PR0);
     expect(busier).toBeCloseTo(28800, 6);
     expect(busier / base).toBeCloseTo(7.2, 6);
-    // при СОХРАНЁННОЙ ρ (λ×2, τ÷2) плательщиков вдвое больше, но каждый ждёт вдвое
-    // меньше — цена сигнала не меняется. Это и доказывает, что множитель именно λ·ΔWq
+    // at a PRESERVED ρ (λ×2, τ÷2) there are twice as many payers, but each waits
+    // half as long — the price of the signal does not change. This is what proves
+    // that the multiplier is λ·ΔWq
     expect(excessWaitingCost({ ...P0, lambda: 20, meanServiceTime: 0.04 }, PR0)).toBeCloseTo(base, 6);
-    // мутант «λ вообще не входит» (цена за единицу времени, а не за заявку) → 400 ₽
+    // mutant "λ does not enter at all" (price per unit time, not per job) → 400 ₽
     expect(base).not.toBeCloseTo(PR0.costOfDelayPerUnitTime * PR0.horizon * waitingImpact(P0).deltaWq, 6);
-    // мутант «платят только заявки, которым не повезло» (доля ρ=0.8) → 3200 ₽
+    // mutant "only the unlucky jobs pay" (share ρ=0.8) → 3200 ₽
     expect(base).not.toBeCloseTo(base * 0.8, 6);
   });
 
@@ -199,38 +202,38 @@ describe('цена выросшего ожидания за горизонт: п
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. ARL: ложные тревоги стоят денег (DoD 4)
+// 3. ARL: false alarms cost money
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('🔴 ложные тревоги: без ARL «вмешиваться всегда» выигрывает по построению', () => {
   it('P(причина реальна | сигнал) = s/(s + 1/ARL₀) = 0.6466 при s=2%', () => {
     expect(posteriorRealCause(PR0)).toBeCloseTo(0.02 / (0.02 + 1 / 91.5), 12);
     expect(posteriorRealCause(PR0)).toBeCloseTo(0.646643109540636, 9);
-    // редкие причины: сигнал в 95.6% случаев ложный, хотя карта кричит одинаково
+    // rare causes: the signal is false in 95.6% of cases, although the chart screams the same way
     expect(posteriorRealCause({ ...PR0, specialCauseRate: 0.0005 })).toBeCloseTo(0.043748505857040404, 9);
   });
 
   it('МУТАЦИЯ «сигнал = причина» (P≡1): решение переворачивается на редких причинах', () => {
     const rare: VariabilityPrices = { ...PR0, specialCauseRate: 0.0005, stopCost: 100 };
-    // настоящая модель: терпеть
+    // the real model: tolerate
     expect(lensMoney(P0, rare).action).toBe('tolerate');
     /**
-     * Мутант считает каждый сигнал настоящим. Воспроизводим его ЯВНО: та же
-     * арифметика при P=1 — и «стоп» становится выгодным. Значит утверждение
-     * «учтён ARL» держится не на слове, а на числе.
+     * The mutant treats every signal as real. We reproduce it EXPLICITLY: the same
+     * arithmetic at P=1 — and "stop" becomes profitable. So the claim "ARL is
+     * accounted for" rests on a number, not on a word.
      */
     const excess = excessWaitingCost(P0, rare);
     const mutantStop = rare.stopCost + 1 * (1 - rare.fixProbability) * excess + 0 * falseStopCost(P0, rare);
     const mutantTolerate = 1 * excess;
-    expect(mutantStop).toBeLessThan(mutantTolerate); // мутант: «стоп»
+    expect(mutantStop).toBeLessThan(mutantTolerate); // mutant: "stop"
     expect(expectedCostOfAction(P0, rare, 'stop')).toBeGreaterThan(expectedCostOfAction(P0, rare, 'tolerate'));
   });
 
   it('ЗАМЕР: набор из 4 правил WE на СТАБИЛЬНОМ потоке кричит примерно раз в 91.5 наблюдения', () => {
     /**
-     * Независимый источник истины для входа `arl0`: детерминированный ГПСЧ
-     * (LCG + Бокс–Мюллер), пределы ИСТИННЫЕ (центр 0, σ 1), процесс не менялся
-     * ни разу. Всё, что найдёт карта, — ложная тревога по определению.
+     * An independent source of truth for the `arl0` input: a deterministic PRNG
+     * (LCG + Box–Muller), the TRUE limits (centre 0, σ 1), and a process that
+     * never changed. Everything the chart finds is a false alarm by definition.
      */
     const WE4: SpcRule[] = ['beyond3sigma', 'run8', 'twoOfThree2sigma', 'fourOfFive1sigma'];
     let s = 20260729 >>> 0;
@@ -257,16 +260,16 @@ describe('🔴 ложные тревоги: без ARL «вмешиваться 
     expect(censored).toBe(0);
     expect(arl).toBeGreaterThan(75);
     expect(arl).toBeLessThan(110);
-    // константа модуля spc.ts — тот самый вход, на котором стоит вся денежная часть
+    // a constant of the spc.ts module — the very input the whole money part rests on
     expect(Math.abs(arl - IN_CONTROL_ARL.we4) / IN_CONTROL_ARL.we4).toBeLessThan(0.2);
   });
 
   it('цена ложной остановки = воронка Деминга: удвоение дисперсии стоит 3200 ₽', () => {
-    // правило 2 воронки: σ² → 2σ² ⇒ cs² 1 → 2 ⇒ V 1 → 1.5 ⇒ ΔWq = 0.16 ч
+    // funnel rule 2: σ² → 2σ² ⇒ cs² 1 → 2 ⇒ V 1 → 1.5 ⇒ ΔWq = 0.16 h
     expect(funnelVariance(2, 1)).toBe(2);
     expect(falseStopCost(P0, PR0)).toBeCloseTo(50 * 10 * 40 * 0.16, 9);
     expect(falseStopCost(P0, PR0)).toBeCloseTo(3200, 9);
-    // МУТАЦИЯ: «вмешательство нейтрально» (правило 1 воронки) → 0 ₽
+    // MUTATION: "intervention is neutral" (funnel rule 1) → 0 ₽
     expect(funnelVariance(1, 1)).toBe(1);
     expect(falseStopCost(P0, { ...PR0, falseStopCostOverride: 0 })).toBe(0);
     expect(falseStopCost(P0, PR0)).not.toBeCloseTo(0, 6);
@@ -274,7 +277,7 @@ describe('🔴 ложные тревоги: без ARL «вмешиваться 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Порог по стоимости остановки (DoD 3)
+// 4. The stop-cost threshold
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('🎯 ПОРОГ: при какой цене остановки выгодно вмешиваться, а при какой терпеть', () => {
@@ -292,11 +295,11 @@ describe('🎯 ПОРОГ: при какой цене остановки выг�
   it('ОБЕ стороны границы проверены: дешевле порога — «стоп», дороже — «терпеть»', () => {
     expect(lensMoney(P0, { ...PR0, stopCost: TH - 1 }).action).toBe('stop');
     expect(lensMoney(P0, { ...PR0, stopCost: TH + 1 }).action).toBe('tolerate');
-    // ровно на границе издержки равны — ничья решается в пользу «не трогать»
+    // exactly at the boundary the costs are equal — the tie goes to "do not touch"
     const tie = lensMoney(P0, { ...PR0, stopCost: TH });
     expect(tie.action).toBe('tolerate');
     expect(Math.abs(tie.basis)).toBeLessThan(1e-6);
-    // и это не «почти»: обе стоимости совпадают
+    // and this is not "almost": the two costs coincide
     expect(expectedCostOfAction(P0, { ...PR0, stopCost: TH }, 'stop'))
       .toBeCloseTo(expectedCostOfAction(P0, { ...PR0, stopCost: TH }, 'tolerate'), 6);
   });
@@ -310,36 +313,36 @@ describe('🎯 ПОРОГ: при какой цене остановки выг�
     const pReal = posteriorRealCause(PR0);
     const excess = excessWaitingCost(P0, PR0);
     const tamper = falseStopCost(P0, PR0);
-    // (а) выбросить множитель p_fix → порог 1329.1 вместо 1197.2
+    // (a) drop the p_fix multiplier → threshold 1329.1 instead of 1197.2
     expect(pReal * 1 * excess - (1 - pReal) * tamper).toBeCloseTo(1455.8303886925792, 6);
     expect(stopCostThreshold(P0, { ...PR0, fixProbability: 1 })).toBeCloseTo(1455.8303886925792, 6);
     expect(TH).not.toBeCloseTo(1455.83, 1);
-    // (б) выбросить слагаемое ложной остановки → порог 2327.9, вдвое выше
+    // (b) drop the false-stop term → threshold 2327.9, twice as high
     expect(pReal * 0.9 * excess).toBeCloseTo(2327.9151943462903, 6);
     expect(stopCostThreshold(P0, { ...PR0, falseStopCostOverride: 0 })).toBeCloseTo(2327.9151943462903, 6);
     expect(TH).not.toBeCloseTo(2327.92, 1);
-    // (в) выбросить множитель pReal у пользы → порог 3600−… совсем другой
+    // (c) drop the pReal multiplier on the benefit → threshold 3600−…, entirely different
     expect(1 * 0.9 * excess - 0 * tamper).toBeCloseTo(3600, 6);
     expect(TH).not.toBeCloseTo(3600, 1);
-    // (г) p_fix = 0 (расследование никогда не помогает) → останавливаться нельзя ни за какие деньги
+    // (d) p_fix = 0 (the investigation never helps) → stopping is not worth it at any price
     expect(stopCostThreshold(P0, { ...PR0, fixProbability: 0 })).toBeLessThan(0);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5. Три оптики: где SPC права, где проигрывает (DoD 1, 5)
+// 5. Three lenses: where SPC is right, where it loses
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('🔴 три оптики на один вопрос: обе стороны запинены числами', () => {
   it('A. частые причины + дорогое ожидание + дешёвая остановка → оптика SPC ПРАВА (переплата 0)', () => {
     const v = variabilityThreeWays(P0, PR0);
     expect(v.bySpc.action).toBe('stop');
-    expect(v.byQueueing.action).toBe('stop'); // 1.625× > допуска 1.5×
+    expect(v.byQueueing.action).toBe('stop'); // 1.625× > the 1.5× tolerance
     expect(v.byMoney.action).toBe('stop');
     expect(v.regretSpc).toBe(0);
     expect(v.regretSpcPct).toBe(0);
     expect(v.byMoney.expectedCost).toBeCloseTo(1889.3992932862197, 6);
-    // терпеть здесь дороже: 2586.57 ₽ против 1889.40 ₽
+    // tolerating is more expensive here: 2586.57 ₽ versus 1889.40 ₽
     expect(expectedCostOfAction(P0, PR0, 'tolerate')).toBeCloseTo(2586.5724381625446, 6);
   });
 
@@ -350,17 +353,17 @@ describe('🔴 три оптики на один вопрос: обе сторо
     expect(v.stopCostThreshold).toBeCloseTo(-2902.510160172127, 6);
     expect(v.byMoney.action).toBe('tolerate');
     expect(v.bySpc.action).toBe('stop');
-    expect(v.byQueueing.action).toBe('stop'); // очереди ошибаются здесь ЗАОДНО со SPC
+    expect(v.byQueueing.action).toBe('stop'); // queueing is wrong here TOGETHER with SPC
     expect(v.regretSpc).toBeCloseTo(3002.510160172127, 6);
     expect(v.regretSpcPct).toBeCloseTo(1715.7786885245905, 4);
     expect(v.regretQueueing).toBeCloseTo(v.regretSpc, 9);
     /**
-     * 🔴 Порог ОТРИЦАТЕЛЕН: останавливаться невыгодно даже бесплатно. Дело не в
-     * цене остановки, а в том, что 95.6% сигналов ложные, а вмешательство в
-     * стабильный процесс само добавляет разброс.
+     * The threshold is NEGATIVE: stopping does not pay even for free. The issue
+     * is not the price of a stop but that 95.6% of signals are false, and
+     * intervening in a stable process itself adds spread.
      */
     expect(lensMoney(P0, { ...rare, stopCost: 0 }).action).toBe('tolerate');
-    // и мутация в другую сторону: убери tampering — и «стоп» снова выгоден
+    // and a mutation the other way: remove tampering — and "stop" pays again
     expect(lensMoney(P0, { ...rare, falseStopCostOverride: 0 }).action).toBe('stop');
     expect(stopCostThreshold(P0, { ...rare, falseStopCostOverride: 0 })).toBeCloseTo(157.4946210853455, 6);
   });
@@ -370,7 +373,7 @@ describe('🔴 три оптики на один вопрос: обе сторо
     expect(v.impact.wqRatio).toBeCloseTo(0.625, 12);
     expect(v.excessCost).toBeCloseTo(-2400, 9);
     expect(v.byMoney.action).toBe('tolerate');
-    expect(v.byQueueing.action).toBe('tolerate'); // 0.625× < 1.5× — очереди тут правы
+    expect(v.byQueueing.action).toBe('tolerate'); // 0.625× < 1.5× — queueing is right here
     expect(v.bySpc.action).toBe('stop');
     expect(v.regretSpc).toBeCloseTo(3027.4911660777398, 6);
     expect(v.regretSpcPct).toBeCloseTo(195.0774134790529, 4);
@@ -379,9 +382,10 @@ describe('🔴 три оптики на один вопрос: обе сторо
 
   it('D. рост всего 1.161× при дорогом ожидании → ошибается уже оптика ОЧЕРЕДЕЙ: 33858 ₽ (+777%)', () => {
     /**
-     * Зеркальная конфигурация: инженерный допуск «рост больше чем в 1.5 раза»
-     * не сработал, а ρ=0.95 и цена ожидания 400 ₽/ч превратили скромные 16%
-     * роста в 46.6 тыс. ₽ за горизонт. Здесь права оптика SPC.
+     * The mirror configuration: the engineering tolerance "growth of more than
+     * 1.5×" did not fire, yet ρ=0.95 and a waiting price of 400 ₽/h turned a
+     * modest 16% growth into 46.6 thousand ₽ over the horizon. Here the SPC lens
+     * is right.
      */
     const small: VariabilityProcess = { ...P0, meanServiceTime: 0.095, cvServiceNow: 1.15 };
     const prSmall: VariabilityPrices = {
@@ -417,10 +421,10 @@ describe('🔴 три оптики на один вопрос: обе сторо
       expect(Number.isFinite(l.basis)).toBe(true);
       expect(l.reason.length).toBeGreaterThan(0);
     }
-    // оптика денег по построению не хуже остальных
+    // the money lens is by construction no worse than the others
     expect(m.expectedCost).toBeLessThanOrEqual(s.expectedCost);
     expect(m.expectedCost).toBeLessThanOrEqual(q.expectedCost);
-    // без сигнала оптика SPC молчит — второй конъюнкт её правила
+    // without a signal the SPC lens is silent — the second conjunct of its rule
     expect(lensSpc(P0, PR0, false).action).toBe('tolerate');
     expect(variabilityThreeWays(P0, PR0, { signalPresent: false }).bySpc.action).toBe('tolerate');
   });
@@ -433,7 +437,7 @@ describe('🔴 три оптики на один вопрос: обе сторо
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 6. Где «неправая» оптика становится правой (контроль честности)
+// 6. Where the "wrong" lens becomes right (sanity check)
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('🎯 контроль честности: при каких параметрах правило «сигнал → стоп» ПРАВО', () => {
@@ -442,16 +446,16 @@ describe('🎯 контроль честности: при каких парам
     expect(s).not.toBeNull();
     expect(s!).toBeCloseTo(0.01304424466772431, 9);
     /**
-     * Закрытая форма ВЫВЕДЕНА ЗДЕСЬ, отдельно от реализации (там бисекция по
-     * самой модели): из `stopCost = P·p·E − (1−P)·T` следует
-     * `P* = (stopCost+T)/(p·E+T)`, а `s* = (1/ARL₀)·P* / (1 − P*)`.
+     * The closed form is DERIVED HERE, separately from the implementation (which
+     * bisects on the model itself): from `stopCost = P·p·E − (1−P)·T` it follows
+     * that `P* = (stopCost+T)/(p·E+T)`, and `s* = (1/ARL₀)·P* / (1 − P*)`.
      */
     const E = excessWaitingCost(P0, PR0);
     const T = falseStopCost(P0, PR0);
     const pStar = (PR0.stopCost + T) / (PR0.fixProbability * E + T);
     const byHand = (1 / PR0.arl0) * (pStar / (1 - pStar));
     expect(s!).toBeCloseTo(byHand, 9);
-    // и проверка с обеих сторон границы — не только совпадением чисел
+    // and a check from both sides of the boundary — not only by matching numbers
     expect(lensMoney(P0, { ...PR0, specialCauseRate: s! * 1.01 }).action).toBe('stop');
     expect(lensMoney(P0, { ...PR0, specialCauseRate: s! * 0.99 }).action).toBe('tolerate');
   });
@@ -463,30 +467,30 @@ describe('🎯 контроль честности: при каких парам
     expect(s! * PR0.arl0).toBeCloseTo(8 / 9, 6);
     expect(s!).toBeCloseTo(0.009715, 5);
     /**
-     * Это и есть цена сигнала, выраженная в ARL: пока настоящая особая причина
-     * приходит реже, чем ложная тревога карты, «вмешиваться на каждый сигнал»
-     * проигрывает при ЛЮБОЙ цене остановки — потому что вмешательство в
-     * стабильный процесс само стоит денег.
+     * This is the price of a signal expressed in ARL: while a real special cause
+     * arrives less often than a false alarm of the chart, "intervene on every
+     * signal" loses at ANY stop price — because intervening in a stable process
+     * itself costs money.
      */
   });
 
   it('null, когда оптика неправа на ВСЁМ диапазоне (дорогая остановка) — конъюнкт !at(hi)', () => {
-    // at(lo=0) = false, at(hi=1) = false → граница не существует
+    // at(lo=0) = false, at(hi=1) = false → no boundary exists
     expect(specialCauseRateWhereSpcLensBecomesRight(P0, { ...PR0, stopCost: 1e9 })).toBeNull();
     expect(lensMoney(P0, { ...PR0, stopCost: 1e9, specialCauseRate: 1 }).action).toBe('tolerate');
   });
 
   it('null, когда оптика права уже на НИЖНЕЙ границе — ОТДЕЛЬНЫЙ конъюнкт at(lo)', () => {
     /**
-     * 🔴 Ловушка «мутируй каждый конъюнкт»: при `lo=0` условие `at(lo)` не может
-     * быть истинным никогда (при P=0 остановка не приносит пользы), и мутант
-     * «выбросить проверку at(lo)» остался бы зелёным. Поэтому берём диапазон,
-     * НАЧИНАЮЩИЙСЯ выше границы: at(lo)=true, at(hi)=true.
+     * The "mutate every conjunct" trap: at `lo=0` the condition `at(lo)` can
+     * never be true (at P=0 a stop brings no benefit), so the mutant "drop the
+     * at(lo) check" would stay green. Hence we take a range that STARTS above the
+     * boundary: at(lo)=true, at(hi)=true.
      */
     expect(lensMoney(P0, { ...PR0, specialCauseRate: 0.5 }).action).toBe('stop');
     expect(lensMoney(P0, { ...PR0, specialCauseRate: 1 }).action).toBe('stop');
     expect(specialCauseRateWhereSpcLensBecomesRight(P0, PR0, { lo: 0.5, hi: 1 })).toBeNull();
-    // а на диапазоне, накрывающем границу, ответ есть — значит null не «всегда»
+    // while on a range covering the boundary there is an answer — so null is not "always"
     expect(specialCauseRateWhereSpcLensBecomesRight(P0, PR0, { lo: 0.005, hi: 0.05 })).not.toBeNull();
   });
 
@@ -494,7 +498,7 @@ describe('🎯 контроль честности: при каких парам
     const d = delayPriceWhereSpcLensBecomesRight(P0, PR0);
     expect(d).not.toBeNull();
     expect(d!).toBeCloseTo(20.882526564344758, 6);
-    // закрытая форма (выведена здесь): d* = stopCost / (λ·H·(P·p·ΔWq − (1−P)·ΔWq_tamper))
+    // closed form (derived here): d* = stopCost / (λ·H·(P·p·ΔWq − (1−P)·ΔWq_tamper))
     const P = posteriorRealCause(PR0);
     const dWq = waitingImpact(P0).deltaWq;
     const dWqTamper = 0.16; // cs² 1→2 ⇒ V 1→1.5 ⇒ ΔWq = 0.5·(0.8/0.2)·0.08
@@ -506,32 +510,32 @@ describe('🎯 контроль честности: при каких парам
 
   it('null, когда по цене ожидания оптика права уже на НИЖНЕЙ границе — ОТДЕЛЬНЫЙ конъюнкт at(lo)', () => {
     /**
-     * 🔴 Найдено МУТАЦИЕЙ: при `lo=0` условие `at(lo)` не может быть истинным
-     * никогда (при нулевой цене ожидания остановка не окупается ничем), поэтому
-     * мутант «выбросить проверку at(lo)» из `delayPriceWhereSpcLensBecomesRight`
-     * ВЫЖИЛ на первой редакции тестов — конъюнкт не исполнялся ни разу. Берём
-     * диапазон, начинающийся выше границы 20.88 ₽/ч.
+     * Found by MUTATION: at `lo=0` the condition `at(lo)` can never be true (at a
+     * zero waiting price nothing pays for a stop), so the mutant "drop the at(lo)
+     * check" in `delayPriceWhereSpcLensBecomesRight` SURVIVED the first version of
+     * the tests — the conjunct was never exercised. We take a range starting
+     * above the boundary of 20.88 ₽/h.
      */
     expect(lensMoney(P0, { ...PR0, costOfDelayPerUnitTime: 50 }).action).toBe('stop');
     expect(lensMoney(P0, { ...PR0, costOfDelayPerUnitTime: 1e6 }).action).toBe('stop');
     expect(delayPriceWhereSpcLensBecomesRight(P0, PR0, { lo: 50, hi: 1e6 })).toBeNull();
-    // а на диапазоне, накрывающем границу, ответ есть — значит null не «всегда»
+    // while on a range covering the boundary there is an answer — so null is not "always"
     expect(delayPriceWhereSpcLensBecomesRight(P0, PR0, { lo: 5, hi: 50 })).not.toBeNull();
   });
 
   it('🔴 при редких причинах цена ожидания НЕ решает: null, потому что дорожают обе стороны', () => {
     /**
-     * Содержательный результат, а не дефект функции: когда цена ложной остановки
-     * производная (наведённый разброс), рост цены ожидания одинаково поднимает и
-     * пользу от починки, и вред от вмешательства. Знак разности задаётся
-     * ЧАСТОТОЙ причин, и никакая цена ожидания его не переворачивает.
+     * A substantive result, not a defect of the function: when the false-stop
+     * price is derived (induced spread), a rise in the waiting price lifts the
+     * benefit of a fix and the harm of an intervention equally. The sign of the
+     * difference is set by the FREQUENCY of causes, and no waiting price flips it.
      */
     const rare = { ...PR0, specialCauseRate: 0.0005 };
     expect(delayPriceWhereSpcLensBecomesRight(P0, rare)).toBeNull();
     for (const d of [1, 100, 1e4, 1e6]) {
       expect(lensMoney(P0, { ...rare, costOfDelayPerUnitTime: d }).action).toBe('tolerate');
     }
-    // а с фиксированной (не растущей) ценой ложной остановки граница появляется
+    // while with a fixed (non-growing) false-stop price a boundary appears
     const fixed = delayPriceWhereSpcLensBecomesRight(P0, { ...rare, falseStopCostOverride: 200 });
     expect(fixed).not.toBeNull();
     expect(fixed!).toBeGreaterThan(0);
@@ -539,7 +543,7 @@ describe('🎯 контроль честности: при каких парам
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 7. Сводка: что именно возвращает вердикт
+// 7. Summary: what exactly the verdict returns
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('вердикт целиком: числа согласованы между собой', () => {

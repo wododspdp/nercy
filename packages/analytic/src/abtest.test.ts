@@ -1,21 +1,21 @@
 /**
- * Ф47 — тесты ядра A/B-тестирования.
+ * Tests for the A/B-testing core.
  *
- * Главное правило файла: ФОРМУЛУ ПРОВЕРЯЕТ НЕ ФОРМУЛА. Мощность и уровень ложных
- * срабатываний считаются двумя независимыми маршрутами — закрытой формой и
- * симуляцией на честных бернуллиевских бросках с известной истиной, — и
- * расхождение называется числом, а не заливается допуском.
+ * The main rule of this file: A FORMULA IS NOT CHECKED BY A FORMULA. Power and
+ * the false-positive rate are computed by two independent routes — the closed
+ * form and a simulation on honest Bernoulli draws with a known truth — and the
+ * discrepancy is stated as a number instead of being hidden by a tolerance.
  *
- * Внешние якоря, к которым привязан модуль:
- *  • таблица Стьюдента `tCritical95` из stats.ts (опубликованная) ↔ наш `tQuantile`
- *    через неполную бета-функцию;
- *  • классическая таблица повторных проверок значимости (Armitage–McPherson–Rowe
- *    1969) ↔ наш замер подглядывания;
- *  • стандартный размер выборки для 10%→12% при 80% мощности (3841 на группу).
+ * External anchors the module is tied to:
+ *  • the (published) Student table `tCritical95` from stats.ts ↔ our `tQuantile`
+ *    via the incomplete beta function;
+ *  • the classic table of repeated significance tests (Armitage–McPherson–Rowe
+ *    1969) ↔ our peeking measurement;
+ *  • the standard sample size for 10%→12% at 80% power (3841 per arm).
  */
 import { describe, it, expect } from 'vitest';
-// @ops/core тянуть нельзя: core зависит от analytic, обратный импорт замкнёт цикл.
-// mulberry32 повторён здесь ТОЛЬКО для тестов (как в inference.test.ts).
+// @ops/core must not be imported: core depends on analytic, so a reverse import would close a cycle.
+// mulberry32 is duplicated here ONLY for tests (as in inference.test.ts).
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return function (): number {
@@ -40,7 +40,7 @@ import {
 } from './abtest.js';
 import { tCritical95, mean, quantileUnsorted } from './stats.js';
 
-/* ═══════════════ 1. t-распределение: свой маршрут против опубликованной таблицы ═══════════════ */
+/* ═══════════════ 1. t-distribution: our own route against the published table ═══════════════ */
 
 describe('t-распределение: неполная бета против таблицы Стьюдента', () => {
   it('квантили 97.5% совпадают с таблицей на df=1..30', () => {
@@ -65,18 +65,18 @@ describe('t-распределение: неполная бета против �
     expect(incompleteBeta(1, 2, 3)).toBe(1);
     // I_x(1,1) = x
     expect(incompleteBeta(0.37, 1, 1)).toBeCloseTo(0.37, 10);
-    // I_0.5(a,a) = 0.5 при любом a
+    // I_0.5(a,a) = 0.5 for any a
     expect(incompleteBeta(0.5, 4.2, 4.2)).toBeCloseTo(0.5, 10);
   });
 });
 
-/* ═══════════════ 2. мощность: формула ПРОТИВ симуляции (анти-циркулярность) ═══════════════ */
+/* ═══════════════ 2. power: formula AGAINST simulation (anti-circularity) ═══════════════ */
 
 describe('мощность: формула против симуляции с известной истиной', () => {
   /**
-   * Симуляция бросает КАЖДОГО посетителя отдельно (`binomialSample` до n=2000
-   * работает честными бросками), поэтому нормальное приближение формулы здесь
-   * НЕ разделяется с проверяющей стороной. Расхождение — измеряемая величина.
+   * The simulation draws EVERY visitor separately (`binomialSample` uses honest
+   * draws up to n=2000), so the formula's normal approximation is NOT shared
+   * with the checking side. The discrepancy is a measured quantity.
    */
   const CASES: Array<{ p0: number; p1: number; n: number }> = [
     { p0: 0.20, p1: 0.28, n: 400 },
@@ -92,37 +92,37 @@ describe('мощность: формула против симуляции с и
       const f = powerProportion(c.p0, c.p1, c.n);
       diffs.push(Math.abs(sim - f) * 100);
       expect(Math.abs(sim - f)).toBeLessThan(0.015);
-      // и это не «оба около нуля»: мощность реально в рабочем диапазоне
+      // and this is not "both near zero": the power really is in the working range
       expect(f).toBeGreaterThan(0.4);
       expect(f).toBeLessThan(0.9);
     }
-    // ЗАМЕР (8000 прогонов, MC-ошибка ≈0.5 п.п.): максимум 1.19 п.п.
+    // MEASURED (8000 runs, MC error ≈0.5 pp): maximum 1.19 pp
     expect(Math.max(...diffs)).toBeLessThan(1.5);
   }, 120000);
 
   it('уровень ЛОЖНЫХ срабатываний z-теста ≈ номинальным 5%', () => {
     for (const [p, n] of [[0.10, 1000], [0.05, 1000], [0.30, 500]] as const) {
       const sim = simulatePowerProportion(p, p, n, 20000, mulberry32(31 + n + p * 1000));
-      // MC-ошибка при 20k ≈0.15 п.п.; замеры: 0.0514 / 0.0481 / ~0.05
+      // MC error at 20k ≈0.15 pp; measured: 0.0514 / 0.0481 / ~0.05
       expect(sim).toBeGreaterThan(0.043);
       expect(sim).toBeLessThan(0.058);
     }
   }, 120000);
 
   it('ЗАМЕР: типичная выборка НЕ ловит типичный эффект', () => {
-    // база 10%, реальный прирост 1 п.п., 1000 наблюдений в группе
+    // baseline 10%, true lift 1 pp, 1000 observations per arm
     const f = powerProportion(0.10, 0.11, 1000);
     expect(f).toBeGreaterThan(0.10);
-    expect(f).toBeLessThan(0.12); // замер формулы: 0.1092
+    expect(f).toBeLessThan(0.12); // formula gives 0.1092
     const sim = simulatePowerProportion(0.10, 0.11, 1000, 20000, mulberry32(5150));
     expect(Math.abs(sim - f)).toBeLessThan(0.015);
-    // то есть реальный эффект будет объявлен «отсутствующим» примерно в 9 случаях из 10
+    // i.e. a real effect will be declared "absent" in about 9 cases out of 10
     expect(1 - f).toBeGreaterThan(0.85);
   }, 120000);
 
   it('размер выборки — внешний якорь: 10%→12%, 80% мощности → 3841 на группу', () => {
     expect(sampleSizePerArmProportion(0.10, 0.02, 0.05, 0.80)).toBe(3841);
-    // и он согласован с прямой формулой мощности
+    // and it agrees with the direct power formula
     expect(powerProportion(0.10, 0.12, 3841)).toBeGreaterThan(0.799);
     expect(powerProportion(0.10, 0.12, 3841)).toBeLessThan(0.805);
   });
@@ -130,10 +130,10 @@ describe('мощность: формула против симуляции с и
   it('MDE — обратная функция к мощности, проверенная НЕЗАВИСИМО', () => {
     const mde = mdeProportion(0.10, 1000, 0.05, 0.80);
     expect(mde).toBeGreaterThan(0.040);
-    expect(mde).toBeLessThan(0.041); // замер: 0.04075
-    // независимая сверка: при этом эффекте мощность действительно 0.80
+    expect(mde).toBeLessThan(0.041); // measured: 0.04075
+    // independent check: at this effect the power really is 0.80
     expect(powerProportion(0.10, 0.10 + mde, 1000)).toBeCloseTo(0.80, 3);
-    // и симуляцией тоже
+    // and by simulation as well
     const sim = simulatePowerProportion(0.10, 0.10 + mde, 1000, 8000, mulberry32(6060));
     expect(Math.abs(sim - 0.80)).toBeLessThan(0.02);
   }, 120000);
@@ -141,7 +141,7 @@ describe('мощность: формула против симуляции с и
   it('мощность растёт по n и по величине эффекта — обе монотонности порознь', () => {
     expect(powerProportion(0.1, 0.12, 2000)).toBeGreaterThan(powerProportion(0.1, 0.12, 1000));
     expect(powerProportion(0.1, 0.14, 1000)).toBeGreaterThan(powerProportion(0.1, 0.12, 1000));
-    // при нулевом эффекте «мощность» вырождается в уровень значимости
+    // at zero effect "power" degenerates into the significance level
     expect(powerProportion(0.1, 0.1, 1000)).toBeCloseTo(0.05, 10);
   });
 
@@ -157,19 +157,19 @@ describe('мощность: формула против симуляции с и
   });
 });
 
-/* ═══════════════ 3. мощность средних: где формула РАЗОШЛАСЬ с симуляцией ═══════════════ */
+/* ═══════════════ 3. power for means: where the formula DIVERGED from the simulation ═══════════════ */
 
 describe('средние при cv=2: формула требует больше данных, чем нужно', () => {
   /**
-   * НАХОДКА, а не подкрутка допуска. Формула `sampleSizePerArmMean` берёт ОДНО σ
-   * для обеих групп. При мультипликативном эффекте (вариант на 20% быстрее) σ
-   * варианта тоже падает — 2.0 → 1.6, — и настоящая дисперсия разницы меньше
-   * предполагаемой. Замер при n=1570 даёт мощность 0.885 против обещанных 0.80:
-   * расхождение 8.5 п.п.
+   * A FINDING, not a tolerance tweak. `sampleSizePerArmMean` takes ONE σ for
+   * both arms. With a multiplicative effect (the variant is 20% faster) the
+   * variant's σ drops too — 2.0 → 1.6 — and the true variance of the difference
+   * is smaller than assumed. Measured at n=1570, the power is 0.885 against the
+   * promised 0.80: a gap of 8.5 pp.
    *
-   * Поправленная формула (σ_A²+σ_B² вместо 2σ_A²) даёт 0.872 — сходится с
-   * симуляцией в пределах 1.3 п.п. То есть расхождение ОБЪЯСНЕНО источником,
-   * а не списано на шум.
+   * The corrected formula (σ_A²+σ_B² instead of 2σ_A²) gives 0.872 — within
+   * 1.3 pp of the simulation. So the gap is EXPLAINED by its source rather than
+   * written off as noise.
    */
   it('формула(равные σ) обещает 0.80, симуляция даёт 0.885, поправка объясняет разницу', () => {
     const n = sampleSizePerArmMean(0.2, 2.0, 0.05, 0.80);
@@ -184,15 +184,15 @@ describe('средние при cv=2: формула требует больше
       if (welchTTest(a, b).significant) sig++;
     }
     const simulated = sig / R;
-    expect(simulated).toBeGreaterThan(0.85); // замер: 0.885
+    expect(simulated).toBeGreaterThan(0.85); // measured: 0.885
     expect(simulated).toBeLessThan(0.92);
 
-    // поправка на РАЗНЫЕ σ: σ_B = 0.8·2.0 = 1.6
+    // correction for UNEQUAL σ: σ_B = 0.8·2.0 = 1.6
     const sdEff = Math.sqrt((2.0 ** 2 + 1.6 ** 2) / 2);
     const corrected = powerMean(0.2, sdEff, n);
     expect(corrected).toBeGreaterThan(0.86); // 0.872
     expect(Math.abs(corrected - simulated)).toBeLessThan(0.025);
-    // а исходная формула ошибается заметно сильнее
+    // while the original formula is off by noticeably more
     expect(Math.abs(powerMean(0.2, 2.0, n) - simulated)).toBeGreaterThan(0.06);
   }, 180000);
 
@@ -206,16 +206,16 @@ describe('средние при cv=2: формула требует больше
       if (welchTTest(a, b).significant) sig++;
     }
     expect(sig / R).toBeGreaterThan(0.24);
-    expect(sig / R).toBeLessThan(0.37); // замер: 0.301
+    expect(sig / R).toBeLessThan(0.37); // measured: 0.301
   }, 120000);
 
   it('ОПРОВЕРГНУТО: двусторонний Уэлч при cv=2 не раздувает ложные тревоги', () => {
     /*
-     * Ходовое утверждение «t-критерий при cv≈2 завышает долю ложных срабатываний»
-     * замером НЕ подтвердилось: при равных выборках скошенность в двустороннем
-     * критерии частично сокращается, и уровень выходит КОНСЕРВАТИВНЫМ.
-     * Замеры: n=30 → 3.55%, n=50 → 3.75%, n=100 → 4.05%, n=300 → 4.85% при
-     * номинальных 5%. Настоящая беда cv≈2 — не ложные тревоги, а мощность.
+     * The common claim "the t-test at cv≈2 inflates the false-positive rate" was
+     * NOT confirmed by measurement: with equal samples the skewness partly cancels
+     * in the two-sided test, and the level comes out CONSERVATIVE.
+     * Measured: n=30 → 3.55%, n=50 → 3.75%, n=100 → 4.05%, n=300 → 4.85% at a
+     * nominal 5%. The real trouble at cv≈2 is not false alarms but power.
      */
     const rng = mulberry32(1234 + 50);
     let sig = 0;
@@ -230,14 +230,14 @@ describe('средние при cv=2: формула требует больше
   }, 120000);
 });
 
-/* ═══════════════ 4. подглядывание ═══════════════ */
+/* ═══════════════ 4. peeking ═══════════════ */
 
 describe('подглядывание: остановка «когда стало значимо»', () => {
   it('ЗАМЕР воспроизводит таблицу PEEKING_TYPE_I (та же симуляция, тот же сид)', () => {
     for (const k of [1, 5, 20, 30]) {
       const row = PEEKING_TYPE_I.find((r) => r.looks === k)!;
       const sim = simulatePeeking(k, 40000, mulberry32(20260729 + k));
-      // 40k против 200k в таблице: MC-ошибка ≈0.2 п.п., допуск 1 п.п.
+      // 40k runs against 200k in the table: MC error ≈0.2 pp, tolerance 1 pp
       expect(Math.abs(sim - row.rate)).toBeLessThan(0.01);
     }
   }, 180000);
@@ -284,13 +284,13 @@ describe('подглядывание: остановка «когда стало
       const run = runSequentialTest(30, 0.35, rng);
       if (run.stoppedAt !== null) { stopped++; sumStop += run.stoppedAt; }
     }
-    // замер: 69% прогонов останавливаются, в среднем на 9-й проверке
+    // measured: 69% of runs stop, on average at the 9th look
     expect(stopped / 3000).toBeGreaterThan(0.6);
     expect(sumStop / stopped).toBeLessThan(15);
   }, 120000);
 });
 
-/* ═══════════════ 5. множественные сравнения ═══════════════ */
+/* ═══════════════ 5. multiple comparisons ═══════════════ */
 
 describe('множественные сравнения: цена «проверю все метрики»', () => {
   it('FWER формула против СИМУЛЯЦИИ независимых A/A-тестов', () => {
@@ -312,16 +312,16 @@ describe('множественные сравнения: цена «провер
       if (ps.some((p) => p < 0.05)) any++;
       if (bonferroniReject(ps, 0.05).some(Boolean)) anyBonf++;
     }
-    // симуляция и формула сходятся (MC-ошибка при 4000 ≈0.8 п.п.)
+    // simulation and formula agree (MC error at 4000 ≈0.8 pp)
     expect(Math.abs(any / R - formula)).toBeLessThan(0.03);
-    // а Бонферрони удерживает FWER на объявленных 5%
+    // while Bonferroni holds the FWER at the declared 5%
     expect(anyBonf / R).toBeLessThan(0.06);
-    // и это не потому, что он вообще ничего не отвергает — см. тест мощности ниже
+    // and not because it rejects nothing at all — see the power test below
     expect(anyBonf / R).toBeGreaterThan(0.01);
   }, 180000);
 
   it('наивная сумма m·α завышает FWER — назван множитель', () => {
-    const naive = 20 * 0.05; // 1.0 — «сто процентов», чего быть не может
+    const naive = 20 * 0.05; // 1.0 — "one hundred percent", which is impossible
     expect(naive / familywiseErrorRate(20, 0.05)).toBeGreaterThan(1.55);
     expect(familywiseErrorRate(20, 0.05)).toBeLessThan(naive);
   });
@@ -334,7 +334,7 @@ describe('множественные сравнения: цена «провер
     expect(c.powerBonferroni).toBeLessThan(0.42);
     expect(c.lossPp).toBeGreaterThan(38);
     expect(c.lossPp).toBeLessThan(40);
-    // чтобы вернуть исходную мощность, выборку надо увеличить в 1.9 раза
+    // to restore the original power the sample must grow 1.9×
     expect(c.sampleSizeFactor).toBeGreaterThan(1.85);
     expect(c.sampleSizeFactor).toBeLessThan(1.96);
   });
@@ -356,17 +356,17 @@ describe('множественные сравнения: цена «провер
   it('BH контролирует FDR и отвергает больше, чем FWER-поправки', () => {
     const ps = [0.001, 0.008, 0.02, 0.04, 0.3];
     expect(benjaminiHochbergReject(ps, 0.05)).toEqual([true, true, true, true, false]);
-    // Бонферрони при m=5 порог 0.01 — берёт только два
+    // Bonferroni at m=5 has threshold 0.01 — it takes only two
     expect(bonferroniReject(ps, 0.05)).toEqual([true, true, false, false, false]);
   });
 
   it('BH — ступенчатое правило: пять одинаковых p=0.03 отвергаются ВСЕ, Бонферрони — ни одного', () => {
     /*
-     * Именно здесь видно, что BH не «поштучное сравнение с порогом»: каждое
-     * p=0.03 больше α/m=0.01, и Бонферрони не берёт ни одного. Но при ранге 5
-     * порог равен 5·0.05/5 = 0.05, и находка на пятом ранге «поднимает» все
-     * предыдущие. Смысл содержательный: пять слабых сигналов вместе — это уже
-     * не то же самое, что один слабый сигнал.
+     * This is where it shows that BH is not a "one-by-one comparison with a
+     * threshold": each p=0.03 exceeds α/m=0.01, so Bonferroni takes none. But at
+     * rank 5 the threshold is 5·0.05/5 = 0.05, and a discovery at rank 5 "lifts"
+     * all the previous ones. The meaning is substantive: five weak signals
+     * together are not the same thing as one weak signal.
      */
     const ps = [0.03, 0.03, 0.03, 0.03, 0.03];
     expect(benjaminiHochbergReject(ps, 0.05)).toEqual([true, true, true, true, true]);
@@ -375,7 +375,7 @@ describe('множественные сравнения: цена «провер
   });
 });
 
-/* ═══════════════ 6. доли: интервалы ═══════════════ */
+/* ═══════════════ 6. proportions: intervals ═══════════════ */
 
 describe('интервалы для долей: Вальд против Ньюкомба', () => {
   it('покрытие на малых долях: замер обоих маршрутов', () => {
@@ -395,10 +395,10 @@ describe('интервалы для долей: Вальд против Ньюк
       if (w.lo <= truth && truth <= w.hi) wald++;
       if (nc.lo <= truth && truth <= nc.hi) newc++;
     }
-    // замер (20k прогонов): Вальд 0.9493, Ньюкомб 0.9557 при номинале 0.95
+    // measured (20k runs): Wald 0.9493, Newcombe 0.9557 at nominal 0.95
     expect(newc / R).toBeGreaterThan(0.945);
     expect(wald / R).toBeGreaterThan(0.93);
-    // Ньюкомб не у́же номинала — то есть консервативнее Вальда, а не «точнее»
+    // Newcombe is not narrower than nominal — i.e. more conservative than Wald, not "more exact"
     expect(newc / R).toBeGreaterThanOrEqual(wald / R - 0.005);
   }, 120000);
 
@@ -432,14 +432,14 @@ describe('интервалы для долей: Вальд против Ньюк
   });
 });
 
-/* ═══════════════ 7. хвост против среднего ═══════════════ */
+/* ═══════════════ 7. tail versus mean ═══════════════ */
 
 describe('хвост против среднего при cv≈2', () => {
   it('ОПРОВЕРГНУТО: пропорциональное загрязнение хвоста НЕ разводит среднее и p95', () => {
     /*
-     * Постановка «умножь 5% наблюдений на 2.5 — среднее промолчит, p95 закричит»
-     * замером не подтвердилась: и среднее, и p95 растут почти одинаково
-     * (+7.6% против +8.2%). Тяжёлый хвост сам по себе метрики не разводит.
+     * The setup "multiply 5% of observations by 2.5 — the mean stays silent, p95
+     * screams" was not confirmed by measurement: the mean and p95 grow almost
+     * equally (+7.6% vs +8.2%). A heavy tail alone does not separate the metrics.
      */
     const rng = mulberry32(13);
     const base = sampleLognormal(1, 2, 100000, rng);
@@ -449,7 +449,7 @@ describe('хвост против среднего при cv≈2', () => {
     const p95Ratio = quantileUnsorted(cont, 0.95) / quantileUnsorted(base, 0.95);
     expect(meanRatio).toBeGreaterThan(1.05);
     expect(p95Ratio).toBeGreaterThan(1.05);
-    // разница между ними мизерная — вот и всё «расхождение»
+    // the difference between them is tiny — that is the whole "divergence"
     expect(Math.abs(p95Ratio - meanRatio)).toBeLessThan(0.03);
   });
 
@@ -462,9 +462,9 @@ describe('хвост против среднего при cv≈2', () => {
     const base = sampleLognormal(1, 2, 120000, rng);
     const cont = applyTailScenario(base, sc, mulberry32(12));
     expect(mean(cont) / mean(base)).toBeGreaterThan(0.98);
-    expect(mean(cont) / mean(base)).toBeLessThan(1.02); // среднее НЕ сдвинулось
-    expect(quantileUnsorted(cont, 0.5) / quantileUnsorted(base, 0.5)).toBeLessThan(0.72); // медиана лучше
-    expect(quantileUnsorted(cont, 0.95) / quantileUnsorted(base, 0.95)).toBeGreaterThan(1.35); // хвост хуже
+    expect(mean(cont) / mean(base)).toBeLessThan(1.02); // the mean did NOT move
+    expect(quantileUnsorted(cont, 0.5) / quantileUnsorted(base, 0.5)).toBeLessThan(0.72); // the median is better
+    expect(quantileUnsorted(cont, 0.95) / quantileUnsorted(base, 0.95)).toBeGreaterThan(1.35); // the tail is worse
   });
 
   it('ЗАМЕР расхождения выводов: среднее молчит в 94% прогонов, хвост говорит в 60%', () => {
@@ -482,11 +482,11 @@ describe('хвост против среднего при cv≈2', () => {
       if (r.tailSaysChange) tailSig++;
       if (r.disagree) disagree++;
     }
-    // среднее говорит «изменилось» лишь на уровне шума — истина в том, что оно и не менялось
+    // the mean says "changed" only at noise level — the truth is that it did not change
     expect(meanSig / N).toBeLessThan(0.15);
-    // а хвост ловит настоящее ухудшение существенно чаще
+    // while the tail catches the real degradation substantially more often
     expect(tailSig / N).toBeGreaterThan(0.40);
-    // и в большинстве прогонов два критерия дают ПРОТИВОПОЛОЖНЫЕ выводы
+    // and in most runs the two tests give OPPOSITE conclusions
     expect(disagree / N).toBeGreaterThan(0.40);
   }, 240000);
 
@@ -511,7 +511,7 @@ describe('хвост против среднего при cv≈2', () => {
   });
 });
 
-/* ═══════════════ 8. значимо ≠ выгодно ═══════════════ */
+/* ═══════════════ 8. significant ≠ profitable ═══════════════ */
 
 describe('экономика: решение проверяется на ГРАНИЦАХ интервала', () => {
   const ECON: AbEconomics = {
@@ -538,10 +538,10 @@ describe('экономика: решение проверяется на ГРА�
 
   it('ЛОВУШКА: точечная оценка говорит «выгодно», границы — что решения нет', () => {
     const c = abBusinessCase({ point: 0.0065, lo: 0.004, hi: 0.009 }, ECON);
-    expect(c.npvPoint).toBeGreaterThan(0); // по точке — катим
-    expect(c.npvLo).toBeLessThan(0); // на пессимистичной границе — убыток
-    expect(c.npvHi).toBeGreaterThan(0); // на оптимистичной — прибыль
-    expect(c.verdict).toBe('inconclusive'); // и потому решения ещё нет
+    expect(c.npvPoint).toBeGreaterThan(0); // by the point estimate — ship
+    expect(c.npvLo).toBeLessThan(0); // at the pessimistic bound — a loss
+    expect(c.npvHi).toBeGreaterThan(0); // at the optimistic bound — a profit
+    expect(c.verdict).toBe('inconclusive'); // so there is no decision yet
   });
 
   it('NPV монотонен по величине эффекта', () => {

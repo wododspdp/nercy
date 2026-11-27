@@ -1,16 +1,16 @@
 /**
- * Ф44, стык 2 — замер. Всё, что здесь проверяется, было СНАЧАЛА измерено и
- * только потом записано в ожидания: числа в `toBeCloseTo` взяты из прогона, а
- * не из плана. План по ходу пришлось поправить один раз (см. «вырожденная
- * вершина» ниже) — постановка утверждала, что наивный совет теряет часть
- * обещанного, а замер нашёл конфигурацию, где он теряет ВСЁ обещанное при
- * формально положительной теневой цене.
+ * Cross-discipline case 2 — measurement. Everything checked here was measured
+ * FIRST and only then written into expectations: the numbers in `toBeCloseTo`
+ * come from a run, not from a plan. The original setup had to be corrected
+ * once (see "degenerate vertex" below): it claimed that the naive advice loses
+ * part of what it promises, and the measurement found a configuration where it
+ * loses ALL of it while the shadow price is formally positive.
  *
- * Анти-циркулярность соблюдается явно: теневая цена сверяется не с собой, а с
- * прямым перерешиванием ЛП; EAC — обратным дисконтированием; аннуитизация
- * высвобожденного капитала — через `annuityFactor`, а не повторением формулы;
- * граница по цене аренды ищется бисекцией по кассе и сверяется с независимо
- * посчитанным `assetEac`.
+ * Anti-circularity is kept explicitly: the shadow price is checked not against
+ * itself but against a direct re-solve of the LP; EAC — by reverse
+ * discounting; annuitization of the released capital — via `annuityFactor`
+ * rather than by repeating the formula; the rent-price boundary is found by
+ * bisection on cash and checked against an independently computed `assetEac`.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -37,15 +37,15 @@ import type { MixProduct, MixResource } from './toc.js';
 import { annuityFactor, assetEac } from './finance.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Якорь: продуктовый микс P&Q с ОДНИМ ресурсом-горлышком
+// Anchor: the P&Q product mix with ONE bottleneck resource
 //
-//   P: T=45, 15 мин ограничения, спрос 100  →  T/CU = 3
-//   Q: T=60, 30 мин ограничения, спрос  50  →  T/CU = 2
-//   Ресурс B: 2400 мин/период.
+//   P: T=45, 15 min of the constraint, demand 100  →  T/CU = 3
+//   Q: T=60, 30 min of the constraint, demand  50  →  T/CU = 2
+//   Resource B: 2400 min/period.
 //
-// Оптимум: P=100 (1500 мин), остаток 900 мин → Q=30. Проход 6300.
-// Теневая цена B = 2 (маржинальный продукт — Q). Диапазон действия: +600 мин,
-// после чего Q упирается в спрос 50 и цена падает до нуля.
+// Optimum: P=100 (1500 min), remaining 900 min → Q=30. Throughput 6300.
+// Shadow price of B = 2 (the marginal product is Q). Validity range: +600 min,
+// after which Q hits its demand of 50 and the price drops to zero.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const PRODUCTS: MixProduct[] = [
@@ -53,7 +53,7 @@ const PRODUCTS: MixProduct[] = [
   { id: 'Q', throughputPerUnit: 60, usage: [30], demand: 50 },
 ];
 
-/** Купить прибор: 300 мин/период за 2000 в t=0, 50/период обслуживание, 10 периодов. */
+/** Buy a machine: 300 min/period for 2000 at t=0, 50/period maintenance, 10 periods. */
 const BUY_FINE: CapacityOption = {
   name: 'купить прибор',
   kind: 'capex',
@@ -64,7 +64,7 @@ const BUY_FINE: CapacityOption = {
   maxLots: 4,
 };
 
-/** Купить линию: крупный неделимый лот 900 мин/период за 3000, 10 периодов. */
+/** Buy a line: a large indivisible lot of 900 min/period for 3000, 10 periods. */
 const BUY_CHUNK: CapacityOption = {
   name: 'купить линию',
   kind: 'capex',
@@ -75,7 +75,7 @@ const BUY_CHUNK: CapacityOption = {
   maxLots: 2,
 };
 
-/** Аренда/аутсорс: 300 мин/период, ноль в t=0, контракт на 1 период. */
+/** Rent/outsource: 300 min/period, nothing at t=0, a 1-period contract. */
 const RENT = (price: number, maxLots = 4): CapacityOption => ({
   name: 'аренда',
   kind: 'opex',
@@ -87,13 +87,13 @@ const RENT = (price: number, maxLots = 4): CapacityOption => ({
 });
 
 /**
- * Пара «ровно один лот у каждого» для изоляции конъюнктов переворота.
+ * A pair with "exactly one lot each" to isolate the conjuncts of the flip.
  *
- * Мутационный прогон вскрыл ложно-зелёный тест: первая версия проверки
- * «переворот сменил ВАРИАНТ» шла на входе, где одновременно менялось и число
- * лотов (аренда 2 → покупка 1), поэтому мутация «ловить переворот только по
- * числу лотов» ВЫЖИВАЛА. Здесь у обоих вариантов maxLots = 1, значит
- * `lots` совпадает всегда и сработать может ровно один конъюнкт.
+ * A mutation run exposed a false-green test: the first version of the check
+ * "the flip changed the OPTION" ran on an input where the number of lots
+ * changed at the same time (rent 2 → buy 1), so the mutation "detect a flip
+ * only by the number of lots" SURVIVED. Here both options have maxLots = 1, so
+ * `lots` always matches and exactly one conjunct can fire.
  */
 const BUY_ONE: CapacityOption = { ...BUY_CHUNK, maxLots: 1 };
 const RENT_ONE: CapacityOption = {
@@ -118,14 +118,14 @@ const cfg = (options: CapacityOption[], v?: number, capacity = 2400): ElevateCon
   ...(v === undefined ? {} : { flow: { ...FLOW_BASE, valuePerUnit: v } }),
 });
 
-/** EAC владения одним прибором, посчитанный НЕЗАВИСИМО — эталон для сверок. */
+/** EAC of owning one machine, computed INDEPENDENTLY — the reference for cross-checks. */
 const OWN_EAC_PER_LOT = assetEac(
   { name: 'x', capex: 2000, opexPerPeriod: 50, life: 10 },
   RATE,
 ).eac; // = 375.4908
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DoD-1. Три оптики реализованы и дают РАЗНЫЕ ответы
+// 1. Three lenses are implemented and give DIFFERENT answers
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · три оптики на один вопрос', () => {
@@ -133,17 +133,17 @@ describe('Ф44/2 · три оптики на один вопрос', () => {
     const r = elevateRange(cfg([BUY_FINE]));
     expect(r.shadowPrice).toBeCloseTo(2, 9);
     expect(r.allowableIncrease).toBeCloseTo(600, 4);
-    expect(r.rateAbove).toBeCloseTo(0, 9); // за границей — ровно ноль
+    expect(r.rateAbove).toBeCloseTo(0, 9); // beyond the boundary — exactly zero
     expect(r.z).toBeCloseTo(6300, 9);
   });
 
   it('АНТИ-ЦИРКУЛЯРНОСТЬ: теневая цена подтверждена ПЕРЕРЕШИВАНИЕМ ЛП, не собой', () => {
     const c = cfg([BUY_FINE]);
     expect(throughputAtDelta(c, 0)).toBeCloseTo(6300, 9);
-    // внутри диапазона прирост ровно линеен с наклоном y = 2
+    // inside the range the gain is exactly linear with slope y = 2
     expect(marginalGain(c, 300)).toBeCloseTo(600, 9);
     expect(marginalGain(c, 600)).toBeCloseTo(1200, 9);
-    // за границей — ни копейки больше, сколько ни покупай
+    // beyond the boundary — not a cent more, however much is bought
     expect(marginalGain(c, 900)).toBeCloseTo(1200, 9);
     expect(marginalGain(c, 1200)).toBeCloseTo(1200, 9);
   });
@@ -151,16 +151,16 @@ describe('Ф44/2 · три оптики на один вопрос', () => {
   it('три оптики дают три РАЗНЫХ плана на одной конфигурации', () => {
     const c = cfg([BUY_FINE, RENT(350)]);
     const v = elevateThreeWays(c);
-    expect(v.byToc.lots).toBe(4); // «расширяй, пока цена > 0»
-    expect(v.byShadowPrice.lots).toBe(2); // «до границы диапазона»
-    expect(v.byFinance.optionName).toBe('аренда'); // «а на чьи деньги?»
+    expect(v.byToc.lots).toBe(4); // "expand while the price is > 0"
+    expect(v.byShadowPrice.lots).toBe(2); // "up to the range boundary"
+    expect(v.byFinance.optionName).toBe('аренда'); // "and with whose money?"
     expect(v.byFinance.lots).toBe(2);
     expect(new Set([v.byToc.lots, v.byShadowPrice.lots]).size).toBe(2);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DoD-2. Цена наивного совета «расширяй, пока теневая цена > 0»
+// 2. The cost of the naive advice "expand while the shadow price is > 0"
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · цена совета «расширяй, пока теневая цена > 0»', () => {
@@ -180,24 +180,24 @@ describe('Ф44/2 · цена совета «расширяй, пока тене�
     expect(n.naiveNet).toBeCloseTo(-301.963, 3);
     expect(n.boundedNet).toBeCloseTo(449.018, 3);
     expect(n.lossPerPeriod).toBeCloseTo(750.982, 3);
-    // потеря на кассе — это ровно EAC двух лишних лотов, и это не совпадение
+    // the cash loss is exactly the EAC of the two extra lots, and that is no coincidence
     expect(n.lossPerPeriod).toBeCloseTo(2 * OWN_EAC_PER_LOT, 6);
   });
 
   it('🔴 ВЫРОЖДЕННАЯ ВЕРШИНА: цена > 0, диапазон = 0, обещание не сбывается ЦЕЛИКОМ', () => {
-    // b = 3000 — ЛП сидит ровно в вершине, где Q упирается в спрос. Симплекс
-    // отдаёт ЛЕВУЮ производную (y = 2), правая уже нулевая. Совет «цена > 0 ⇒
-    // расширяй» здесь покупает 1200 минут с НУЛЕВОЙ отдачей.
+    // b = 3000 — the LP sits exactly at the vertex where Q hits its demand. Simplex
+    // returns the LEFT derivative (y = 2); the right one is already zero. Here the
+    // advice "price > 0 ⇒ expand" buys 1200 minutes with ZERO return.
     const c = cfg([BUY_FINE, RENT(800)], undefined, 3000);
     const r = elevateRange(c);
-    expect(r.shadowPrice).toBeCloseTo(2, 9); // цена формально положительна
-    expect(r.allowableIncrease).toBeLessThan(1e-3); // а диапазон — пустой
+    expect(r.shadowPrice).toBeCloseTo(2, 9); // the price is formally positive
+    expect(r.allowableIncrease).toBeLessThan(1e-3); // but the range is empty
     const n = naiveElevationCost(c);
     expect(n.expectedGain).toBeCloseTo(2400, 9);
     expect(n.actualGain).toBeCloseTo(0, 9);
     expect(n.shortfallPct).toBeCloseTo(100, 6);
     expect(n.naiveNet).toBeCloseTo(-1501.963, 3);
-    // ЛП-поправка «до границы» здесь спасает полностью: покупать нечего
+    // the LP correction "up to the boundary" saves everything here: there is nothing to buy
     expect(shadowPriceLens(c, r).lots).toBe(0);
     expect(financeLens(c, r).optionIndex).toBe(-1);
     expect(n.lossPerPeriod).toBeCloseTo(1501.963, 3);
@@ -205,7 +205,7 @@ describe('Ф44/2 · цена совета «расширяй, пока тене�
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DoD-3. CapEx против OpEx решается через EAC; голый PV выбирает ХУДШЕЕ
+// 3. CapEx versus OpEx is decided via EAC; bare PV picks the WORSE option
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · CapEx vs OpEx: EAC против голого NPV', () => {
@@ -219,15 +219,15 @@ describe('Ф44/2 · CapEx vs OpEx: EAC против голого NPV', () => {
     expect(buy.eac).toBeCloseTo(750.982, 3);
     expect(rent.eac).toBeCloseTo(1600, 9);
 
-    expect(cmp.byRawPv).toBe('аренда'); // «сравню NPV» → в 3.2 раза «дешевле»
-    expect(cmp.byEac).toBe('купить прибор'); // а на самом деле вдвое дороже за период
+    expect(cmp.byRawPv).toBe('аренда'); // "I'll compare NPV" → 3.2 times "cheaper"
+    expect(cmp.byEac).toBe('купить прибор'); // but in fact twice as expensive per period
     expect(cmp.pvMisleads).toBe(true);
     expect(cmp.pvMistakeCostPerPeriod).toBeCloseTo(849.018, 3);
     expect(cmp.lifeRatio).toBeCloseTo(10, 9);
   });
 
   it('ловушка именно в РАЗНЫХ сроках: при равных сроках PV и EAC ранжируют одинаково', () => {
-    // тот же арендный вариант, но контракт на те же 10 периодов
+    // the same rental option, but with a contract for the same 10 periods
     const cmp = capexVsOpexByEac(cfg([BUY_FINE, { ...RENT(800), life: 10 }]), 600);
     expect(cmp.lifeRatio).toBeCloseTo(1, 9);
     expect(cmp.byRawPv).toBe(cmp.byEac);
@@ -254,7 +254,7 @@ describe('Ф44/2 · CapEx vs OpEx: EAC против голого NPV', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DoD-4. Высвобожденный капитал: переворачивает ли решение
+// 4. Released capital: does it flip the decision
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · ускорение оборота как источник денег', () => {
@@ -265,8 +265,8 @@ describe('Ф44/2 · ускорение оборота как источник д
     expect(b.wAfter).toBeCloseTo(1 / 5.75, 12);
     expect(b.oneTime).toBeCloseTo(2608.696, 3);
 
-    // маршрут 2: капитал высвобождается в t=0 и замораживается обратно в t=L;
-    // PV этого = oneTime·(1 − (1+r)^−L), эквивалент за период = ÷ AF(r,L)
+    // route 2: capital is released at t=0 and tied up again at t=L;
+    // its PV = oneTime·(1 − (1+r)^−L), the per-period equivalent = ÷ AF(r,L)
     for (const life of [1, 3, 10, 25]) {
       const pv = b.oneTime * (1 - Math.pow(1 + RATE, -life));
       expect(pv / annuityFactor(RATE, life)).toBeCloseTo(b.costOfCapitalPart, 9);
@@ -276,15 +276,15 @@ describe('Ф44/2 · ускорение оборота как источник д
   });
 
   it('🔴 ПЕРЕВОРАЧИВАЕТ, меняя ВАРИАНТ: аренда → покупка линии при v ≥ 499.2', () => {
-    // у обоих вариантов ровно по одному лоту → число лотов совпадает всегда,
-    // и «переворот» может сработать ТОЛЬКО через смену варианта
+    // both options have exactly one lot → the number of lots always matches,
+    // and a "flip" can fire ONLY through a change of option
     const c = cfg([BUY_ONE, RENT_ONE], 1000);
     const f = capitalFlip(c);
     expect(f.withoutCapital.optionName).toBe('аренда');
     expect(f.withoutCapital.netPerPeriod).toBeCloseTo(700, 6);
     expect(f.withCapital.optionName).toBe('купить линию');
     expect(f.withCapital.netPerPeriod).toBeCloseTo(1303.938, 3);
-    expect(f.withoutCapital.lots).toBe(f.withCapital.lots); // конъюнкт «лоты» ЛОЖЕН
+    expect(f.withoutCapital.lots).toBe(f.withCapital.lots); // the "lots" conjunct is FALSE
     expect(f.flipped).toBe(true);
     expect(f.changedOption).toBe(true);
     expect(f.changedLots).toBe(false);
@@ -302,20 +302,20 @@ describe('Ф44/2 · ускорение оборота как источник д
     expect(f.withCapital.lots).toBe(3);
     expect(f.flipped).toBe(true);
     expect(f.changedLots).toBe(true);
-    expect(f.changedOption).toBe(false); // конъюнкты разведены: сработал ровно второй
+    expect(f.changedOption).toBe(false); // the conjuncts are separated: exactly the second one fired
     expect(f.costOfIgnoring).toBeCloseTo(107.601, 3);
 
-    // вот главное: третий лот куплен ЗА границей диапазона теневой цены —
-    // прохода он не приносит ни копейки, и окупается ТОЛЬКО ускорением оборота.
-    // Сравниваются два ПОЛНЫХ плана (у `withoutCapital` капитал ноль по
-    // построению — он посчитан в слепом контексте, и вычитать его нельзя).
+    // the main point: the third lot is bought BEYOND the shadow-price range — it
+    // adds not a cent of throughput and pays off ONLY through faster turnover.
+    // Two FULL plans are compared (`withoutCapital` has zero capital by
+    // construction — it is computed in a blind context and must not be subtracted).
     const two = planFor(c, 0, 2);
     const three = planFor(c, 0, 3);
     expect(three.throughputGain).toBeCloseTo(two.throughputGain, 9);
     expect(three.wastedCapacity).toBeCloseTo(300, 4);
     expect(three.capitalBenefit - two.capitalBenefit).toBeCloseTo(483.092, 3);
     expect(three.eacCost - two.eacCost).toBeCloseTo(OWN_EAC_PER_LOT, 6);
-    // третий лот выгоден: прирост капитала (483.09) перевешивает EAC (375.49)
+    // the third lot pays off: the capital gain (483.09) outweighs the EAC (375.49)
     expect(three.netPerPeriod - two.netPerPeriod).toBeCloseTo(107.601, 3);
 
     const boundary = valueWhereCapitalFlips(c, { lo: 0, hi: 1e5 });
@@ -327,7 +327,7 @@ describe('Ф44/2 · ускорение оборота как источник д
       expect(capitalFlip(cfg([BUY_FINE, RENT(800)], v)).flipped).toBe(false);
     }
     expect(capitalFlip(cfg([BUY_FINE, RENT(800)], 4000)).flipped).toBe(true);
-    // на диапазоне до 100 переворота нет вовсе → честный null, а не край перебора
+    // on the range up to 100 there is no flip at all → an honest null, not the edge of the search
     expect(valueWhereCapitalFlips(cfg([BUY_FINE, RENT(800)], 100), { lo: 0, hi: 100 })).toBeNull();
   });
 
@@ -340,7 +340,7 @@ describe('Ф44/2 · ускорение оборота как источник д
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DoD-5. Обе стороны границы запинены: где ToC прав, где проигрывает аренде
+// 5. Both sides of the boundary are pinned: where ToC is right, where it loses to renting
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · где ToC прав и где проигрывает', () => {
@@ -361,14 +361,14 @@ describe('Ф44/2 · где ToC прав и где проигрывает', () =>
     expect(v.byToc.netPerPeriod).toBeCloseTo(-301.963, 3);
     expect(v.costOfTocLens).toBeCloseTo(801.963, 3);
     expect(v.costOfTocLensPct).toBeCloseTo(160.393, 3);
-    // ЛП-поправка снимает почти всю потерю, но не всю: она не знает про кассу
+    // the LP correction removes almost all of the loss, but not all: it knows nothing about cash
     expect(v.costOfShadowPriceLens).toBeCloseTo(50.982, 3);
     expect(v.closest).toBe('shadowPrice');
   });
 
   it('🔴 а на крупном лоте ЛП-поправка ХУЖЕ ToC: «до границы» вырождается в «не покупать»', () => {
-    // лот 900 > диапазона 600, floor(600/900) = 0 → правило «до границы» велит
-    // не покупать вовсе и теряет ВЕСЬ выигрыш. ToC при этом лишь переплачивает.
+    // lot 900 > range 600, floor(600/900) = 0 → the "up to the boundary" rule says
+    // buy nothing and loses the WHOLE gain. ToC merely overpays here.
     const v = elevateThreeWays(cfg([BUY_CHUNK, RENT(260)], 1000));
     expect(v.byShadowPrice.lots).toBe(0);
     expect(v.costOfShadowPriceLens).toBeCloseTo(1303.938, 3);
@@ -383,25 +383,25 @@ describe('Ф44/2 · где ToC прав и где проигрывает', () =>
     expect(boundary).not.toBeNull();
     expect(boundary!).toBeCloseTo(OWN_EAC_PER_LOT, 4);
     expect(boundary!).toBeCloseTo(375.491, 3);
-    // обе стороны запинены прогоном, а не рассуждением
+    // both sides are pinned by a run, not by reasoning
     expect(financeLens(cfg([BUY_FINE, RENT(370)])).kind).toBe('opex');
     expect(financeLens(cfg([BUY_FINE, RENT(380)])).kind).toBe('capex');
   });
 
   it('границы нет — возвращается null, а не край перебора (оба конъюнкта раздельно)', () => {
     const c = cfg([BUY_FINE, RENT(350)]);
-    // причина A: покупка выигрывает уже на левом конце
+    // reason A: buying already wins at the left end
     expect(rentPriceWhereBuyingWins(c, 1, { lo: 400, hi: 5000 })).toBeNull();
-    // причина B: аренда выигрывает и на правом конце
+    // reason B: renting still wins at the right end
     expect(rentPriceWhereBuyingWins(c, 1, { lo: 0, hi: 300 })).toBeNull();
 
     const f = cfg([BUY_FINE, RENT(800)], 5000);
-    // причина A для капитала: переворот уже при v = lo (и при hi тоже — значит
-    // сработал ИМЕННО первый конъюнкт, а не оба сразу)
+    // reason A for capital: the flip already happens at v = lo (and at hi too — so
+    // it was the FIRST conjunct that fired, not both at once)
     expect(capitalFlip(cfg([BUY_FINE, RENT(800)], 5000)).flipped).toBe(true);
     expect(capitalFlip(cfg([BUY_FINE, RENT(800)], 1e5)).flipped).toBe(true);
     expect(valueWhereCapitalFlips(f, { lo: 5000, hi: 1e5 })).toBeNull();
-    // причина B: переворота нет ни при lo, ни при hi
+    // reason B: no flip at either lo or hi
     expect(capitalFlip(cfg([BUY_FINE, RENT(800)], 0)).flipped).toBe(false);
     expect(capitalFlip(cfg([BUY_FINE, RENT(800)], 100)).flipped).toBe(false);
     expect(valueWhereCapitalFlips(f, { lo: 0, hi: 100 })).toBeNull();
@@ -409,7 +409,7 @@ describe('Ф44/2 · где ToC прав и где проигрывает', () =>
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Контроль честности механики
+// Sanity checks of the mechanics
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф44/2 · контроль честности', () => {
@@ -419,12 +419,12 @@ describe('Ф44/2 · контроль честности', () => {
     const v = elevateThreeWays(pricey);
     expect(v.byFinance.netPerPeriod).toBe(0);
     expect(v.costOfTocLens).toBeCloseTo(64098.158, 3);
-    // оптимум нулевой — процент от него не определён, и это говорится, а не 0
+    // the optimum is zero — a percentage of it is undefined, and that is reported instead of 0
     expect(v.costOfTocLensPct).toBe(Number.POSITIVE_INFINITY);
   });
 
   it('нулевая теневая цена: даже ToC не советует расширять', () => {
-    // спрос удовлетворён полностью и мощность в избытке
+    // demand is fully met and capacity is in surplus
     const c = cfg([BUY_FINE, RENT(300)], undefined, 4000);
     expect(elevateRange(c).shadowPrice).toBeCloseTo(0, 9);
     expect(tocLens(c).optionIndex).toBe(-1);
@@ -442,13 +442,13 @@ describe('Ф44/2 · контроль честности', () => {
     expect(() => checkElevateContext({ ...c, rate: -1 })).toThrow(/rate/);
     expect(() => checkElevateContext({ ...c, options: [{ ...BUY_FINE, life: 2.5 }] })).toThrow(/life/);
     expect(() => checkElevateContext({ ...c, options: [{ ...BUY_FINE, capacityPerLot: 0 }] })).toThrow(/capacityPerLot/);
-    // μ ≤ λ: время в системе не определено, и это ошибка входа, а не NaN
+    // μ ≤ λ: time in system is undefined, and that is an input error, not NaN
     expect(() => checkElevateContext({ ...c, flow: { ...FLOW_BASE, muBase: 8 } })).toThrow(/muBase/);
     expect(() => planFor(c, 0, 5)).toThrow(/доступно только 4/);
     expect(() => planFor(c, 0, 1.5)).toThrow(/целым/);
     expect(() => planFor(c, 9, 1)).toThrow(/нет варианта/);
     expect(() => capexVsOpexByEac(c, -1)).toThrow(/target/);
-    // ни один вариант не закрывает потребность — молча вернуть «лучший» нельзя
+    // no option covers the need — silently returning the "best" one is not allowed
     expect(() => capexVsOpexByEac(c, 99999)).toThrow(/не закрывает/);
   });
 });

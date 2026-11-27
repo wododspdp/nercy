@@ -1,48 +1,52 @@
 /**
- * Ф44, стык 2: «расширять или арендовать». ToC × двойственность ЛП × NPV/EAC.
+ * Cross-discipline case 2: "expand or rent". ToC × LP duality × NPV/EAC.
  *
- * Горлышко уже найдено. Вопрос, на котором ломаются все три дисциплины поодиночке:
- * **закрывать нехватку мощности капитально (купить прибор) или операционно
- * (аренда, аутсорс, оплата за транзакцию)?**
+ * The bottleneck is already found. The question on which each of the three
+ * disciplines fails alone: **should the capacity shortfall be closed with
+ * capital (buy a machine) or operationally (rent, outsource, pay per
+ * transaction)?**
  *
- * Три оптики на один вопрос:
+ * Three lenses on one question:
  *
- *  • **ToC** — «расширяй ограничение». Дисциплина безошибочно указывает КУДА
- *    вкладывать и молчит о двух вещах: сколько именно и на чьи деньги. В
- *    вычислимом виде этот совет звучит «покупай мощность в горлышко, пока
- *    теневая цена положительна» — и в таком виде он неверен (см. ниже).
+ *  • **ToC** — "elevate the constraint". The discipline points unerringly at
+ *    WHERE to invest and is silent on two things: how much, and with whose
+ *    money. In computable form the advice reads "buy capacity for the
+ *    bottleneck while the shadow price is positive" — and in that form it is
+ *    wrong (see below).
  *
- *  • **ЛП / двойственность** — теневая цена ресурса есть выгода от единицы
- *    дополнительной мощности, но ТОЛЬКО внутри допустимого диапазона правой
- *    части. Это доказано замером в `toc.ts` (`rhsRange`), и здесь оно
- *    переиспользуется, а не переписывается: за границей диапазона цена падает
- *    (обычно до нуля), и наивный совет «пока цена > 0» покупает мощность,
- *    которая не приносит ни копейки прохода.
+ *  • **LP / duality** — the shadow price of a resource is the gain from one
+ *    unit of extra capacity, but ONLY inside the allowable range of the
+ *    right-hand side. This is shown by measurement in `toc.ts` (`rhsRange`)
+ *    and is reused here, not rewritten: beyond the range the price drops
+ *    (usually to zero), and the naive advice "while the price is > 0" buys
+ *    capacity that adds not a cent of throughput.
  *
- *  • **ФИНАНСЫ** — прирост прохода это ещё не прибыль. Купленный прибор живёт
- *    L периодов и стоит денег в t=0; аренда не стоит ничего в t=0 и стоит
- *    каждый период. Сравнивать такие варианты по приведённой стоимости затрат
- *    (голый NPV/PV) — ошибка: короткоживущий вариант просто платит меньше
- *    периодов и потому всегда «дешевле». Корректный инструмент — **EAC**
+ *  • **FINANCE** — a throughput gain is not yet profit. A purchased machine
+ *    lives L periods and costs money at t=0; rent costs nothing at t=0 and
+ *    costs every period. Comparing such options by the present value of costs
+ *    (bare NPV/PV) is a mistake: the short-lived option simply pays for fewer
+ *    periods and is therefore always "cheaper". The correct tool is **EAC**
  *    (`finance.assetEac`).
  *
- * **Четвёртый эффект, который обычно забывают, и ради которого стык вообще
- * интересен.** Расширение горлышка сокращает время в системе W, а значит по
- * закону Литтла сокращает L = λ·W и высвобождает замороженный капитал v·L
- * (`finance.frozenCapital` / `capitalRelease`). Этот денежный поток живёт вне
- * прохода: он не виден ни ToC, ни ЛП-двойственности, потому что ЛП-модель микса
- * не знает о времени. Замер ниже показывает, что он не косметический — он
- * способен перевернуть выбор, и главное, он продолжает расти ЗА границей
- * диапазона теневой цены, где маржинальный проход уже равен нулю.
+ * **A fourth effect that is usually forgotten, and the reason this case is
+ * interesting at all.** Elevating the bottleneck shortens time in system W,
+ * and so by Little's law shortens L = λ·W and releases the frozen capital v·L
+ * (`finance.frozenCapital` / `capitalRelease`). This cash flow lives outside
+ * throughput: neither ToC nor LP duality sees it, because the LP mix model
+ * knows nothing about time. The measurement below shows it is not cosmetic —
+ * it can flip the choice, and above all it keeps growing BEYOND the
+ * shadow-price range, where marginal throughput is already zero.
  *
- * Мост «мощность → время» здесь намеренно самый простой из возможных: горлышко
- * как M/M/1, темп обслуживания пропорционален купленной мощности,
- * `μ = μ_base · (b + Δ)/b`. Это упрощение названо вслух, а не спрятано: оно
- * завышает эффект против M/M/c и не годится для сетей. Его роль — сделать
- * эффект ВЫЧИСЛИМЫМ и знакоопределённым, а не точным до процента.
+ * The "capacity → time" bridge here is deliberately the simplest possible: the
+ * bottleneck as M/M/1, with the service rate proportional to the purchased
+ * capacity, `μ = μ_base · (b + Δ)/b`. This simplification is stated openly: it
+ * overstates the effect compared to M/M/c and does not suit networks. Its role
+ * is to make the effect COMPUTABLE and sign-definite, not accurate to a
+ * percent.
  *
- * Инвариант проекта: числа считает analytic. Ни одна функция здесь не заводит
- * своей арифметики там, где она уже есть в `toc.ts`, `finance.ts`, `queues.ts`.
+ * Project invariant: numbers are computed by analytic. No function here
+ * introduces its own arithmetic where it already exists in `toc.ts`,
+ * `finance.ts`, `queues.ts`.
  */
 
 import {
@@ -55,54 +59,55 @@ import {
 import { assetEac, capitalRelease } from './finance.js';
 import { mm1 } from './queues.js';
 
-/* ────────────────────────── вход ────────────────────────── */
+/* ────────────────────────── input ────────────────────────── */
 
 export type PlanKind = 'capex' | 'opex' | 'none';
 
 /**
- * Способ добавить мощность в горлышко.
+ * A way to add capacity to the bottleneck.
  *
- * Один и тот же прирост мощности можно купить (`capex`: цена в t=0, срок службы,
- * остаточная стоимость) или арендовать (`opex`: ноль в t=0, плата за период,
- * срок = длина контракта). Разные `life` — ровно тот случай, где голый PV врёт.
+ * The same capacity increase can be bought (`capex`: price at t=0, service
+ * life, salvage value) or rented (`opex`: nothing at t=0, a fee per period,
+ * life = contract length). Different `life` values are exactly the case where
+ * bare PV misleads.
  */
 export interface CapacityOption {
   readonly name: string;
   readonly kind: 'capex' | 'opex';
-  /** мощность ресурса-ограничения, которую даёт ОДИН лот за период */
+  /** capacity of the constraint resource that ONE lot provides per period */
   readonly capacityPerLot: number;
-  /** единовременная цена лота в t=0 (для аренды обычно 0) */
+  /** one-off price of a lot at t=0 (usually 0 for rent) */
   readonly capexPerLot?: number;
-  /** расход за период на лот: обслуживание своего либо арендная плата */
+  /** cost per period per lot: maintenance of an owned asset, or the rental fee */
   readonly opexPerLotPerPeriod: number;
-  /** срок службы актива либо длина контракта, целых периодов > 0 */
+  /** service life of the asset or contract length, whole periods > 0 */
   readonly life: number;
-  /** остаточная стоимость лота в конце срока (поступление) */
+  /** salvage value of a lot at the end of its life (an inflow) */
   readonly salvagePerLot?: number;
-  /** сколько лотов вообще доступно */
+  /** how many lots are available at all */
   readonly maxLots: number;
 }
 
 /**
- * Поток через горлышко — мост к замороженному капиталу.
+ * Flow through the bottleneck — the bridge to frozen capital.
  *
- * Без него оптика финансов видит только проход и затраты и системно
- * недооценивает крупную покупку.
+ * Without it the finance lens sees only throughput and costs and
+ * systematically undervalues a large purchase.
  */
 export interface FlowContext {
-  /** темп прихода работы на горлышко, ед./период */
+  /** arrival rate of work at the bottleneck, units/period */
   readonly lambda: number;
-  /** темп обслуживания горлышка ДО расширения, ед./период; требуется μ > λ */
+  /** service rate of the bottleneck BEFORE expansion, units/period; requires μ > λ */
   readonly muBase: number;
-  /** стоимость одной заявки в системе (сколько денег заморожено в единице НЗП) */
+  /** value of one job in the system (how much money is frozen in a unit of WIP) */
   readonly valuePerUnit: number;
   /**
-   * Ставка держания СВЕРХ стоимости капитала за период: хранение, страховка,
-   * риск устаревания. По умолчанию 0.
+   * Holding rate ON TOP of the cost of capital per period: storage, insurance,
+   * obsolescence risk. Defaults to 0.
    *
-   * Разделение важно: стоимость самого капитала уже входит в выгоду через
-   * ставку дисконтирования `rate` (см. `capitalBenefitPerPeriod`), и если
-   * подать сюда полные «20% годовых», деньги будут посчитаны дважды.
+   * The split matters: the cost of capital itself already enters the benefit
+   * through the discount rate `rate` (see `capitalBenefitPerPeriod`), and
+   * passing the full "20% a year" here would count the money twice.
    */
   readonly holdingRate?: number;
 }
@@ -110,12 +115,12 @@ export interface FlowContext {
 export interface ElevateContext {
   readonly products: readonly MixProduct[];
   readonly resources: readonly MixResource[];
-  /** индекс ресурса-ограничения, которое расширяем */
+  /** index of the constraint resource being expanded */
   readonly resourceIndex: number;
-  /** ставка дисконтирования за период */
+  /** discount rate per period */
   readonly rate: number;
   readonly options: readonly CapacityOption[];
-  /** без него выгода от высвобожденного капитала считается нулевой */
+  /** without it the benefit from released capital counts as zero */
   readonly flow?: FlowContext;
 }
 
@@ -156,9 +161,9 @@ export function checkElevateContext(ctx: ElevateContext): void {
   }
 }
 
-/* ────────────── оптика 1+2: сколько мощности вообще имеет смысл ────────────── */
+/* ────────────── lenses 1+2: how much capacity makes sense at all ────────────── */
 
-/** Проход (Σ T·x) при мощности горлышка `b + Δ`. ЛП-истина, не экстраполяция. */
+/** Throughput (Σ T·x) at bottleneck capacity `b + Δ`. LP truth, not an extrapolation. */
 export function throughputAtDelta(ctx: ElevateContext, delta: number): number {
   checkElevateContext(ctx);
   if (!Number.isFinite(delta)) throw new Error('crossdisc-elevate: Δ должна быть конечной');
@@ -170,51 +175,53 @@ export function throughputAtDelta(ctx: ElevateContext, delta: number): number {
   return plan.throughput;
 }
 
-/** Прирост прохода за период от Δ мощности — истина, с которой сверяется теневая цена. */
+/** Throughput gain per period from Δ of capacity — the truth the shadow price is checked against. */
 export function marginalGain(ctx: ElevateContext, delta: number): number {
   return throughputAtDelta(ctx, delta) - throughputAtDelta(ctx, 0);
 }
 
 /**
- * Теневая цена ресурса-ограничения и диапазон её действия — из `toc.ts`.
+ * Shadow price of the constraint resource and its validity range — from `toc.ts`.
  *
- * Отдельная обёртка нужна затем, что вызов дорогой (бисекция по симплексу), и
- * все функции ниже принимают уже посчитанный диапазон, а не считают его заново.
+ * A separate wrapper exists because the call is expensive (bisection over
+ * simplex), and all functions below accept an already computed range instead
+ * of recomputing it.
  */
 export function elevateRange(ctx: ElevateContext): ElevationPrice {
   checkElevateContext(ctx);
   return elevationPrice(ctx.products, ctx.resources, ctx.resourceIndex);
 }
 
-/* ────────────── мост: мощность → время → замороженный капитал ────────────── */
+/* ────────────── bridge: capacity → time → frozen capital ────────────── */
 
 export interface CapitalBenefit {
-  /** среднее время в системе до расширения */
+  /** mean time in system before expansion */
   readonly wBefore: number;
-  /** и после */
+  /** and after */
   readonly wAfter: number;
-  /** единовременно высвобожденный оборотный капитал, v·λ·(W_до − W_после) */
+  /** working capital released once, v·λ·(W_before − W_after) */
   readonly oneTime: number;
-  /** часть выгоды за период, приходящаяся на стоимость капитала: oneTime·rate */
+  /** part of the per-period benefit due to the cost of capital: oneTime·rate */
   readonly costOfCapitalPart: number;
-  /** часть, приходящаяся на издержки держания: oneTime·holdingRate */
+  /** part due to holding costs: oneTime·holdingRate */
   readonly holdingPart: number;
-  /** итого выгода за период = oneTime·(rate + holdingRate) */
+  /** total benefit per period = oneTime·(rate + holdingRate) */
   readonly perPeriod: number;
 }
 
 /**
- * Сколько денег за период приносит ускорение оборота при покупке Δ мощности.
+ * How much money per period faster turnover brings when Δ of capacity is bought.
  *
- * Разовое высвобождение `oneTime` переводится в поток корректно, а не «на глаз».
- * Капитал высвобождается в t=0 и замораживается обратно, когда мощность уходит,
- * в t=L. Приведённая стоимость этого = `oneTime·(1 − (1+r)^−L)`, а эквивалент за
- * период = делённое на аннуитетный фактор `AF(r,L) = (1 − (1+r)^−L)/r`, что даёт
- * ровно `oneTime·r` — независимо от L. Тест проверяет это ВТОРЫМ маршрутом
- * (через `annuityFactor`), а не повторением этой же формулы.
+ * The one-off release `oneTime` is converted into a flow rigorously, not by
+ * eye. Capital is released at t=0 and tied up again when the capacity goes
+ * away, at t=L. Its present value is `oneTime·(1 − (1+r)^−L)`, and the
+ * per-period equivalent is that divided by the annuity factor
+ * `AF(r,L) = (1 − (1+r)^−L)/r`, which gives exactly `oneTime·r` — independent
+ * of L. The test checks this by a SECOND route (via `annuityFactor`), not by
+ * repeating this same formula.
  *
- * Сверху добавляется `oneTime·holdingRate` — экономия на хранении/страховке,
- * которую стоимость капитала не покрывает.
+ * On top comes `oneTime·holdingRate` — the saving on storage/insurance that
+ * the cost of capital does not cover.
  */
 export function capitalBenefitPerPeriod(ctx: ElevateContext, delta: number): CapitalBenefit {
   checkElevateContext(ctx);
@@ -243,32 +250,32 @@ export function capitalBenefitPerPeriod(ctx: ElevateContext, delta: number): Cap
   };
 }
 
-/* ────────────────────────── план покупки ────────────────────────── */
+/* ────────────────────────── purchase plan ────────────────────────── */
 
 export interface PurchasePlan {
   readonly optionName: string;
-  /** −1 для плана «ничего не делать» */
+  /** −1 for the "do nothing" plan */
   readonly optionIndex: number;
   readonly kind: PlanKind;
   readonly lots: number;
   readonly deltaCapacity: number;
-  /** прирост прохода за период — ЛП-истина */
+  /** throughput gain per period — LP truth */
   readonly throughputGain: number;
-  /** что обещала линейная экстраполяция теневой цены: y·Δ */
+  /** what the linear extrapolation of the shadow price promised: y·Δ */
   readonly linearExpectation: number;
-  /** мощность, купленная ЗА границей диапазона теневой цены */
+  /** capacity bought BEYOND the shadow-price range */
   readonly wastedCapacity: number;
-  /** приведённая стоимость затрат за срок службы — НЕ сравнима между разными life */
+  /** present value of costs over the service life — NOT comparable across different life values */
   readonly pvCost: number;
-  /** эквивалентные затраты за период — вот это сравнимо */
+  /** equivalent cost per period — this one is comparable */
   readonly eacCost: number;
-  /** выгода за период от высвобожденного оборотного капитала */
+  /** benefit per period from released working capital */
   readonly capitalBenefit: number;
-  /** чистая выгода за период = проход + капитал − EAC */
+  /** net benefit per period = throughput + capital − EAC */
   readonly netPerPeriod: number;
 }
 
-/** План «ничего не менять» — законный ответ, который обязан участвовать в сравнении. */
+/** The "change nothing" plan — a legitimate answer that must take part in the comparison. */
 export function doNothingPlan(): PurchasePlan {
   return {
     optionName: 'ничего не менять',
@@ -287,12 +294,12 @@ export function doNothingPlan(): PurchasePlan {
 }
 
 /**
- * Полная оценка одного плана: сколько лотов какого варианта.
+ * Full evaluation of one plan: how many lots of which option.
  *
- * Все три числа считаются РАЗНЫМИ маршрутами: проход — симплексом, затраты —
- * `finance.assetEac`, капитал — через `queues.mm1` + `finance.capitalRelease`.
- * Ни одно не выводится из другого, поэтому их сумма не самосогласована по
- * построению и её можно проверять.
+ * The three numbers are computed by DIFFERENT routes: throughput by simplex,
+ * costs by `finance.assetEac`, capital via `queues.mm1` +
+ * `finance.capitalRelease`. None is derived from another, so their sum is not
+ * self-consistent by construction and can be checked.
  */
 export function planFor(ctx: ElevateContext, optionIndex: number, lots: number, range?: ElevationPrice): PurchasePlan {
   checkElevateContext(ctx);
@@ -339,22 +346,23 @@ export function planFor(ctx: ElevateContext, optionIndex: number, lots: number, 
   };
 }
 
-/* ────────────────────────── три оптики ────────────────────────── */
+/* ────────────────────────── three lenses ────────────────────────── */
 
 /**
- * ОПТИКА ToC: «расширяй ограничение» — купить мощность в горлышко, и покупать,
- * пока теневая цена положительна, то есть весь доступный объём капитального
- * варианта.
+ * ToC LENS: "elevate the constraint" — buy capacity for the bottleneck, and
+ * keep buying while the shadow price is positive, i.e. the whole available
+ * volume of the capital option.
  *
- * Это не соломенное чучело, а буквальный перевод пяти фокусирующих шагов в
- * действие: шаг 4 (elevate) говорит «купи мощность туда, где рвётся цепь», и
- * не содержит ни критерия остановки, ни выбора между покупкой и арендой.
- * Если капитального варианта в наборе нет, оптика берёт первый доступный.
+ * This is not a straw man but a literal translation of the five focusing steps
+ * into action: step 4 (elevate) says "buy capacity where the chain breaks" and
+ * contains neither a stopping criterion nor a choice between buying and
+ * renting. If the option set has no capital option, the lens takes the first
+ * available one.
  */
 export function tocLens(ctx: ElevateContext, range?: ElevationPrice): PurchasePlan {
   checkElevateContext(ctx);
   const r = range ?? elevateRange(ctx);
-  if (!(r.shadowPrice > 0)) return doNothingPlan(); // цена нулевая — даже ToC не советует расширять
+  if (!(r.shadowPrice > 0)) return doNothingPlan(); // the price is zero — even ToC does not advise expanding
   let idx = ctx.options.findIndex((o) => o.kind === 'capex' && o.maxLots > 0);
   if (idx === -1) idx = ctx.options.findIndex((o) => o.maxLots > 0);
   if (idx === -1) return doNothingPlan();
@@ -362,12 +370,12 @@ export function tocLens(ctx: ElevateContext, range?: ElevationPrice): PurchasePl
 }
 
 /**
- * ОПТИКА ДВОЙСТВЕННОСТИ: тот же капитальный вариант, но остановиться на границе
- * допустимого диапазона правой части — дальше теневая цена не действует.
+ * DUALITY LENS: the same capital option, but stop at the boundary of the
+ * allowable right-hand-side range — beyond it the shadow price does not hold.
  *
- * Ровно та поправка, которую `toc.rhsRange` доказал замером. Она снимает
- * переплату за пустую мощность, но по-прежнему ничего не знает ни о сроке
- * службы, ни о цене денег: диапазон — это про физику ЛП, а не про кассу.
+ * Exactly the correction that `toc.rhsRange` established by measurement. It
+ * removes the overpayment for idle capacity but still knows nothing about
+ * service life or the price of money: the range is about LP physics, not cash.
  */
 export function shadowPriceLens(ctx: ElevateContext, range?: ElevationPrice): PurchasePlan {
   checkElevateContext(ctx);
@@ -384,13 +392,14 @@ export function shadowPriceLens(ctx: ElevateContext, range?: ElevationPrice): Pu
 }
 
 /**
- * ОПТИКА ФИНАНСОВ: перебрать все варианты и все объёмы, оценить каждый по
- * чистой выгоде за период (проход + высвобожденный капитал − EAC) и выбрать
- * максимум, включая «ничего не менять».
+ * FINANCE LENS: enumerate all options and all volumes, score each by net
+ * benefit per period (throughput + released capital − EAC) and pick the
+ * maximum, including "change nothing".
  *
- * Перебор, а не формула: функция цели не вогнута — проход кусочно-линеен и
- * упирается в границу диапазона, а капитальная выгода вогнута по Δ. Любой
- * «маржинальный» критерий здесь имеет право остановиться на локальном изломе.
+ * Enumeration rather than a formula: the objective is not concave — throughput
+ * is piecewise linear and stops at the range boundary, while the capital
+ * benefit is concave in Δ. Any "marginal" criterion may stop at a local kink
+ * here.
  */
 export function financeLens(ctx: ElevateContext, range?: ElevationPrice): PurchasePlan {
   checkElevateContext(ctx);
@@ -409,20 +418,20 @@ export interface ElevateVerdict {
   readonly byToc: PurchasePlan;
   readonly byShadowPrice: PurchasePlan;
   readonly byFinance: PurchasePlan;
-  /** сколько за период теряет тот, кто решал только оптикой ToC */
+  /** how much per period is lost by deciding with the ToC lens alone */
   readonly costOfTocLens: number;
   readonly costOfShadowPriceLens: number;
-  /** то же в % от оптимума; Infinity, если оптимум = 0 (сравнивать не с чем) */
+  /** the same in % of the optimum; Infinity if the optimum = 0 (nothing to compare with) */
   readonly costOfTocLensPct: number;
   readonly costOfShadowPriceLensPct: number;
-  /** какая однодисциплинарная оптика ближе к оптимуму */
+  /** which single-discipline lens is closer to the optimum */
   readonly closest: 'toc' | 'shadowPrice';
-  /** совпал ли ответ ToC с оптимумом — «где ToC прав» в виде булева поля */
+  /** whether the ToC answer matched the optimum — "where ToC is right" as a boolean */
   readonly tocOptimal: boolean;
   readonly range: ElevationPrice;
 }
 
-/** Все три ответа сразу и цена каждой однодисциплинарной оптики, в деньгах за период. */
+/** All three answers at once and the cost of each single-discipline lens, in money per period. */
 export function elevateThreeWays(ctx: ElevateContext, tol = 1e-9): ElevateVerdict {
   const range = elevateRange(ctx);
   const byToc = tocLens(ctx, range);
@@ -446,40 +455,40 @@ export function elevateThreeWays(ctx: ElevateContext, tol = 1e-9): ElevateVerdic
   };
 }
 
-/* ─────────── DoD-2: цена наивного совета «пока теневая цена > 0» ─────────── */
+/* ─────────── the cost of the naive advice "while the shadow price is > 0" ─────────── */
 
 export interface NaiveElevationCost {
   readonly shadowPrice: number;
   readonly allowableIncrease: number;
-  /** сколько мощности покупает наивный совет */
+  /** how much capacity the naive advice buys */
   readonly deltaBought: number;
-  /** обещанный им прирост прохода: y·Δ */
+  /** the throughput gain it promises: y·Δ */
   readonly expectedGain: number;
-  /** фактический прирост по ЛП */
+  /** the actual gain by LP */
   readonly actualGain: number;
-  /** обещано минус получено, деньги за период */
+  /** promised minus received, money per period */
   readonly shortfall: number;
-  /** доля обещанного, которой не существует, % */
+  /** the share of the promise that does not exist, % */
   readonly shortfallPct: number;
-  /** мощность, купленная за границей диапазона */
+  /** capacity bought beyond the range */
   readonly wastedCapacity: number;
   readonly naiveNet: number;
   readonly boundedNet: number;
-  /** сколько за период теряет тот, кто послушал наивный совет вместо «до границы» */
+  /** how much per period is lost by following the naive advice instead of "up to the boundary" */
   readonly lossPerPeriod: number;
 }
 
 /**
- * Цена совета «расширяй, пока теневая цена > 0», выраженная числом.
+ * The cost of the advice "expand while the shadow price is > 0", as a number.
  *
- * Два разных числа, и путать их нельзя:
- *  · `shortfall` — прохода, который был обещан линейной экстраполяцией и не
- *    появился (чистая ошибка модели);
- *  · `lossPerPeriod` — денег, потерянных на кассе против остановки на границе
- *    диапазона (ошибка модели, оплаченная EAC лишней мощности).
+ * Two different numbers that must not be confused:
+ *  · `shortfall` — throughput that the linear extrapolation promised and that
+ *    never appeared (a pure model error);
+ *  · `lossPerPeriod` — cash lost compared to stopping at the range boundary
+ *    (the model error, paid for with the EAC of the extra capacity).
  *
- * Второе меньше первого никогда не бывает случайно: лишняя мощность не только
- * не приносит прохода, но и стоит за период.
+ * The second is never smaller than the first by accident: the extra capacity
+ * not only adds no throughput but also costs money every period.
  */
 export function naiveElevationCost(ctx: ElevateContext): NaiveElevationCost {
   const range = elevateRange(ctx);
@@ -503,7 +512,7 @@ export function naiveElevationCost(ctx: ElevateContext): NaiveElevationCost {
   };
 }
 
-/* ─────────── DoD-3: CapEx против OpEx — EAC против голого NPV ─────────── */
+/* ─────────── CapEx versus OpEx — EAC versus bare NPV ─────────── */
 
 export interface EacRow {
   readonly name: string;
@@ -511,37 +520,37 @@ export interface EacRow {
   readonly lots: number;
   readonly deltaCapacity: number;
   readonly life: number;
-  /** приведённая стоимость затрат за СВОЙ срок службы */
+  /** present value of costs over ITS OWN service life */
   readonly pvCost: number;
-  /** эквивалентные затраты за период */
+  /** equivalent cost per period */
   readonly eac: number;
 }
 
 export interface EacComparison {
-  /** требуемая мощность, ед. ресурса за период */
+  /** required capacity, resource units per period */
   readonly target: number;
   readonly rows: readonly EacRow[];
-  /** дешевле всех по EAC — верный ответ */
+  /** cheapest by EAC — the right answer */
   readonly byEac: string;
-  /** дешевле всех по голому PV затрат — то, что выбрал бы «сравню NPV» */
+  /** cheapest by bare PV of costs — what "I'll compare NPV" would pick */
   readonly byRawPv: string;
-  /** true, если голый PV указывает НЕ на тот вариант, что EAC */
+  /** true if bare PV points to a DIFFERENT option than EAC */
   readonly pvMisleads: boolean;
-  /** переплата за период у варианта, выбранного голым PV */
+  /** overpayment per period for the option picked by bare PV */
   readonly pvMistakeCostPerPeriod: number;
-  /** во сколько раз отличаются сроки службы сравниваемых вариантов */
+  /** ratio of the service lives of the compared options */
   readonly lifeRatio: number;
 }
 
 /**
- * Сравнение способов закрыть нехватку мощности `target` — через EAC и, для
- * контраста, через голый PV затрат.
+ * Compares ways to close a capacity shortfall of `target` — via EAC and, for
+ * contrast, via the bare PV of costs.
  *
- * Ловушка воспроизводится честно: варианты берутся в минимальном числе лотов,
- * закрывающем `target`, и приводятся к «сколько это стоит в период». Голый PV
- * систематически хвалит вариант с КОРОТКИМ сроком — он просто платит меньше
- * периодов, а не меньше денег. `lifeRatio` показывает, насколько велик повод
- * не доверять PV: при равных сроках PV и EAC ранжируют одинаково всегда.
+ * The trap is reproduced fairly: each option is taken in the minimum number of
+ * lots that covers `target` and reduced to "what it costs per period". Bare PV
+ * systematically favours the option with the SHORT life — it simply pays for
+ * fewer periods, not less money. `lifeRatio` shows how much reason there is to
+ * distrust PV: with equal lives PV and EAC always rank identically.
  */
 export function capexVsOpexByEac(ctx: ElevateContext, target: number): EacComparison {
   checkElevateContext(ctx);
@@ -549,7 +558,7 @@ export function capexVsOpexByEac(ctx: ElevateContext, target: number): EacCompar
   const rows: EacRow[] = [];
   ctx.options.forEach((o) => {
     const lots = Math.ceil(target / o.capacityPerLot - 1e-9);
-    if (lots <= 0 || lots > o.maxLots) return; // вариант не способен закрыть потребность
+    if (lots <= 0 || lots > o.maxLots) return; // the option cannot cover the need
     const e = assetEac(
       {
         name: o.name,
@@ -587,35 +596,35 @@ export function capexVsOpexByEac(ctx: ElevateContext, target: number): EacCompar
   };
 }
 
-/* ────── DoD-4: переворачивает ли решение учёт высвобожденного капитала ────── */
+/* ────── does accounting for released capital flip the decision ────── */
 
 export interface CapitalFlip {
-  /** что выбрала бы оптика финансов, НЕ считая высвобожденный капитал */
+  /** what the finance lens would pick WITHOUT counting released capital */
   readonly withoutCapital: PurchasePlan;
-  /** и что она выбирает, считая его */
+  /** and what it picks when counting it */
   readonly withCapital: PurchasePlan;
-  /** решение изменилось (вариант ЛИБО объём) */
+  /** the decision changed (the option OR the volume) */
   readonly flipped: boolean;
-  /** изменился именно вариант (купить↔арендовать) */
+  /** the option itself changed (buy↔rent) */
   readonly changedOption: boolean;
-  /** изменился именно объём, при том же варианте */
+  /** the volume changed, with the same option */
   readonly changedLots: boolean;
-  /** полная (с капиталом) чистая выгода того плана, что выбран без учёта капитала */
+  /** full (capital included) net benefit of the plan picked without counting capital */
   readonly netOfIgnoringCapital: number;
-  /** цена того, что капитал не посчитали, деньги за период; ≥ 0 всегда */
+  /** the cost of not counting capital, money per period; always ≥ 0 */
   readonly costOfIgnoring: number;
 }
 
 /**
- * Переворачивает ли учёт высвобожденного капитала решение «расширять или
- * арендовать» — и сколько стоит его не считать.
+ * Whether accounting for released capital flips the "expand or rent" decision
+ * — and what ignoring it costs.
  *
- * Механизм, из-за которого переворот вообще возможен: капитальная выгода растёт
- * с Δ и ПОСЛЕ того, как маржинальный проход упёрся в границу диапазона теневой
- * цены. То есть существует область, где ЛП-оптика говорит «дальше мощность
- * бесполезна», а касса говорит «нет, она всё ещё окупается — через ускорение
- * оборота». Ни ToC, ни двойственность этого не видят: модель микса не знает
- * про время.
+ * The mechanism that makes a flip possible at all: the capital benefit keeps
+ * growing with Δ AFTER marginal throughput has hit the boundary of the
+ * shadow-price range. So there is a region where the LP lens says "more
+ * capacity is useless" while the cash says "no, it still pays off — through
+ * faster turnover". Neither ToC nor duality sees this: the mix model knows
+ * nothing about time.
  */
 export function capitalFlip(ctx: ElevateContext): CapitalFlip {
   checkElevateContext(ctx);
@@ -639,10 +648,10 @@ export function capitalFlip(ctx: ElevateContext): CapitalFlip {
   };
 }
 
-/* ──────── границы: при каких параметрах «неправая» оптика становится правой ──────── */
+/* ──────── boundaries: at which parameters the "wrong" lens becomes right ──────── */
 
 function bisectBoundary(pred: (x: number) => boolean, lo: number, hi: number, iters = 60): number | null {
-  // граница существует, только если концы по РАЗНЫЕ стороны предиката
+  // a boundary exists only if the ends lie on DIFFERENT sides of the predicate
   if (pred(lo) || !pred(hi)) return null;
   let a = lo;
   let b = hi;
@@ -655,16 +664,18 @@ function bisectBoundary(pred: (x: number) => boolean, lo: number, hi: number, it
 }
 
 /**
- * При какой стоимости заявки `v` учёт высвобожденного капитала начинает менять
- * решение.
+ * The job value `v` at which accounting for released capital starts to change
+ * the decision.
  *
- * Ниже границы капитал есть, но его слишком мало, чтобы перебить разницу в EAC —
- * и тогда «забыли про оборотный капитал» ничего не стоит. Выше — переворачивает.
- * `null`, если на всём диапазоне [lo, hi] переворота нет (или он есть уже на
- * левом конце): молчаливо вернуть край значило бы выдать границу перебора за
- * ответ. Ровно это `null` и есть честный ответ «не переворачивает».
+ * Below the boundary the capital exists but is too small to outweigh the EAC
+ * difference — and then "forgot about working capital" costs nothing. Above
+ * it, the decision flips. `null` if there is no flip anywhere on [lo, hi] (or
+ * it is already present at the left end): silently returning the edge would
+ * pass off a search bound as the answer. That `null` is the honest answer
+ * "does not flip".
  *
- * Требует `ctx.flow`: без потока капитала нет вовсе, и вопрос не имеет смысла.
+ * Requires `ctx.flow`: without a flow there is no capital at all and the
+ * question is meaningless.
  */
 export function valueWhereCapitalFlips(
   ctx: ElevateContext,
@@ -685,15 +696,17 @@ export function valueWhereCapitalFlips(
 }
 
 /**
- * При какой арендной ставке совет ToC «расширяй капитально» становится ПРАВЫМ.
+ * The rental rate at which the ToC advice "expand with capital" becomes RIGHT.
  *
- * Это обязательный контроль честности стыка. Если бы «купить» проигрывало при
- * любой цене аренды, задача была бы ловушкой, а не уроком: ранг задают ЦЕНЫ, а
- * не физика (тот же вывод, что в Ф41 про бесплатные рычаги). Функция ищет
- * границу бисекцией по `opexPerLotPerPeriod` арендного варианта.
+ * This is a mandatory sanity check of the case. If "buy" lost at any rental
+ * price, the problem would be a trap, not a lesson: the ranking is set by
+ * PRICES, not by physics (the same conclusion as for free levers). The
+ * function bisects for the boundary along `opexPerLotPerPeriod` of the rental
+ * option.
  *
- * `null`, если аренда выигрывает (или проигрывает) на всём диапазоне — тогда
- * конфигурация не пригодна как учебная и это надо знать, а не прятать.
+ * `null` if renting wins (or loses) over the whole range — then the
+ * configuration is unsuitable as a teaching case, and that must be known, not
+ * hidden.
  */
 export function rentPriceWhereBuyingWins(
   ctx: ElevateContext,
