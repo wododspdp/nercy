@@ -2,11 +2,11 @@ import { mmc } from '@ops/analytic';
 import { replicate, acrossReps, singleStationNet } from '@ops/core';
 
 /**
- * M5 multi-stage (Ф13). Эпизод из N этапов; решение этапа МЕНЯЕТ состояние следующего.
- * Механики: найм с лагом k (мощность приходит через k этапов, дальше — постоянная
- * затрата), увольнение (мгновенно), необратимый выбор технологии (дёшево, но низкий
- * потолок). Истину/динамику держит движок. p95 этапа — аналитический прокси (M/M/c:
- * p95 ≈ 3·W), финал верифицируется DES. Приближение задокументировано (Прил.E).
+ * M5 multi-stage. An episode of N stages; the decision of a stage CHANGES the state of the next one.
+ * Mechanics: hiring with lag k (capacity arrives k stages later and is a fixed
+ * cost from then on), firing (instant), an irreversible technology choice (cheap, but with a low
+ * ceiling). The truth/dynamics are held by the engine. The stage p95 is an analytic proxy (M/M/c:
+ * p95 ≈ 3·W); the final result is verified by DES. The proxy is an approximation.
  */
 
 export interface M5Stage { lambda: number; slo: number; }
@@ -20,29 +20,29 @@ export interface M5Task {
   initialCapacity: number;
   maxHirePerStage: number;
   flex: M5Tech;
-  cheap?: M5Tech; // если задан — необратимый выбор технологии на этапе 0 (ловушка)
+  cheap?: M5Tech; // if set — an irreversible technology choice at stage 0 (the trap)
   /**
-   * ДОПУСК ПО СТОИМОСТИ — без него этап сдавался БЕЗ СЧЁТА (ревью 15.09).
-   * PASS требовал только SLO, а мощность ничего не стоила по сдаче: «нанимать
-   * максимум каждый этап» проходило с первого клика, ничего не считая (замер:
-   * xborder — 221 против 96 у солвера, и оба «сдано»). Здесь бюджет = стоимость
-   * солверного плана × (1+costSlack). Не задан — бюджета нет (обычные M5-задачи).
+   * COST SLACK — without it the stage could be passed WITHOUT ANY CALCULATION.
+   * PASS required only the SLO, and capacity cost nothing at submission: "hire the
+   * maximum every stage" passed on the first click without computing anything (measured:
+   * xborder — 221 versus 96 for the solver, and both "passed"). Here budget = the cost of the
+   * solver's plan × (1+costSlack). Not set — no budget (ordinary M5 tasks).
    */
   costSlack?: number;
   /**
-   * СЦЕНЫ ЭТАПА: профиль спроса по этапам. Каждая попытка берёт свой — значит
-   * меняются ДАННЫЕ на экране (λ этапов), а не только сид прогона, и заученный
-   * план на следующей сцене не проходит.
+   * STAGE SCENES: a demand profile by stage. Every attempt takes its own — so
+   * the DATA on the screen changes (the λ of the stages), not just the run seed, and a memorized
+   * plan does not pass on the next scene.
    */
   scenes?: readonly (readonly number[])[];
 }
 
-/** База сида сцен этапа M5 (смешивается sceneSeed — см. capstone.ts). */
+/** Seed base of the M5 stage scenes (mixed with sceneSeed — see capstone.ts). */
 export const M5_SCENE_SEED = 424_242;
 
 /**
- * Задача сцены №n (по кругу): подменяет λ этапов. Сцена 0 — исходная задача,
- * чтобы калибровка кейса (ловушка технологии, пик) осталась замеренной.
+ * The task of scene n (cyclically): replaces the λ of the stages. Scene 0 is the original task,
+ * so that the case calibration (the technology trap, the peak) stays as measured.
  */
 export function m5SceneTask(task: M5Task, scene: number): M5Task {
   const scenes = task.scenes;
@@ -62,18 +62,18 @@ export interface M5Trajectory {
   stages: M5StageResult[];
   totalCost: number;
   sloViolations: number;
-  feasible: boolean; // 0 нарушений SLO
+  feasible: boolean; // 0 SLO violations
   tech: 'flex' | 'cheap';
 }
 
-/** p95 lead time этапа (M/M/c прокси: p95 ≈ 3·W). ρ≥1 → Infinity (нестабильно). */
+/** p95 lead time of a stage (the M/M/c proxy: p95 ≈ 3·W). ρ≥1 → Infinity (unstable). */
 export function stageP95(lambda: number, mu: number, c: number): number {
   if (c < 1 || lambda >= c * mu) return Infinity;
   if (lambda <= 0) return 0;
   return mmc(lambda, mu, c).W * 3;
 }
 
-/** Прогоняет траекторию решений через этапы с переносом состояния. */
+/** Runs a trajectory of decisions through the stages, carrying the state over. */
 export function runTrajectory(task: M5Task, decisions: M5Decision[]): M5Trajectory {
   const mu = 1 / task.serviceMean;
   const tech: M5Tech = decisions[0]?.tech === 'cheap' && task.cheap ? task.cheap : task.flex;
@@ -85,22 +85,22 @@ export function runTrajectory(task: M5Task, decisions: M5Decision[]): M5Trajecto
   const results: M5StageResult[] = [];
 
   for (let t = 0; t < task.stages.length; t++) {
-    // приход нанятых с лагом
+    // hires arrive with a lag
     for (const p of pending) if (p.arrivesAt === t) capacity += p.amount;
     const d = decisions[t] ?? { hire: 0, fire: 0 };
-    // увольнение мгновенно (не ниже 1)
+    // firing is instant (not below 1)
     const fire = Math.max(0, Math.min(Math.round(d.fire), capacity - 1));
     capacity -= fire;
-    // найм: ограничен maxHirePerStage и потолком технологии (к моменту прихода)
+    // hiring: limited by maxHirePerStage and the technology ceiling (by the moment of arrival)
     const hire = Math.max(0, Math.min(Math.round(d.hire), task.maxHirePerStage));
     let hireCostNow = 0;
     if (hire > 0) {
       const arrivesAt = t + task.hireLag;
-      if (arrivesAt <= t) capacity += hire; // lag=0 → сразу (иначе найм терялся, ревью LOW)
+      if (arrivesAt <= t) capacity += hire; // lag=0 → immediately (otherwise the hire was lost)
       else pending.push({ arrivesAt, amount: hire });
       hireCostNow = hire * task.hireCost;
     }
-    // потолок технологии (необратимо ограничивает эффективную мощность)
+    // the technology ceiling (irreversibly limits the effective capacity)
     const effCap = Math.min(capacity, tech.maxCapacity);
     const st = task.stages[t]!;
     const p95 = stageP95(st.lambda, mu, effCap);
@@ -113,17 +113,17 @@ export function runTrajectory(task: M5Task, decisions: M5Decision[]): M5Trajecto
   return { stages: results, totalCost, sloViolations: violations, feasible: violations === 0, tech: isCheap ? 'cheap' : 'flex' };
 }
 
-/** Минимум серверов, чтобы этап держал SLO (по прокси). Infinity если недостижимо в потолке. */
+/** Minimum servers for a stage to hold the SLO (by the proxy). Infinity if unreachable within the ceiling. */
 function neededCapacity(lambda: number, mu: number, slo: number, maxCap: number): number {
   for (let c = 1; c <= maxCap; c++) if (stageP95(lambda, mu, c) <= slo) return c;
   return Infinity;
 }
 
 /**
- * Эталонная траектория (rolling-horizon, детерминир. спрос известен): для каждой
- * технологии считаем нужную мощность по этапам и планируем найм за k этапов вперёд,
- * минимизируя постоянную затрату (не держим лишнего). Выбираем дешёвую ФИЗИЧНУЮ
- * технологию. Приближение (не полный оптимум) — жадный JIT-найм.
+ * Reference trajectory (rolling horizon, deterministic demand is known): for each
+ * technology compute the needed capacity by stage and plan hiring k stages ahead,
+ * minimizing the fixed cost (no excess is kept). Choose the cheaper FEASIBLE
+ * technology. An approximation (not the full optimum) — greedy just-in-time hiring.
  */
 export function solveM5(task: M5Task): { decisions: M5Decision[]; trajectory: M5Trajectory } {
   const mu = 1 / task.serviceMean;
@@ -132,26 +132,26 @@ export function solveM5(task: M5Task): { decisions: M5Decision[]; trajectory: M5
 
   let best: { decisions: M5Decision[]; trajectory: M5Trajectory } | null = null;
   for (const [techName, tech] of techs) {
-    // нужная мощность по этапам
+    // needed capacity by stage
     const need = task.stages.map((s) => neededCapacity(s.lambda, mu, s.slo, tech.maxCapacity));
-    if (need.some((n) => !Number.isFinite(n))) continue; // технология не тянет какой-то этап
-    // планируем найм: чтобы к этапу t иметь need[t], нанимать в t-k. Жадно догоняем.
+    if (need.some((n) => !Number.isFinite(n))) continue; // the technology cannot carry some stage
+    // plan hiring: to have need[t] by stage t, hire at t-k. Catch up greedily.
     const N = task.stages.length;
     const decisions: M5Decision[] = Array.from({ length: N }, () => ({ hire: 0, fire: 0 }));
     if (task.cheap) decisions[0]!.tech = techName;
-    // симулируем «сколько будет мощности» с учётом лага, добираем наймом
+    // simulate "how much capacity there will be" with the lag, top up by hiring
     const arrive: number[] = new Array(N + task.hireLag + 1).fill(0);
     let cap = task.initialCapacity;
     for (let t = 0; t < N; t++) {
       cap += arrive[t]!;
       const target = need[t]!;
-      // если не хватает СЕЙЧАС — увы (лаг), но снизим будущие; если хватает с запасом — уволим
+      // if there is not enough NOW — too late (the lag), but future gaps are reduced; if there is a surplus — fire
       if (cap > target) { decisions[t]!.fire = cap - target; cap = target; }
-      // найм под будущее: смотрим этап t+k, добираем
+      // hiring for the future: look at stage t+k and top up
       const future = t + task.hireLag;
       if (future < N) {
         const futureNeed = need[future]!;
-        // сколько прибудет к future без нового найма
+        // how much will have arrived by future without new hiring
         let capAtFuture = cap;
         for (let s = t + 1; s <= future; s++) capAtFuture += arrive[s]!;
         const gap = futureNeed - capAtFuture;
@@ -166,7 +166,7 @@ export function solveM5(task: M5Task): { decisions: M5Decision[]; trajectory: M5
     if (!traj.feasible) continue;
     if (!best || traj.totalCost < best.trajectory.totalCost) best = { decisions, trajectory: traj };
   }
-  // если ни одна не даёт feasible — вернём flex-попытку (для диффа)
+  // if none is feasible — return the flex attempt (for the diff)
   if (!best) {
     const decisions: M5Decision[] = task.stages.map(() => ({ hire: 0, fire: 0 }));
     best = { decisions, trajectory: runTrajectory(task, decisions) };
@@ -176,8 +176,8 @@ export function solveM5(task: M5Task): { decisions: M5Decision[]; trajectory: M5
 
 export interface M5DesStage { stage: number; p95: number; pass: boolean; }
 
-/** DES-верификация: реальный p95 по этапам для итоговой мощности траектории.
- *  `seed` сдвигает реплики: у каждой сцены свой прогон, а не один и тот же. */
+/** DES verification: the real p95 by stage for the final capacity of the trajectory.
+ *  `seed` shifts the replications: every scene has its own run, not the same one. */
 export function verifyTrajectoryDES(task: M5Task, traj: M5Trajectory, seed = 0): M5DesStage[] {
   const out: Array<{ stage: number; p95: number; pass: boolean }> = [];
   for (const s of traj.stages) {
@@ -190,7 +190,7 @@ export function verifyTrajectoryDES(task: M5Task, traj: M5Trajectory, seed = 0):
       { kind: 'exponential', mean: task.serviceMean },
       s.capacity,
     );
-    // РЕПЛИКАЦИИ (ревью LOW: один сид давал ±10-15% шум p95) → устойчивее
+    // REPLICATIONS (a single seed gave ±10-15% noise in p95) → more stable
     const rs = replicate(net, { seed: 4242 + s.stage + seed, R: 5, warmup: 2_000, horizon: 40_000 });
     const p95 = acrossReps(rs, (r) => r.leadP95).mean;
     out.push({ stage: s.stage, p95, pass: p95 <= s.slo });
@@ -198,50 +198,50 @@ export function verifyTrajectoryDES(task: M5Task, traj: M5Trajectory, seed = 0):
   return out;
 }
 
-// ── сдача этапа M5 (ревью MED: кнопка «Проверить (DES)» считала ТОЛЬКО прокси) ─
+// ── submitting an M5 stage (the "Check (DES)" button used to compute ONLY the proxy) ─
 export interface M5Submission {
-  /** аналитический прокси (M/M/c, p95≈3·W) — быстрый предфильтр */
+  /** analytic proxy (M/M/c, p95≈3·W) — a fast pre-filter */
   proxy: M5Trajectory;
-  /** DES-подтверждение (реальный прогон, R=5); null — прокси infeasible, DES не гоняем */
+  /** DES confirmation (a real run, R=5); null — the proxy is infeasible, DES is not run */
   des: M5DesStage[] | null;
-  /** итоговый PASS этапа: прокси feasible И в бюджет И DES подтвердил ВСЕ этапы */
+  /** final PASS of the stage: the proxy is feasible AND within budget AND DES confirmed ALL stages */
   pass: boolean;
-  /** потолок стоимости сцены (Infinity — costSlack не задан) */
+  /** cost ceiling of the scene (Infinity — costSlack is not set) */
   budget: number;
-  /** план уложился в бюджет */
+  /** the plan fits the budget */
   withinBudget: boolean;
 }
 
 /**
- * Потолок стоимости сцены: план солвера + допуск. Солвер — жадный JIT-найм, то
- * есть ВЕРХНЯЯ оценка минимума; допуск нужен, чтобы разумный (не побайтово
- * оптимальный) план игрока проходил, а «нанимать максимум» — нет.
+ * Cost ceiling of a scene: the solver's plan + slack. The solver is greedy just-in-time hiring, that
+ * is, an UPPER bound on the minimum; the slack is needed so that a reasonable (not byte-for-byte
+ * optimal) plan of the player passes, while "hire the maximum" does not.
  */
 export function m5CostBudget(task: M5Task): number {
   if (task.costSlack === undefined) return Infinity;
   const solved = solveM5(task);
-  if (!solved.trajectory.feasible) return Infinity; // сцена не решается — бюджетом не добиваем
+  if (!solved.trajectory.feasible) return Infinity; // the scene is unsolvable — do not make it worse with a budget
   return Math.round(solved.trajectory.totalCost * (1 + task.costSlack));
 }
 
 /**
- * Честная сдача этапа M5: PASS требует ОБОИХ — прокси-траектория feasible
- * И verifyTrajectoryDES подтверждает каждый этап. Прокси остаётся быстрым
- * предфильтром: infeasible по прокси → DES не запускаем (des=null, pass=false).
- * verifier инжектируем ТОЛЬКО для юнит-теста композиции (мутант «только прокси»
- * ловится заглушкой); в продакшен-пути всегда verifyTrajectoryDES.
+ * Honest submission of an M5 stage: PASS requires BOTH — the proxy trajectory is feasible
+ * AND verifyTrajectoryDES confirms every stage. The proxy stays a fast
+ * pre-filter: infeasible by the proxy → DES is not started (des=null, pass=false).
+ * The verifier is injected ONLY for the unit test of the composition (the "proxy only" mutant
+ * is caught by a stub); the production path always uses verifyTrajectoryDES.
  */
 export function submitM5Stage(
   task: M5Task,
   decisions: M5Decision[],
-  /** сид сцены: сдвигает реплики DES-верификации (у каждой попытки свой прогон). */
+  /** scene seed: shifts the replications of the DES verification (every attempt has its own run). */
   seed = 0,
   verifier: (task: M5Task, traj: M5Trajectory, seed: number) => M5DesStage[] = verifyTrajectoryDES,
 ): M5Submission {
   const proxy = runTrajectory(task, decisions);
   const budget = m5CostBudget(task);
   const withinBudget = proxy.totalCost <= budget;
-  // предфильтры дёшевы: нарушен SLO по прокси ИЛИ вышел за бюджет → DES не гоняем
+  // the pre-filters are cheap: the SLO is violated by the proxy OR the budget is exceeded → DES is not run
   if (!proxy.feasible || !withinBudget) return { proxy, des: null, pass: false, budget, withinBudget };
   const des = verifier(task, proxy, seed);
   return { proxy, des, pass: des.every((s) => s.pass), budget, withinBudget };

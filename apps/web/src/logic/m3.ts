@@ -5,18 +5,18 @@ import { mean, estimateCv } from '@ops/analytic';
 export type { FitResult } from '@ops/solver';
 
 /**
- * M3 thin-slice (Ф10). Игрок видит грязную легенду + СЫРОЙ лог наблюдений (истинную
- * модель знает движок) и СТРОИТ модель из примитивов. Двухслойная проверка:
- *  - Fit: модель игрока воспроизводит наблюдаемые агрегаты истинной модели (fitScore);
- *  - Design: решение игрока держит hidden-прогон на ИСТИННОЙ модели.
- * Парсимония: лишние узлы против эталона штрафуются. Истину задаёт движок, не LLM.
+ * M3 thin slice. The player sees a messy legend + a RAW log of observations (the true
+ * model is known to the engine) and BUILDS a model from primitives. A two-layer check:
+ *  - Fit: the player's model reproduces the observed aggregates of the true model (fitScore);
+ *  - Design: the player's decision holds in a hidden run on the TRUE model.
+ * Parsimony: extra nodes relative to the reference are penalized. The truth is set by the engine, not by the LLM.
  */
 
 export interface M3Station { id: string; serviceMean: number; serviceCv: number; servers: number; }
 export interface M3Edge { from: string; to: string; prob: number; }
 export interface M3Model { stations: M3Station[]; edges: M3Edge[]; sourceRoute: string; }
 
-/** Строит NetworkCfg из модели игрока (λ и CV прихода — из задачи). */
+/** Builds a NetworkCfg from the player's model (λ and the arrival CV come from the task). */
 export function buildNetFromModel(model: M3Model, lambda: number, demandCv: number): NetworkCfg {
   const arr: Dist = demandCv === 1
     ? { kind: 'exponential', mean: 1 / lambda }
@@ -36,7 +36,7 @@ export function buildNetFromModel(model: M3Model, lambda: number, demandCv: numb
 export interface M3StationLog {
   id: string;
   serviceSamples: number[];
-  /** наблюдённые исходы маршрутизации: сколько из total ушло в каждый узел */
+  /** observed routing outcomes: how many of total went to each node */
   routing: Array<{ to: string; count: number }>;
   total: number;
 }
@@ -52,9 +52,9 @@ function draw(d: Dist, n: number, rng: () => number): number[] {
 }
 
 /**
- * Генерит СЫРОЙ лог из истинной модели: межприходы + по каждой станции сэмплы сервиса
- * и наблюдённые счётчики маршрутизации (из true out-prob). Структуру движок держит;
- * наружу — только наблюдения (игрок инферит параметры/петли из них).
+ * Generates a RAW log from the true model: interarrival times + per station, service samples
+ * and observed routing counters (from the true out-prob). The engine keeps the structure;
+ * only observations go out (the player infers parameters/loops from them).
  */
 export function generateM3Log(trueNet: NetworkCfg, lambda: number, demandCv: number, seed: number, n = 60): M3Log {
   const arr: Dist = demandCv === 1 ? { kind: 'exponential', mean: 1 / lambda } : { kind: 'lognormal', mean: 1 / lambda, cv: demandCv };
@@ -64,7 +64,7 @@ export function generateM3Log(trueNet: NetworkCfg, lambda: number, demandCv: num
     if (node.kind !== 'station') continue;
     const st = node;
     const serviceSamples = draw(st.service, n, mulberry32(hashSeed(seed, 'svc', st.id)));
-    // наблюдённая маршрутизация: n розыгрышей по out-prob
+    // observed routing: n draws by out-prob
     const rng = mulberry32(hashSeed(seed, 'route', st.id));
     const counts = new Map<string, number>();
     const routeN = 120;
@@ -83,7 +83,7 @@ export function generateM3Log(trueNet: NetworkCfg, lambda: number, demandCv: num
   return { interarrivals, stations };
 }
 
-/** Оценки из лога (подсказка игроку): λ̂, и по станциям serviceMean̂/ĈV/доли маршрутов. */
+/** Estimates from the log (a hint for the player): λ̂ and, per station, serviceMean̂/ĈV/routing shares. */
 export function logHints(log: M3Log): { lambdaHat: number; stations: Array<{ id: string; meanHat: number; cvHat: number; routing: Array<{ to: string; frac: number }> }> } {
   return {
     lambdaHat: 1 / mean(log.interarrivals),
@@ -97,47 +97,47 @@ export function logHints(log: M3Log): { lambdaHat: number; stations: Array<{ id:
 }
 
 /**
- * СЦЕНА ЭТАПА M3 (ревью 15.09, второй круг).
+ * SCENE OF THE M3 STAGE.
  *
- * Сцена — это ДРУГИЕ ДАННЫЕ, а не другой сид: у станций свой средний сервис,
- * поэтому у каждой сцены СВОЙ правильный ответ (кому добавить пост). Смена
- * только сида прогона данные на экране не меняет и перебор не запирает.
+ * A scene is DIFFERENT DATA, not a different seed: stations have their own mean service time,
+ * so every scene has ITS OWN correct answer (where to add a server). Changing
+ * only the run seed does not change the data on the screen and does not block brute force.
  */
 export interface M3Scene {
-  /** средний сервис по id станций для этой сцены (переопределяет истинную сеть). */
+  /** mean service time by station id for this scene (overrides the true network). */
   service: Record<string, number>;
-  /** ЗАМЕРЕННЫЙ минимум суммарных постов, при котором сцена держит SLO. */
+  /** the MEASURED minimum of total servers with which the scene holds the SLO. */
   maxServers: number;
 }
 
 export interface M3Task {
   id: string;
   title: string;
-  narrative: string; // грязная легенда с ≥1 red herring
+  narrative: string; // a messy legend with ≥1 red herring
   lambda: number;
   demandCv: number;
   slo: number; // p95 lead time
-  trueNet: NetworkCfg; // движок держит истину
-  redHerring: string; // помечено для разбора
+  trueNet: NetworkCfg; // the engine holds the truth
+  redHerring: string; // marked for the debrief
   /**
-   * БЮДЖЕТ ПОСТОВ — без него этап сдавался БЕЗ СЧЁТА (ревью 15.09).
-   * Серверы ничего не стоили, значит «поставить всем по девять» проходило SLO с
-   * первого клика: скрытый грейдер был не оракулом перебора, а кнопкой «сдать».
-   * Бюджет = замеренный минимум: держать SLO надо РОВНО нужным числом постов.
-   * Не задан — проверка только по SLO (обычные M3-задачи вне капстоуна).
+   * SERVER BUDGET — without it the stage could be passed WITHOUT ANY CALCULATION.
+   * Servers cost nothing, so "give everyone nine" passed the SLO on the
+   * first click: the hidden grader was not a brute-force oracle but a "pass" button.
+   * Budget = the measured minimum: the SLO must be held with EXACTLY the needed number of servers.
+   * Not set — only the SLO is checked (ordinary M3 tasks outside the capstone).
    */
   maxServers?: number;
-  /** сцены этапа: каждая попытка берёт свою (см. m3SceneTask). */
+  /** scenes of the stage: every attempt takes its own (see m3SceneTask). */
   scenes?: readonly M3Scene[];
 }
 
-/** Сид hidden-прогона по умолчанию (на нём замерены пороги капстоуна). */
+/** Default seed of the hidden run (the capstone thresholds were measured on it). */
 export const M3_DESIGN_SEED = 8_675_309;
 
 /**
- * Задача сцены №n (по кругу). Переписывает средний сервис станций и бюджет.
- * Сцена 0 — исходная задача: калибровка кейса остаётся той, что замерена.
- * Нет списка сцен → задача возвращается как есть (обычные M3-задачи).
+ * The task of scene n (cyclically). Overrides the mean service time of stations and the budget.
+ * Scene 0 is the original task: the case calibration stays as measured.
+ * No scene list → the task is returned as is (ordinary M3 tasks).
  */
 export function m3SceneTask(task: M3Task, scene: number): M3Task {
   const scenes = task.scenes;
@@ -153,7 +153,7 @@ export function m3SceneTask(task: M3Task, scene: number): M3Task {
   return { ...task, trueNet: { nodes }, maxServers: sc.maxServers };
 }
 
-/** C(n, k) целыми: n и k тут однозначные (бюджет сцены и число станций). */
+/** C(n, k) in integers: n and k are single-digit here (the scene budget and the number of stations). */
 function choose(n: number, k: number): number {
   if (k < 0 || n < k) return 0;
   let r = 1;
@@ -162,16 +162,15 @@ function choose(n: number, k: number): number {
 }
 
 /**
- * СКОЛЬКО РАССТАНОВОК ПОМЕЩАЕТСЯ В БЮДЖЕТ СЦЕНЫ — число, которое игрок обязан
- * видеть на экране.
+ * HOW MANY LAYOUTS FIT INTO THE SCENE BUDGET — a number the player must
+ * see on the screen.
  *
- * Коммит 34705cb убрал с экрана честную оговорку и заменил её утверждением
- * «перебором этап не сдаётся». Утверждение сильнее правды: обратная связь
- * «держит / не держит» — это по-прежнему ОРАКУЛ, и подбор ВОЗМОЖЕН, просто он
- * стоит сцены. Честно — назвать цену вслух: у каждой станции ≥1 пост, суммарно
- * ≤ budget, значит целочисленных векторов ровно C(budget, k), где k — число
- * станций. Для капстоуна C(4, 2) = 6 (пересчитано перебором в capstone.test.ts).
- * Бюджета нет → Infinity (обычные M3-задачи вне капстоуна).
+ * Claiming "the stage cannot be passed by brute force" would be stronger than the truth: the
+ * "holds / does not hold" feedback is still an ORACLE, and trial and error IS possible — it just
+ * costs a scene. The honest way is to name the price: every station has ≥1 server, the total is
+ * ≤ budget, so there are exactly C(budget, k) integer vectors, where k is the number of
+ * stations. For the capstone C(4, 2) = 6 (recounted by enumeration in capstone.test.ts).
+ * No budget → Infinity (ordinary M3 tasks outside the capstone).
  */
 export function m3BudgetLayouts(task: M3Task): number {
   const k = trueStationIds(task).length;
@@ -180,7 +179,7 @@ export function m3BudgetLayouts(task: M3Task): number {
   return choose(Math.floor(budget), k);
 }
 
-/** Сколько постов реально стои́т на сети после решения игрока (истина — станции сети). */
+/** How many servers actually stand on the network after the player's decision (the truth is the network's stations). */
 export function m3TotalServers(solution: Record<string, number>, task: M3Task): number {
   let total = 0;
   for (const node of task.trueNet.nodes) {
@@ -193,7 +192,7 @@ export function m3TotalServers(solution: Record<string, number>, task: M3Task): 
 
 const FIT_OPTS: FitOpts = { seed: 1001, R: 20, warmup: 3_000, horizon: 50_000 };
 
-/** Fit-проверка модели игрока против истинной (движок). */
+/** Fit check of the player's model against the true one (the engine). */
 export function scoreM3Fit(model: M3Model, task: M3Task): FitResult {
   const truthObs = fitObservables(task.trueNet, { ...FIT_OPTS, seed: 777 });
   const net = buildNetFromModel(model, task.lambda, task.demandCv);
@@ -201,8 +200,8 @@ export function scoreM3Fit(model: M3Model, task: M3Task): FitResult {
 }
 
 /**
- * Разбор M3 (Ф12 §5): НАЗВАТЬ структурное расхождение с эталоном (слитые узлы /
- * потерянная петля / лишний узел), а не только показать метрики.
+ * M3 debrief: NAME the structural discrepancy with the reference (merged nodes /
+ * a lost loop / an extra node), not just show metrics.
  */
 export function structuralHint(fit: FitResult, model: M3Model, task: M3Task): string {
   if (fit.fit) return 'структура согласуется с наблюдениями ✅';
@@ -212,8 +211,8 @@ export function structuralHint(fit: FitResult, model: M3Model, task: M3Task): st
   if (modelN < truthN) hints.push(`станций меньше эталона (${modelN}<${truthN}) — слитые/потерянные узлы`);
   if (modelN > truthN) hints.push(`станций больше эталона (${modelN}>${truthN}) — лишний узел (red herring? парсимония)`);
   const ct = fit.verdicts.find((v) => v.metric === 'ctP95');
-  // CT-направление осмысленно ТОЛЬКО при совпадении числа станций (иначе первичный
-  // диагноз — рассинхрон узлов, а CT-строка сбивала бы с толку, ревью LOW).
+  // the CT direction is meaningful ONLY when the number of stations matches (otherwise the primary
+  // diagnosis is a node mismatch, and the CT line would be confusing).
   if (ct && !ct.ok && modelN === truthN) {
     hints.push(ct.candidate < ct.truth
       ? 'CT ниже эталона — вероятно потеряна rework-петля/этап (недооценка нагрузки)'
@@ -226,22 +225,22 @@ export function structuralHint(fit: FitResult, model: M3Model, task: M3Task): st
 
 export interface M3DesignResult {
   p95: number; slo: number; pass: boolean; applied: number;
-  /** суммарно постов в решении */ total: number;
-  /** бюджет постов сцены (Infinity — бюджета нет) */ budget: number;
-  /** решение уложилось в бюджет */ withinBudget: boolean;
+  /** total servers in the decision */ total: number;
+  /** server budget of the scene (Infinity — no budget) */ budget: number;
+  /** the decision fits the budget */ withinBudget: boolean;
 }
 
-/** id станций истинной модели (наблюдаемы через лог — по ним игрок ключит решение). */
+/** station ids of the true model (observable through the log — the player keys the decision by them). */
 export function trueStationIds(task: M3Task): string[] {
   return task.trueNet.nodes.filter((n) => n.kind === 'station').map((n) => n.id);
 }
 
 /**
- * Design-слой: РЕШЕНИЕ игрока (серверы по НАБЛЮДАЕМЫМ id станций, из лога) применяется
- * к ИСТИННОЙ модели движка и гоняется hidden. Держит SLO ⇔ pass. Решение развязано от
- * fit-модели (разные цели: fit=наблюдаемые серверы, design=решение) — устраняет
- * рассинхрон id fit↔design и «протухший fit» (ревью B/C). `applied` = сколько станций
- * реально пере-настроено (0 → id решения не совпали с наблюдаемыми, решение НЕ применилось).
+ * Design layer: the player's DECISION (servers by OBSERVABLE station ids, from the log) is applied
+ * to the TRUE model of the engine and run hidden. Holds the SLO ⇔ pass. The decision is decoupled from
+ * the fit model (different goals: fit = observed servers, design = the decision) — this removes
+ * the fit↔design id mismatch and a "stale fit". `applied` = how many stations were
+ * actually reconfigured (0 → the decision ids did not match the observable ones, the decision was NOT applied).
  */
 export function scoreM3Design(solution: Record<string, number>, task: M3Task, seed: number = M3_DESIGN_SEED): M3DesignResult {
   let applied = 0;

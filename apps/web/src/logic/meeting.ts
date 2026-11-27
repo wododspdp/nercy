@@ -1,29 +1,29 @@
 /**
- * В7 — планёрка как окно решений: свойство шага, а не нарисованный узел.
+ * A stand-up meeting as a decision window: a property of a step, not a drawn node.
  *
- * После шага части заявок нужно решение, которое принимают только на планёрке: она идёт с периодом `period`,
- * первая — в момент `at` (например, раз в 24 ч в 10:00), решение готово через `mean` после её начала. Всё, что
- * накопилось до планёрки, ждёт её и уходит ЦЕЛИКОМ — это и есть цена ритма «раз в день».
+ * After the step some jobs need a decision that is made only at the meeting: it runs with period `period`,
+ * the first one at moment `at` (for example, once every 24 h at 10:00), and the decision is ready `mean` after it starts.
+ * Everything accumulated before the meeting waits for it and leaves ALL AT ONCE — that is the price of a "once a day" rhythm.
  *
- * ⚠ Ограничения (ревью c45d6e4): ряды и журнал событий движка пишут только шаги, поэтому ожидание планёрки не
- * видно на теплокарте, в «узком месте» и в записи прогона — оно в итогах «Планёрки»; формула шага его не знает.
+ * ⚠ Limitations: the engine's series and event log record steps only, so waiting for the meeting is not
+ * visible on the heatmap, in the "bottleneck" or in the run record — it is in the meeting summary; the step formula does not know about it.
  *
- * Движок не меняется: перед прогоном сеть разворачивается — каждое ребро шага делится на «дальше напрямую»
- * (доля × (1 − p)) и «через планёрку» (доля × p) со скрытой «дорогой»-партией с расписанием выпуска (фаза 8:
- * партия по расписанию уходит целиком). Доли по типам и меткам масштабируются так же, суммы сохраняются.
+ * The engine is not changed: before a run the network is expanded — every edge of the step is split into "straight on"
+ * (share × (1 − p)) and "via the meeting" (share × p) with a hidden "road" batch that has a release schedule
+ * (a scheduled batch leaves all at once). Shares by class and by tag are scaled the same way, and sums are preserved.
  */
 import type { RunResult } from '@ops/core';
 import type { SandboxEdge, SandboxNet, SandboxTransit } from './sandbox.js';
 import { expandApprovals } from './approval.js';
 
 export interface SandboxMeeting {
-  /** доля заявок, которым после шага нужно решение планёрки, (0; 1] */
+  /** share of jobs that need a meeting decision after the step, (0; 1] */
   share: number;
-  /** как часто планёрка, ед. времени (> 0): 24 — раз в сутки при часах */
+  /** how often the meeting runs, time units (> 0): 24 — once a day when the unit is hours */
   period: number;
-  /** когда первая планёрка (0 ≤ at < period): 10 — в 10:00 при часах */
+  /** when the first meeting is (0 ≤ at < period): 10 — at 10:00 when the unit is hours */
   at: number;
-  /** через сколько после начала планёрки решение готово (> 0) */
+  /** how long after the meeting starts the decision is ready (> 0) */
   mean: number;
 }
 
@@ -56,7 +56,7 @@ function splitEdge(e: SandboxEdge, k: number, to: string, keepKey: boolean): San
   };
 }
 
-/** Развёртка планёрок; без них — тот же объект. */
+/** Expands meetings; without them — the same object. */
 export function expandMeetings(net: SandboxNet): SandboxNet {
   if (!hasMeetings(net)) return net;
   const extra: SandboxTransit[] = [];
@@ -84,8 +84,8 @@ export function expandMeetings(net: SandboxNet): SandboxNet {
 }
 
 /**
- * Все скрытые узлы разом: согласования и планёрки. Каждый, кто сверяет сеть с тем, что крутит движок (сборка,
- * оценки, ряды, ФОТ), обязан звать ЭТУ функцию — урок В8: каждый пропущенный потребитель падал или врал.
+ * All hidden nodes at once: approvals and meetings. Everyone who checks the network against what the engine runs (assembly,
+ * estimates, series, payroll) must call THIS function: every consumer that skipped it either crashed or gave wrong results.
  */
 export function expandHidden(net: SandboxNet): SandboxNet {
   return expandMeetings(expandApprovals(net));
@@ -96,30 +96,30 @@ export interface MeetingSummary {
   label: string;
   period: number;
   at: number;
-  /** сколько решений прошло через планёрку за окно */
+  /** how many decisions went through the meeting over the window */
   decided: number;
-  /** сколько планёрок было за окно (длина окна ÷ период) */
+  /** how many meetings there were over the window (window length ÷ period) */
   meetings: number;
-  /** в среднем решений на одной планёрке */
+  /** average decisions per meeting */
   perMeeting: number;
-  /** среднее время от конца шага до решения (ожидание планёрки + `mean`) */
+  /** mean time from the end of the step to the decision (waiting for the meeting + `mean`) */
   waitMean: number;
-  /** доля всего времени заявок в системе (среднее число в системе × окно), съеденная ожиданием планёрки */
+  /** share of all job time in the system (mean number in the system × window) consumed by waiting for the meeting */
   leadShare: number;
 }
 
-/** Итоги планёрок прогона — только из движка (метрики скрытых партий). */
+/** Meeting summary of a run — from the engine only (metrics of the hidden batches). */
 export function meetingSummary(net: SandboxNet, r: RunResult): MeetingSummary[] {
   const out: MeetingSummary[] = [];
-  // ревью c45d6e4 (H3): знаменатель — всё время заявок в системе за окно (среднее число в системе × окно), а не
-  // «ушедшие × время прохода»: при потерях и застревании прежний давал 972 %
+  // the denominator is all job time in the system over the window (mean number in the system × window), not
+  // "departed × lead time": with losses and stuck jobs the latter gave 972 %
   const totalTime = r.Lsystem * r.windowLen;
   for (const st of net.stations) {
     const m = st.meeting;
     if (m === undefined) continue;
     const nodes = st.out.map((_, i) => r.transits?.find((x) => x.id === meetingNodeId(st.id, i))).filter((x) => x !== undefined);
     const decided = nodes.reduce((a, x) => a + x!.exited, 0);
-    // все планёрки окна (и пустые): длина окна ÷ период — счёт по партиям видел бы только планёрки с решениями
+    // all meetings of the window (empty ones too): window length ÷ period — counting by batches would see only meetings with decisions
     const meetings = r.windowLen / m.period;
     const waitMean = decided > 0 ? nodes.reduce((a, x) => a + x!.exited * x!.meanTime, 0) / decided : NaN;
     out.push({

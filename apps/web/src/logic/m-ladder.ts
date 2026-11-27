@@ -1,10 +1,10 @@
 import type { JournalEntry } from '../db.js';
 
 /**
- * M-лестница (Ф12): градация НЕОПРЕДЕЛЁННОСТИ постановки (не числа узлов).
- *  M1 — модель+параметры даны (design/predict); M2 — параметры оцени (estimate);
- *  M3 — данные даны, модель построй (m3); M4 — спрос нестационарен, прогнозируй (f);
- *  M5 — multi-stage (Ф13). theory gate — вне лестницы (теория).
+ * The M-ladder: a gradation of the UNCERTAINTY of the problem statement (not of the number of nodes).
+ *  M1 — the model and parameters are given (design/predict); M2 — estimate the parameters (estimate);
+ *  M3 — the data is given, build the model (m3); M4 — demand is non-stationary, forecast it (f);
+ *  M5 — multi-stage. The theory gate is outside the ladder (theory).
  */
 export type MLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -22,7 +22,7 @@ export function modeToMLevel(mode?: string): MLevel | null {
     case 'm5':
       return 5;
     default:
-      return null; // gate и прочее — не M-уровень
+      return null; // gate and the rest are not an M-level
   }
 }
 
@@ -41,7 +41,7 @@ export interface MLevelStat {
   total: number;
 }
 
-/** Разрез профиля по M-уровню (из журнала; уровень выводится из mode). */
+/** Profile breakdown by M-level (from the journal; the level is derived from mode). */
 export function mLevelProfile(entries: JournalEntry[]): MLevelStat[] {
   const agg = new Map<MLevel, { passed: number; total: number }>();
   for (const e of entries) {
@@ -57,7 +57,7 @@ export function mLevelProfile(entries: JournalEntry[]): MLevelStat[] {
     .map((l) => ({ mLevel: l, label: MLEVEL_LABEL[l], passed: agg.get(l)!.passed, total: agg.get(l)!.total }));
 }
 
-/** Максимальный M-уровень со сдачей (для «докуда добрался»). */
+/** The highest M-level passed (for "how far did the player get"). */
 export function highestMLevelReached(entries: JournalEntry[]): MLevel | 0 {
   let hi: MLevel | 0 = 0;
   for (const e of entries) {

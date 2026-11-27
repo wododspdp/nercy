@@ -1,45 +1,45 @@
 /**
- * Ф32, М32.2 — «теневой детектив»: предсказать структуру решения ДО решателя.
+ * The "shadow detective": predict the structure of the solution BEFORE the solver.
  *
- * Смысл механики. Симплекс выдаёт числа; понимание проверяется тем, может ли
- * человек назвать СТРУКТУРУ ответа заранее: какие ресурсы упрутся, какой из них
- * дороже всего расширять и какой продукт не войдёт в план. Это ровно те три
- * вопроса, ради которых двойственность и существует, — и ни на один из них
- * нельзя ответить, посчитав целевую функцию.
+ * The point of the mechanic. Simplex produces numbers; understanding is tested by whether
+ * a person can name the STRUCTURE of the answer in advance: which resources will bind, which of them
+ * is the most valuable to expand and which product will not enter the plan. These are exactly the three
+ * questions duality exists for — and none of them
+ * can be answered by computing the objective function.
  *
- * Почему вопрос про теневую цену задан как «у какого ресурса она максимальна», а
- * не «чему она равна»: число с гладким допуском игрируемо подбором, а выбор из
- * ресурсов — нет. Тот же приём, что в Ф15 (ранжировать интервенции, а не
- * параметры).
+ * Why the shadow-price question is asked as "which resource has the largest one" and
+ * not "what does it equal": a number with a smooth tolerance can be gamed by trial and error, while a choice among
+ * resources cannot. The same technique is used elsewhere: rank interventions, not
+ * parameters.
  */
 import { simplexMax, kktCertificate, activeConstraints, type LpResult } from '@ops/analytic';
 import { mulberry32 } from '@ops/core';
 
 export interface LpScenario {
-  /** названия продуктов */
+  /** product names */
   products: string[];
-  /** прибыль с единицы каждого продукта */
+  /** profit per unit of each product */
   profit: number[];
-  /** названия ресурсов */
+  /** resource names */
   resources: string[];
-  /** расход ресурса i на единицу продукта j */
+  /** consumption of resource i per unit of product j */
   usage: number[][];
-  /** запас ресурса */
+  /** resource stock */
   capacity: number[];
   context: string;
 }
 
 export interface LpTruth {
   solution: LpResult;
-  /** индексы ресурсов, которые упираются */
+  /** indices of the resources that bind */
   bottlenecks: number[];
-  /** ресурс с максимальной теневой ценой */
+  /** the resource with the largest shadow price */
   dearestResource: number;
-  /** индекс продукта, не вошедшего в план; null — вошли все */
+  /** index of the product that did not enter the plan; null — all entered */
   excludedProduct: number | null;
 }
 
-/** Истина берётся из решателя, но КАЖДОЕ решение проходит KKT-сертификат. */
+/** The truth comes from the solver, but EVERY solution passes a KKT certificate. */
 export function lpTruth(sc: LpScenario): LpTruth {
   const solution = simplexMax(sc.profit, sc.usage, sc.capacity);
   if (solution.status !== 'optimal') {
@@ -47,7 +47,7 @@ export function lpTruth(sc: LpScenario): LpTruth {
   }
   const cert = kktCertificate(sc.profit, sc.usage, sc.capacity, solution);
   if (!cert.ok) {
-    // сертификат — не украшение: если он не сошёлся, числа нельзя показывать игроку
+    // the certificate is not decoration: if it does not hold, the numbers must not be shown to the player
     throw new Error(`lpTruth: KKT не сошёлся — ${cert.violations.join('; ')}`);
   }
   const bottlenecks = activeConstraints(sc.usage, sc.capacity, solution.x);
@@ -65,11 +65,11 @@ export function lpTruth(sc: LpScenario): LpTruth {
 }
 
 export interface LpPrediction {
-  /** какие ресурсы упрутся (множество, порядок неважен) */
+  /** which resources will bind (a set, order does not matter) */
   bottlenecks: number[];
-  /** у какого ресурса теневая цена максимальна */
+  /** which resource has the largest shadow price */
   dearest: number;
-  /** какой продукт не войдёт; null — «войдут все» */
+  /** which product will not enter; null — "all will enter" */
   excluded: number | null;
 }
 
@@ -83,11 +83,11 @@ export interface LpVerdict {
 }
 
 /**
- * Вердикт по ТОЧНОМУ совпадению множества узких мест.
+ * A verdict by EXACT match of the bottleneck set.
  *
- * Никакого частичного зачёта: «отметил все ресурсы» — это не «почти угадал», это
- * отсутствие ответа. Частичный скор здесь сделал бы стратегию «отметить всё»
- * выигрышной, а она не требует ни грамма понимания.
+ * No partial credit: "marked all resources" is not "almost guessed", it is
+ * no answer. A partial score would make the "mark everything" strategy
+ * a winning one, and it requires no understanding at all.
  */
 export function gradeLp(sc: LpScenario, pred: LpPrediction): LpVerdict {
   const truth = lpTruth(sc);
@@ -137,14 +137,14 @@ const PRODUCT_NAMES = [['Стандарт', 'Премиум'], ['Базовый'
 const RESOURCE_NAMES = ['станки', 'материал', 'сборка', 'контроль', 'упаковка'];
 
 /**
- * Инстанс с ПРОВЕРЕННОЙ невырожденностью.
+ * An instance with VERIFIED non-degeneracy.
  *
- * Вырожденность (когда в вершине пересекается больше ограничений, чем есть
- * переменных) делает двойственные переменные НЕЕДИНСТВЕННЫМИ — и тогда вопрос
- * «у какого ресурса теневая цена выше» не имеет однозначного ответа. Такие
- * инстансы отбраковываются проверкой: возмущаем каждое активное ограничение и
- * требуем, чтобы оптимум вырос ровно на теневую цену. Это тот же критерий, что
- * стоит в DoD фазы, — если он не выполняется, задача нечестная.
+ * Degeneracy (more constraints intersecting at a vertex than there are
+ * variables) makes the dual variables NON-UNIQUE — and then the question
+ * "which resource has the higher shadow price" has no unambiguous answer. Such
+ * instances are rejected by a check: perturb every active constraint and
+ * require the optimum to grow by exactly the shadow price.
+ * If that does not hold, the task is unfair.
  */
 export function generateLp(seed: number): LpScenario {
   const rng = mulberry32(seed * 5381 + 17);
@@ -171,9 +171,9 @@ export function generateLp(seed: number): LpScenario {
 }
 
 /**
- * Задача корректна, если решение оптимально, KKT сходится, есть хотя бы одно
- * узкое место и теневые цены УСТОЙЧИВЫ (то есть действительно являются
- * производной, а не одним из многих допустимых наборов).
+ * A task is well posed if the solution is optimal, KKT holds, there is at least one
+ * bottleneck and the shadow prices are STABLE (that is, they really are
+ * a derivative, not one of many feasible sets).
  */
 export function isWellPosed(sc: LpScenario): boolean {
   const r = simplexMax(sc.profit, sc.usage, sc.capacity);
@@ -182,11 +182,11 @@ export function isWellPosed(sc: LpScenario): boolean {
   const active = activeConstraints(sc.usage, sc.capacity, r.x);
   if (active.length === 0) return false;
 
-  // теневые цены обязаны быть РАЗЛИЧИМЫ: иначе «у какого выше» — вопрос без ответа
+  // shadow prices must be DISTINGUISHABLE: otherwise "which is higher" is a question without an answer
   const sorted = [...r.dual].sort((a, b) => b - a);
   if (sorted.length > 1 && Math.abs(sorted[0]! - sorted[1]!) < 0.05) return false;
 
-  // и обязаны быть производной: возмущение b поднимает Z ровно на y
+  // and they must be a derivative: perturbing b raises Z by exactly y
   const delta = 0.25;
   for (const i of active) {
     const cap = [...sc.capacity];
@@ -198,15 +198,15 @@ export function isWellPosed(sc: LpScenario): boolean {
   return true;
 }
 
-/** Состав набора: и задачи с одним узким местом, и задачи с несколькими. */
+/** Composition of the set: both tasks with one bottleneck and tasks with several. */
 export const LP_SET_SIZE = 4;
 export const LP_MIN_SINGLE_BOTTLENECK = 1;
 export const LP_MIN_MULTI_BOTTLENECK = 1;
 
 /**
- * Набор с гарантированным составом — урок Ф31 применён заранее, а не после
- * ревью: если бы во всех задачах узким было ровно одно ограничение, стратегия
- * «отметить одно» проходила бы, ничего не понимая. И наоборот.
+ * A set with a guaranteed composition: if exactly one constraint
+ * were binding in every task, the "mark one" strategy
+ * would pass without any understanding. And vice versa.
  */
 export function generateLpSet(seed: number, size = LP_SET_SIZE): LpScenario[] {
   const out: LpScenario[] = [];
