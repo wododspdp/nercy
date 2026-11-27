@@ -1,21 +1,21 @@
 /**
- * Замок против ЛОЖНО-ЗЕЛЁНОГО ЧИСЛА: при общем пуле движок возвращает
- * `rho = NaN` (доля занятых приборов станции не существует — приборы ей не
- * принадлежат, людей делят станции), а панель печатала `NaN.toFixed(2)` и
- * рисовала полосу заливки. Репро с sales-team case: PUSH1 `rho=NaN`, очередь
- * 4739 карточек, вердикт движка «расходится (ρ≥1)» — узел насыщен, а на экране
- * «занят=0.18» зелёным.
+ * A lock against a FALSELY GREEN NUMBER: with a shared pool the engine returns
+ * `rho = NaN` (the share of busy servers of a station does not exist — the servers do not
+ * belong to it, people are shared between stations), while the panel printed `NaN.toFixed(2)` and
+ * drew a fill bar. Reproduced on the sales-team case: PUSH1 `rho=NaN`, a queue of
+ * 4739 cards, the engine verdict "diverges (ρ≥1)" — the node is saturated, while the screen
+ * showed "busy=0.18" in green.
  *
- * 🔴 ПЕРЕПИСАН (Ф52). Первая версия читала ИСХОДНЫЙ ТЕКСТ `NodeVisuals.tsx`
- * через `indexOf`/`toContain` и стерегла НАПИСАНИЕ, а не поведение. Такой замок
- * обходится тривиально: сохранить строку `Number.isFinite(state.rho)`, но
- * подставить в неё другую величину; оставить текст «загрузка не определена» в
- * мёртвой ветке; вернуть `toFixed` соседним вызовом, которого регулярка не
- * упоминает. Реестр правил проекта прямо запрещает считать такое замком.
+ * REWRITTEN. The first version read the SOURCE TEXT of `NodeVisuals.tsx`
+ * through `indexOf`/`toContain` and guarded the SPELLING, not the behaviour. Such a lock
+ * is bypassed trivially: keep the string `Number.isFinite(state.rho)` but
+ * put another quantity into it; leave the "utilisation undefined" text in a
+ * dead branch; bring `toFixed` back by a neighbouring call the regex does not
+ * mention. The project rules explicitly forbid counting that as a lock.
  *
- * Теперь рендерится сам компонент (`renderToStaticMarkup`, окружение `node`) —
- * тот же приём, что у `BalanceView` и `WarmupDiagnosisView`. JSX не пишется
- * намеренно: раннер собирает только `*.test.ts`.
+ * Now the component itself is rendered (`renderToStaticMarkup`, the `node` environment) —
+ * the same technique as `BalanceView` and `WarmupDiagnosisView`. JSX is not written
+ * on purpose: the runner collects only `*.test.ts`.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -56,10 +56,10 @@ describe('🔴 общий пул: величины НЕТ — и она не п�
   });
 
   it('🔴 сказано, ПО ЧЕМУ судить, — В ВИДИМОМ ТЕКСТЕ, а не в подсказке', () => {
-    /* Ревью Ф52: прежняя версия ассертила `toContain('очередь')` по сырой
-       разметке, а слово жило ТОЛЬКО в `title` — замок сертифицировал строку,
-       которой на экране нет. Ровно та слепая зона, ради которой в этой же фазе
-       и построили `visibleText`. */
+    /* The earlier version asserted a `toContain` of the queue word on the raw
+       markup, while the word lived ONLY in `title` — the lock certified a line
+       that is not on screen. Exactly the blind spot `visibleText` was built
+       for. */
     const seen = visibleText(render({ rho: NaN, qLen: 4739 }));
     expect(seen).toContain('Lq=4739.0');
     expect(seen).toContain('судить по очереди');
@@ -77,12 +77,12 @@ describe('🔴 общий пул: величины НЕТ — и она не п�
 });
 
 describe('🔴 строка «нет величины» не растит узел на холсте', () => {
-  /* Ревью Ф52: указание «судить по очереди» одной строкой растило узел с 318 до
-     436 px и ПОЛНОСТЬЮ накрывало соседа (шаг раскладки 210 px, у узла нет
-     max-width, текст не переносится). Ширина узла берётся по самой длинной
-     строке — её и стережём, а не общее число символов. */
+  /* As one line the "judge by the queue" instruction grew the node from 318 to
+     436 px and FULLY covered its neighbour (layout step 210 px, the node has no
+     max-width, the text does not wrap). The node width follows the longest
+     line — that is what we guard, not the total character count. */
   const longestLine = (html: string): number => Math.max(
-    // строки в видимом тексте разделены пробелами от снятых тегов
+    // lines in the visible text are separated by spaces left by the removed tags
     ...visibleText(html).split(/\s{2,}/).map((l) => l.trim().length),
   );
 

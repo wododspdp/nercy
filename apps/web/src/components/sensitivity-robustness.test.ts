@@ -1,6 +1,6 @@
 /**
- * Б-280 (решено владельцем 24.11): «на чём держится вывод / что измерить дальше» — и во вкладке «Чувствительность».
- * Тот же `modelRobustness` (общий модуль), по торнадо ЭТОЙ вкладки — без второго расчёта; торнадо отказано — блока нет.
+ * "What the conclusion rests on / what to measure next" — in the sensitivity tab too.
+ * The same `modelRobustness` (the shared module), on the tornado of THIS tab — no second computation; the tornado refused — no block.
  */
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
@@ -20,7 +20,7 @@ const base: SandboxNet = {
     { id: 'B', serviceMean: 0.5, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] },
   ],
 };
-// вилка у A — интервью: торнадо идёт до краёв вилки, «держится» её называет
+// the range at A is an interview: the tornado runs to the range edges, "holds" names it
 const NET = setMark(base, 'A.serviceMean', { tag: 'interview', lo: 0.5, hi: 0.8 });
 const CFG = tornadoCfg({ seed: 7, R: 3, warmup: 100, horizon: 3000 });
 const REP = runTornado(NET, CFG);
@@ -47,7 +47,7 @@ describe('Б-280: robustness во вкладке «Чувствительнос�
     expect(h).toContain(`data-holds="${r.holds ? 'yes' : 'no'}"`);
     const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
     for (const x of l.holds) expect(h).toContain(esc(x));
-    // строка условия — подстрока заголовка, поэтому ещё и по пунктам: каждая строка — свой <li>
+    // the condition line is a substring of the heading, so also by items: each line is its own <li>
     const holdsUl = /data-testid="sens-robust-holds">([\s\S]*?)<\/ul>/.exec(h)![1]!;
     expect([...holdsUl.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1])).toEqual(l.holds.map(esc));
     expect(l.holds.length).toBeGreaterThan(1);

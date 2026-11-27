@@ -1,7 +1,7 @@
 /**
- * Б-451 (v3p3 24.11): перебор рычагов отказал — панель «Отчёт» говорила это только строкой сообщений стора, а
- * `ops report --levers` — разделом «Нет данных: перебор рычагов отказан: …». Теперь стор хранит отказ
- * (`leverCardError`: сеть, прогон, причина), панель показывает раздел той же сборкой (`reportLeversSection`).
+ * The lever search refused — the report panel said so only in the store message line, while
+ * `ops report --levers` — in a "no data: the lever search refused: …" section. Now the store keeps the refusal
+ * (`leverCardError`: network, run, reason), and the panel shows the section through the same builder (`reportLeversSection`).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
@@ -16,7 +16,7 @@ import { reportLeversSection, REPORT_LEVERS_TITLE } from '../logic/report-levers
 import { useSandboxStore, setReplaceConfirm } from '../sandbox-store.js';
 import { OnePagerView, reportLeversState, reportPanelInput } from './SandboxPanel.js';
 
-/** рычаг правит станцию, которой нет, — перебор отказывает (applyLever громко) */
+/** the lever edits a station that does not exist — the search refuses (applyLever fails loudly) */
 const broken: SandboxNet = {
   source: { lambda: 0.9, cv: 1 },
   stations: [{ id: 'S', label: 'Выдача', serviceMean: 1, serviceCv: 1, servers: 1, out: [{ to: SANDBOX_SINK, prob: 1 }] }],
@@ -40,7 +40,7 @@ describe('🔴 Б-451: отказ перебора рычагов — в сто�
     expect(s.leverCardError!.net).toBe(broken);
     expect(s.leverCardError!.run).toEqual(RUN);
     expect(s.leverCardError!.error).toContain('рычаг «мимо»');
-    // строка сообщений — как была
+    // the message line — as it was
     expect(s.message).toBe(`Ошибка перебора рычагов: ${s.leverCardError!.error}`);
 
     useSandboxStore.setState({ net: fixed });
@@ -58,10 +58,10 @@ describe('🔴 Б-451: отказ перебора рычагов — в сто�
     const want = reportLeversSection(broken, { error: err.error });
     expect(st.section).toEqual({ title: want.title, lines: want.lines });
     expect(st.section!.lines).toEqual([`Нет данных: перебор рычагов отказан: ${err.error}`]);
-    // отказ про другую модель или другой прогон — «устарело», раздела нет
+    // a refusal about another model or another run — "stale", no section
     expect(reportLeversState({ ...broken }, RUN, null, false, err)).toEqual({ state: 'stale', section: null });
     expect(reportLeversState(broken, { ...RUN, seed: RUN.seed + 1 }, null, false, err)).toEqual({ state: 'stale', section: null });
-    // идёт новый перебор — «считаю», не отказ; без отказа — «не перебрано»
+    // a new search is running — "computing", not a refusal; without a refusal — "not searched"
     expect(reportLeversState(broken, RUN, null, true, err).state).toBe('busy');
     expect(reportLeversState(broken, RUN, null, false, null)).toEqual({ state: 'none', section: null });
   }, 60_000);
@@ -90,18 +90,18 @@ describe('🔴 Б-451: отказ перебора рычагов — в сто�
     try {
       await useSandboxStore.getState().buildLeverCard();
       expect(useSandboxStore.getState().leverCardError).not.toBeNull();
-      // правка той же модели — «устарело» остаётся (перебор был, модель изменилась)
+      // an edit of the same model — "stale" stays (the search happened, the model changed)
       const edited = { ...broken };
       useSandboxStore.setState({ net: edited });
       expect(reportLeversState(edited, RUN, null, false, useSandboxStore.getState().leverCardError).state).toBe('stale');
-      // загрузка другой модели (импорт JSON) — отказ снят
+      // loading another model (JSON import) — the refusal is cleared
       useSandboxStore.getState().importJson(exportSandbox(fixed));
       const s = useSandboxStore.getState();
       expect(s.net.levers?.[0]?.id).toBe('второй');
       expect(s.leverCardError).toBeNull();
       expect(s.leverCard).toBeNull();
       expect(reportLeversState(s.net, RUN, s.leverCard, false, s.leverCardError)).toEqual({ state: 'none', section: null });
-      // удачная карточка — тоже про прежнюю модель: загрузка другой снимает и её
+      // a successful card is about the earlier model too: loading another one clears it as well
       await useSandboxStore.getState().buildLeverCard();
       expect(useSandboxStore.getState().leverCard).not.toBeNull();
       useSandboxStore.getState().importJson(exportSandbox(broken));

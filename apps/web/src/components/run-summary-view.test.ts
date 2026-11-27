@@ -1,21 +1,21 @@
 /**
- * ПОЛОСА ИТОГОВ У КНОПКИ «▶ ПРОГОН» — ЗАМКИ НА ЭКРАН.
+ * THE SUMMARY STRIP AT THE RUN BUTTON — SCREEN LOCKS.
  *
- * ДВА ЗАМЕРЕННЫХ ДЕФЕКТА, которые она закрывает (CDP, окно 1536×914, дефолтная
- * сеть, 2026-08-11):
+ * TWO MEASURED DEFECTS it closes (CDP, a 1536×914 window, the default
+ * network):
  *
- *  1. У кнопки печаталось `lead p95=15.5` — БЕЗ ИМЕНИ. Это `mean(reps.p95)`, а
- *     вердикт SLO и доля за порогом считаются по ОБЪЕДИНЁННОЙ выборке, и в том
- *     же прогоне она даёт 15.8. Тот же дефект «два p95 под одним именем» проект
- *     уже чинил ВНУТРИ панели «Результат» — у кнопки он остался жив.
- *  2. Первое число прогона лежало на 744 px ниже верха правой колонки при
- *     сгибе 693 px: чтобы увидеть итог, надо было прокрутить.
+ *  1. The button printed `lead p95=15.5` — WITHOUT A NAME. That is `mean(reps.p95)`, while
+ *     the SLO verdict and the share over the threshold are computed on the POOLED sample, and in the
+ *     same run it gives 15.8. The same "two p95 under one name" defect was
+ *     already fixed INSIDE the result panel — at the button it stayed alive.
+ *  2. The first number of the run lay 744 px below the top of the right column with
+ *     the fold at 693 px: seeing the outcome required scrolling.
  *
- * ЧИСЛА ЗДЕСЬ — ИЗ НАСТОЯЩИХ ПРОГОНОВ СТОРА, а не литералы: подделка проверяла
- * бы подделку. Видимость проверяется `visibleText` (разметка без содержимого
- * `<details>` и без атрибутов): `toContain` по полной разметке к разнице слеп.
+ * THE NUMBERS HERE COME FROM REAL STORE RUNS, not literals: a fake would check
+ * a fake. Visibility is checked by `visibleText` (the markup without the content of
+ * `<details>` and without attributes): `toContain` on the full markup is blind to the difference.
  *
- * JSX не пишется намеренно — раннер собирает только `*.test.ts`.
+ * JSX is not written on purpose — the runner collects only `*.test.ts`.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createElement } from 'react';
@@ -31,10 +31,10 @@ import { sloVerdict } from '../logic/dist-view.js';
 const S = (): ReturnType<typeof useSandboxStore.getState> => useSandboxStore.getState();
 
 /**
- * Пробелы схлопываются: `visibleText` вставляет пробел на КАЖДОЙ границе тега, а
- * подпись и число живут в соседних элементах (подпись приглушена, число жирное).
- * Без этого «имя вплотную к своему числу» проверить нечем — а именно связка
- * «имя ↔ число» тут и есть предмет замка.
+ * Whitespace is collapsed: `visibleText` inserts a space at EVERY tag boundary, while
+ * the label and the number live in neighbouring elements (the label is muted, the number bold).
+ * Without this "the name right next to its number" cannot be checked — and the
+ * "name ↔ number" link is exactly the subject of the lock here.
  */
 const tight = (s: string): string => s.replace(/\s+/g, ' ');
 
@@ -48,7 +48,7 @@ function render(
 
 let full: SandboxRunResult;
 let fullMessage: string;
-/** тот же прогон с заданным порогом: раскладка по SLO считается ПО ПОРОГУ */
+/** the same run with a given threshold: the SLO breakdown is computed BY THE THRESHOLD */
 let sloOk: SandboxRunResult;
 let sloBad: SandboxRunResult;
 let thrOk: number;
@@ -64,10 +64,10 @@ beforeAll(async () => {
   full = S().result!;
   fullMessage = S().message;
 
-  /* Порог не выдуман: он взят ОТ СВОЕГО ЗАМЕРА — это p95 ЭТОГО ЖЕ прогона.
-     Ровно на нём и живёт случай «по границе уложились, а за порогом стоят
-     5 % клиентов»: граница включительна, значит `p95Ok`, а `over` при этом
-     заведомо не ноль. Так замок покрывает и плашку «ВЫВОДЫ РАЗНЫЕ». */
+  /* The threshold is not invented: it is taken FROM ITS OWN MEASUREMENT — the p95 of THIS SAME run.
+     Exactly there lives the case "passed at the boundary, yet 5 % of customers stand
+     over the threshold": the boundary is inclusive, so `p95Ok`, while `over` is
+     certainly not zero. So the lock also covers the "conclusions differ" badge. */
   thrOk = full.leadDist.p95;
   S().setSloThreshold(thrOk);
   sloOk = S().result!;
@@ -87,8 +87,8 @@ describe('сцена замера настоящая', () => {
   it('прогон реальный, скудости нет, и два p95 РАЗОШЛИСЬ', () => {
     expect(full.scarce).toBeNull();
     expect(full.throughput).toBeGreaterThan(0);
-    // если бы числа совпадали, разводить их именами было бы не за чем —
-    // и весь этот файл проверял бы пустоту
+    // if the numbers coincided, there would be no reason to separate them by name —
+    // and this whole file would check emptiness
     expect(fmtMetric(full.leadP95, 1)).not.toBe(fmtMetric(full.leadDist.p95, 1));
   });
 
@@ -106,14 +106,14 @@ describe('🔴 дефект 1: у кнопки было БЕЗЫМЯННОЕ p95
   });
 
   it('🔴 сказано, ПО КАКОМУ из них выносится вердикт SLO', () => {
-    // без этой строки два имени рядом — это просто два числа, и выбирать между
-    // ними человек будет наугад; ровно за этим их и разводили
+    // without this line two names side by side are just two numbers, and a person
+    // would choose between them at random; that is exactly why they were separated
     expect(visibleText(render(full))).toContain('вердикт SLO по нему');
   });
 
   it('🔴 статус-строка стора БОЛЬШЕ не печатает безымянное p95', () => {
     expect(fullMessage).toContain('✅ Прогон готов');
-    // именно эта подстрока и была дефектом: «p95=» без имени величины
+    // exactly this substring was the defect: "p95=" without the name of the quantity
     expect(fullMessage).not.toMatch(/p95\s*=/);
     expect(fullMessage).not.toContain('lead p95');
   });
@@ -124,15 +124,15 @@ describe('🔴 дефект 2: ключевые числа прогона — в
     const vis = tight(visibleText(render(full)));
     expect(vis).toContain('поток TH= ' + fmtMetric(full.throughput, 3));
     expect(vis).toContain('потери= ' + fmtMetric(full.dropped, 1));
-    expect(vis).toContain('на реплику'); // знаменатель потерь назван
+    expect(vis).toContain('на реплику'); // the denominator of losses is named
   });
 
   it('🔴 В ПОЛОСЕ НЕТ НИ ОДНОГО СВЁРНУТОГО БЛОКА: сворачивать здесь нечего', () => {
-    // граница проекта: прятать можно объяснение, а в полосе одни числа и
-    // вердикты. Появится `<details>` — значит под клик уехал факт.
+    // the project boundary: an explanation may be hidden, but the strip holds only numbers and
+    // verdicts. If a `<details>` appears, a fact has moved behind a click.
     const html = render(full, { sloP95: 12 }, 12);
     expect(html).not.toContain('<details');
-    // и видимый текст совпадает с полным по составу фактов
+    // and the visible text matches the full one in its set of facts
     expect(visibleText(html)).toContain('p95 объединённой выборки=');
   });
 

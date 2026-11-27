@@ -1,10 +1,10 @@
 /**
- * Б-282 / Б-277 (решено владельцем 24.11): замки вкладки «Отделы и мотивация» и CSV журнала визитов.
- *  • таблицы — раскладка того же расчёта, что раздел отчёта (`departmentsAndMotivation`), нового числа нет;
- *  • вывод по роли — строки отчёта «Мотивация ролей» (ops report), бейдж — код линтера L041/L042 (и у шагов роли);
- *  • «без имён» — ни подписи, ни id людей; расчёт по кнопке, «устарело» после правки, без прогона — кнопка выключена;
- *  • CSV журнала модели: исполнитель (`by`) и незаконченные к концу окна; без флага — прежний формат бит-в-бит;
- *    ops log / ops backtest его читают (незаконченные — цензурированные справа).
+ * Locks on the departments and motivation tab and the visits journal CSV.
+ *  • the tables are a layout of the same computation as the report section (`departmentsAndMotivation`), no new number;
+ *  • the conclusion per role — the report lines of role motivation (ops report), the badge — the linter code L041/L042 (also at the role's steps);
+ *  • "no names" — neither labels nor ids of people; computed on a button, "stale" after an edit, without a run the button is disabled;
+ *  • the model journal CSV: the performer (`by`) and items unfinished by the end of the window; without the flag — the earlier format bit for bit;
+ *    ops log / ops backtest read it (unfinished items are right-censored).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import React from 'react';
@@ -61,13 +61,13 @@ describe('Б-282: таблицы — тот же расчёт, что разде
     const ours = v.roles.flatMap((r) => r.lines);
     expect(ours.length).toBeGreaterThan(0);
     for (const l of ours) expect(report).toContain(l);
-    // последняя строка раздела — «Метод»: в таблице ролей её нет (она общая, внизу вкладки)
+    // the last line of the section is the method note: it is not in the roles table (it is shared, at the bottom of the tab)
     expect(ours).not.toContain(report.at(-1));
     expect(v.incomes).toHaveLength(geo.mot!.people.length);
-    // разница: доля в %, ДИ разницы — в деньгах и подписан (единицы не смешаны)
+    // the difference: the share in %, the CI of the difference — in money and labelled (units are not mixed)
     const senior = v.roles.find((r) => r.id === 'senior')!;
     expect(geo.mot!.roles.find((r) => r.role === 'senior')!.gapCi).not.toBeNull();
-    // ревью слияния W2: минус — «−» (U+2212), как в отчёте; дефиса нет ни в доле, ни в разнице
+    // the minus is "−" (U+2212), as in the report; no hyphen in the share or in the difference
     expect(senior.gap).toMatch(/^−\d+ % \(разница −[\d\s]+₾…−[\d\s]+₾\)$/);
     expect(senior.gap.includes('-')).toBe(false);
   });
@@ -96,7 +96,7 @@ describe('Б-282: таблицы — тот же расчёт, что разде
   });
 
   it('ревью слияния W2: «не различимо» (indistinct) — без бейджа L041, data-verdict="indistinct"; шумные симптомы видны', () => {
-    // старшему надбавка 38 %: по доходу почти сравнялся с источником, разница в пределах шума (сид 5, 3 повтора)
+    // the senior has a 38 % bonus: almost level with the source by income, the difference is within noise (seed 5, 3 replications)
     const near = { ...RENTAL_LIKE, departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, income: { ...d.income!, roleBonusPct: 38 } } : d)) };
     const dm = departmentsAndMotivation(near, W)!;
     const role = dm.mot!.roles.find((r) => r.role === 'senior')!;
@@ -112,8 +112,8 @@ describe('Б-282: таблицы — тот же расчёт, что разде
   });
 
   it('ревью слияния W2: шумные симптомы (Б-270) — в столбце «симптомы» с пометкой и в строке вывода — и при «не различимо», и при «не беднее»', () => {
-    // присутствие у DESK_LIKE не шумит (одно и то же в каждом повторе) — шумный симптом кладём в результат руками:
-    // проверяется раскладка, а не физика шума (её стерегут замки Б-270)
+    // presence in RENTAL_LIKE has no noise (the same in every replication) — a noisy symptom is put into the result by hand:
+    // the layout is checked, not the noise physics (other locks guard it)
     const noisy = (m: NonNullable<DM['mot']>): NonNullable<DM['mot']> => ({
       ...m, roles: m.roles.map((r) => (r.role !== 'senior' ? r : { ...r, symptoms: r.symptoms.filter((s) => s !== 'longestWait'), noisySymptoms: ['longestWait' as const] })),
     });
@@ -131,7 +131,7 @@ describe('Б-282: таблицы — тот же расчёт, что разде
       expect(html).toContain(`data-verdict="${verdict}"`);
       expect(html).toContain('(в пределах шума)');
     }
-    // ни засчитанных, ни шумных — прочерк, как было
+    // neither counted nor noisy — a dash, as before
     const bare = { ...geo.mot!, roles: geo.mot!.roles.map((r) => ({ ...r, symptoms: [], noisySymptoms: [] })) };
     expect(orgView(RENTAL_LIKE, geo.dep, bare, { anonymize: false }).roles.map((r) => r.symptoms)).toEqual(geo.mot!.roles.map(() => '—'));
   });
@@ -183,7 +183,7 @@ describe('Б-282: по кнопке и «устарело»', () => {
     const run = { seed: W.seed, warmup: W.warmup, horizon: W.horizon };
     const reportRun = { ...run, replications: W.replications };
     const result = { replications: W.replications };
-    // так пишет SandboxPanel (путь «Отчёт → Отделы», Б-282): переменная с лишним полем
+    // this is how SandboxPanel writes it (the path report → departments): a variable with an extra field
     const live = { key: orgKey(RENTAL_LIKE, reportRun, W.replications), net: RENTAL_LIKE, data: geo };
     expect(orgCalcFor({ live, saved: [] }, RENTAL_LIKE, run, result).state).toBe('fresh');
     expect(orgCalcFor({ live: null, saved: [{ ...live, at: '2026-11-24T00:00:00Z' }] }, RENTAL_LIKE, run, result).state).not.toBe('none');

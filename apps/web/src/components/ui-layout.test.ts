@@ -1,11 +1,11 @@
 /**
- * ЗАМКИ НА ПЕРЕКРОЙ ЭКРАНА 17.09 (владелец: «интерфейс вообще убитый»).
+ * LOCKS ON THE SCREEN REBUILD.
  *
- * Три решения, которые легко потерять при следующей правке:
- *  1. шаг решения выводится ИЗ СОСТОЯНИЯ, а не из памяти игрока;
- *  2. показатели — вкладками, и панель вне вкладки НЕ смонтирована;
- *  3. пояснения — гасимый слой `.hint`, а предупреждения и оговорки к числам
- *     этого класса не носят (иначе выключатель прятал бы правду о числе).
+ * Three decisions easily lost at the next edit:
+ *  1. the decision step is derived FROM THE STATE, not from the player's memory;
+ *  2. metrics are in tabs, and a panel outside its tab is NOT mounted;
+ *  3. explanations are the dismissible `.hint` layer, while warnings and caveats to numbers
+ *     do not carry this class (otherwise the switch would hide the truth about a number).
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -65,7 +65,7 @@ describe('показатели — вкладками, лента не верн�
     expect(html).toContain('aria-selected="true"');
     const tabs = [...html.matchAll(/aria-selected="true"[^>]*>([^<]+)</g)].map((m) => m[1]);
     expect(tabs).toEqual(['Итоги']);
-    // панель «Выгрузка» существует, но в этой вкладке её нет
+    // the export panel exists, but it is not in this tab
     expect(flat(createElement(ResultsTabs))).not.toContain('Выгрузка прогона');
   });
 
@@ -81,16 +81,16 @@ describe('слой пояснений', () => {
   const css = readFileSync(join(here, '..', 'styles.css'), 'utf-8');
 
   /*
-   * 🔴 Ревью 17.09 опровергло три первые версии этих замков:
-   *  — «правило гасит ровно .hint» не проверяло «ничего больше»: дописанное
-   *    правило `[data-hints='off'] .callout--warn {display:none}` гасило ВСЕ
-   *    предупреждения, а замок был зелёным;
-   *  — замок на переключатель грепал исходник и зеленел на ЗАКОММЕНТИРОВАННОМ
-   *    вызове (эта грабля в проекте уже ловилась — комментарии стрипаем);
-   *  — замок «оговорка не носит hint» читал ВЛОЖЕННЫЙ тег `<b>`, а не обёртку,
-   *    и hint на обёртке предупреждения о расхождении схемы пролезал.
-   * Теперь: белый список селекторов, разбор без комментариев и РЕНДЕР вместо
-   * чтения исходника там, где рендер возможен.
+   * Three first versions of these locks were refuted:
+   *  — "the rule hides exactly .hint" did not check "nothing else": an added
+   *    rule `[data-hints='off'] .callout--warn {display:none}` hid ALL
+   *    warnings, and the lock was green;
+   *  — the lock on the switch grepped the source and was green on a COMMENTED-OUT
+   *    call (the project has hit this before — comments are stripped);
+   *  — the lock "a caveat does not carry hint" read the NESTED `<b>` tag, not the wrapper,
+   *    and a hint on the wrapper of the diagram-mismatch warning slipped through.
+   * Now: a whitelist of selectors, parsing without comments and a RENDER instead of
+   * reading the source wherever a render is possible.
    */
   const stripComments = (src: string): string =>
     src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -114,7 +114,7 @@ describe('слой пояснений', () => {
       loss: { count: 9, share: 0.4, maxAllowed: 0 },
     };
     const html = renderToStaticMarkup(createElement(P95Line, { s }));
-    // всё, без чего число врёт, обязано быть ВНЕ слоя hint
+    // everything without which a number lies must be OUTSIDE the hint layer
     for (const needle of ['интервал — разброс между репликациями', 'мало данных', 'потеряно', 'номинальные']) {
       const idx = html.indexOf(needle);
       expect(idx, `нет на экране: ${needle}`).toBeGreaterThan(0);
@@ -134,11 +134,11 @@ describe('слой пояснений', () => {
   });
 
   /*
-   * Оговорки, живущие в ветках, которые без стора не отрендерить. Проверяется
-   * ТЕГ, СТОЯЩИЙ НЕПОСРЕДСТВЕННО ПЕРЕД текстом: первая версия брала ближайший
-   * '<' слева и попадала во ВЛОЖЕННЫЙ <b>, из-за чего hint на обёртке пролезал
-   * (ревью 17.09). Список — не «что вспомнил», а правило: если без строки число
-   * читается неверно, она не подсказка.
+   * Caveats living in branches that cannot be rendered without the store. The TAG
+   * STANDING IMMEDIATELY BEFORE the text is checked: the first version took the nearest
+   * '<' on the left and hit the NESTED <b>, so a hint on the wrapper slipped
+   * through. The list is not "what came to mind" but a rule: if a number
+   * reads wrongly without the line, it is not a hint.
    */
   const NEVER_HIDDEN: Array<[string, string]> = [
     ['TaskDock.tsx', 'вклад в задержку считается при СТАРТЕ'],
@@ -152,7 +152,7 @@ describe('слой пояснений', () => {
       const src = readFileSync(join(here, file), 'utf-8');
       const i = src.indexOf(needle);
       expect(i, `текста нет в ${file} — замок стережёт пустоту`).toBeGreaterThan(0);
-      // ближайший ОТКРЫВАЮЩИЙ тег перед текстом, пропуская закрывающие и текст
+      // the nearest OPENING tag before the text, skipping closing tags and text
       const before = src.slice(0, i);
       const tags = [...before.matchAll(/<[a-zA-Z][^>]*>/g)];
       const owner = tags[tags.length - 1]![0];
@@ -218,10 +218,10 @@ describe('мелочи, которые ревью замерило (17.09)', () 
   });
 
   it('на телефоне инструменты прогона идут сразу за схемой, а выключатель подсказок доступен', () => {
-    // правил для одной ширины может быть несколько блоков — читаем ВСЕ
+    // there may be several rule blocks for one width — read ALL
     const mq = [...css.matchAll(/@media \(max-width: 1020px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
-    /* Без регулярки из шаблона: `${sel} \{ order: (\d+)` в template-строке
-       теряет экранирование — `\d` становится буквой d, и замок ищет «d+». */
+    /* No regex from a template: `${sel} \{ order: (\d+)` in a template string
+       loses its escaping — `\d` becomes the letter d, and the lock looks for "d+". */
     const ord = (sel: string): number => {
       const line = mq.split('\n').find((l) => l.includes(sel) && l.includes('order:'));
       expect(line, `нет правила порядка для ${sel}`).toBeTruthy();
@@ -278,7 +278,7 @@ describe('шапка управления компактна и ничего н�
   it('параметры прогона доступны одним кликом, а не спрятаны', () => {
     const i = src.indexOf('className="pop"');
     const block = src.slice(i, i + 700);
-    expect(block).toContain('<summary');           // открывается кликом
+    expect(block).toContain('<summary');           // opens with a click
     expect(block).toContain('сид');
     expect(block).toContain('репликаций');
     expect(css).not.toMatch(/\.pop__body \{[^}]*display: none/);
@@ -289,13 +289,13 @@ describe('шапка управления компактна и ничего н�
       items: [{ where: 'S1', text: 'узел на грани насыщения' }, { text: 'вторая беда' }], kind: 'warn' as const,
     }));
     expect(t).toContain('⚠ [S1] узел на грани насыщения');
-    // «ещё N» — это summary: `visibleText` режет details целиком, хотя человек
-    // шапку раскрытия видит. Поэтому раскрытие проверяем по разметке.
+    // "N more" is a summary: `visibleText` cuts details out whole, though a person
+    // sees the disclosure header. So the disclosure is checked on the markup.
     const two = renderToStaticMarkup(createElement(IssueLine, {
       items: [{ where: 'S1', text: 'узел на грани насыщения' }, { text: 'вторая беда' }], kind: 'warn' as const,
     }));
     expect(two).toContain('ещё 1');
-    // вторая — под раскрытием, но первая обязана быть видимой всегда
+    // the second is under the disclosure, but the first must always be visible
     const html = renderToStaticMarkup(createElement(IssueLine, {
       items: [{ text: 'первая' }, { text: 'вторая' }], kind: 'error' as const,
     }));
@@ -308,7 +308,7 @@ describe('шапка управления компактна и ничего н�
   });
 
   it('числа прогона стоят в шапке своей строкой, а не в тесном ряду', () => {
-    // смысл, а не точная строка: числа — ПРЯМОЙ ребёнок шапки, а не элемент тесного ряда
+    // the meaning, not the exact string: the numbers are a DIRECT child of the header, not an element of the tight row
     const row = src.indexOf('className="appbar__row"');
     const rowEnd = src.indexOf('</div>', src.indexOf('challengeOn === null && <ChallengeSection />'));
     const numbers = src.indexOf('className="appbar__numbers"');
@@ -343,7 +343,7 @@ describe('вердикт задачи живёт в колонке показа�
     const body = dock.slice(i);
     expect(body).not.toContain('Результат задачи');
     expect(body).not.toContain('Сначала диагноз');
-    // а органы действия остались слева
+    // and the action controls stayed on the left
     expect(body).toContain('▶ Прогон задачи');
     expect(body).toContain('🏁 Сдать');
   });
@@ -374,7 +374,7 @@ describe('находки ревью 18.09 закрыты', () => {
 
   it('холодный вход открывает схему задачи сам, пока человек ничего не строил (В3: и терять нечего)', () => {
     expect(sand).toMatch(/if \(taskNow !== null && coldLoadAllowed\(true, useSandboxStore\.getState\(\)\)\) loadFromTask\(taskNow, configNow\)/);
-    // loadFromTask в Конструкторе больше нигде не вызывается вне этого условия
+    // loadFromTask is no longer called anywhere in the Constructor outside this condition
     expect((sand.match(/loadFromTask\(taskNow, configNow\)/g) ?? []).length).toBe(1);
   });
 

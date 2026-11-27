@@ -1,9 +1,9 @@
 /**
- * ОБЩИЕ ИНСТРУМЕНТЫ СЕТИ — для Конструктора и Проектировщика.
+ * SHARED NETWORK TOOLS — for the Constructor and the Designer.
  *
- * Вынесено из `SandboxPanel.tsx` (вкладка «🕸 Сеть»): один и тот же список
- * узлов и одни и те же кнопки правки структуры нужны обоим разделам. Две копии
- * разъехались бы при первой же правке — та самая история с `NodeVisuals`.
+ * Moved out of `SandboxPanel.tsx` (the network tab): the same node list
+ * and the same structure-editing buttons are needed by both sections. Two copies
+ * would drift apart at the very first edit — the same story as with `NodeVisuals`.
  */
 import { createContext, useContext } from 'react';
 import { useSandboxStore } from '../sandbox-store.js';
@@ -11,13 +11,13 @@ import { useStore } from '../store.js';
 import { hasForkJoin, makeParallelBlockReason, SANDBOX_SRC, removeStationPlan, type RemoveStationPlan, type RetryConflictChoice, type SandboxNet } from '../logic/sandbox.js';
 
 /**
- * Б-363 (24.11): в СТОП-фазе диагноза (`phase === 'diagnosing'`) стор запирает правку сети (`netEditBlocked`), а кнопки
- * вкладки «Сеть» оставались активными и молча ничего не делали. Теперь они выключены и говорят почему. Подписи
- * (имя человека, название отдела, отдел из заведённых) — косметика, стор их в СТОП пускает, поэтому они не заперты.
+ * In the STOP phase of a diagnosis (`phase === 'diagnosing'`) the store locks network editing (`netEditBlocked`), while the buttons
+ * of the network tab stayed active and silently did nothing. Now they are disabled and say why. Labels
+ * (a person's name, a department name, a department from the existing ones) are cosmetic, the store allows them in STOP, so they are not locked.
  */
 export const NET_EDIT_LOCK_TITLE = 'до диагноза правка сети закрыта';
 
-/** Подмена признака замка — для замка рендера (renderToStaticMarkup не видит `setState` стора). `null` — брать из стора. */
+/** Override of the lock flag — for the render lock (renderToStaticMarkup does not see the store's `setState`). `null` — take it from the store. */
 export const NetEditLockOverride = createContext<boolean | null>(null);
 
 export function useNetEditLocked(): boolean {
@@ -26,13 +26,13 @@ export function useNetEditLocked(): boolean {
   return override ?? diagnosing;
 }
 
-/** Свойства кнопки/поля правки сети: в СТОП — выключено с подписью замка, иначе — свой `disabled` и `title`. */
+/** Props of a network-edit button/field: in STOP — disabled with the lock label, otherwise — its own `disabled` and `title`. */
 export function lockAttrs(locked: boolean, disabled = false, title?: string): { disabled: boolean; title?: string } {
   if (locked) return { disabled: true, title: NET_EDIT_LOCK_TITLE };
   return title === undefined ? { disabled } : { disabled, title };
 }
 
-/** Строка-объяснение над инструментами сети в СТОП-фазе. */
+/** The explanation line above the network tools in the STOP phase. */
 export function NetEditLockNote({ locked }: { locked: boolean }): JSX.Element | null {
   if (!locked) return null;
   return (
@@ -43,7 +43,7 @@ export function NetEditLockNote({ locked }: { locked: boolean }): JSX.Element | 
   );
 }
 
-/** Текст плана удаления: что переносится, что теряется, где конфликт (У3). */
+/** The removal plan text: what is moved, what is lost, where the conflict is. */
 export function removePlanText(id: string, plan: RemoveStationPlan): string {
   const parts = [`Удалить «${id}»?`];
   if (plan.carried.length > 0) parts.push(`Переносятся повторы:\n• ${plan.carried.join('\n• ')}`);
@@ -55,8 +55,8 @@ export function removePlanText(id: string, plan: RemoveStationPlan): string {
 }
 
 /**
- * У3: удаление станции показывает, что станет с повторами; конфликт — громко и с выбором.
- * `ask` — подтверждение (window.confirm в браузере), параметром — для проверки без браузера.
+ * Removing a station shows what happens to the retries; a conflict — loudly and with a choice.
+ * `ask` — the confirmation (window.confirm in the browser), a parameter — for checking without a browser.
  */
 export function confirmRemove(
   net: SandboxNet,

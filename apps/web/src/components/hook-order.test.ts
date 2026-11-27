@@ -1,22 +1,22 @@
 /**
- * 🔴 БЛОКЕР, НАЙДЕННЫЙ ЖИВЬЁМ (CDP, 2026-08-11): «▶ ПРОГОН» ДАВАЛ БЕЛЫЙ ЭКРАН.
+ * A BLOCKER FOUND LIVE IN THE BROWSER: THE RUN BUTTON GAVE A WHITE SCREEN.
  *
- * `RunExportPanel` звала `useMemo` НИЖЕ раннего `return` по `!result`. До прогона
- * компонент исполнял 10 хуков, после прогона — 11, и React валил ВСЁ дерево:
- * «Rendered more hooks than during the previous render». Замер в браузере:
- * до клика `.sandbox-grid` жив и в правой колонке 12 панелей, после клика
- * `document.body.innerText.length === 0`. Главное действие инструмента убивало
- * инструмент — и набор из ~3083 тестов этого не видел.
+ * `RunExportPanel` called `useMemo` BELOW an early `return` on `!result`. Before a run
+ * the component executed 10 hooks, after a run — 11, and React brought down THE WHOLE tree:
+ * "Rendered more hooks than during the previous render". Measured in the browser:
+ * before the click `.sandbox-grid` is alive and the right column has 12 panels, after the click
+ * `document.body.innerText.length === 0`. The main action of the tool killed the
+ * tool — and the whole test suite did not see it.
  *
- * ПОЧЕМУ ЗАМОК ТАКОЙ. Ошибка порядка хуков видна только на ВТОРОМ рендере той же
- * фибры, а `renderToStaticMarkup` рендерит один раз: обычный экранный замок к
- * ней слеп по построению. jsdom в проекте нет и заводить его ради одного теста —
- * дороже дефекта. Поэтому здесь исполняется само тело компонента с подменённым
- * диспетчером хуков: записывается ФАКТИЧЕСКАЯ последовательность вызовов в обеих
- * ветках. Это проверка поведения (какие хуки реально исполнились), а не регулярка
- * по исходнику: перенос `useMemo` обратно под `return` красит тест мгновенно.
+ * WHY THE LOCK LOOKS LIKE THIS. A hook order error shows only on the SECOND render of the same
+ * fiber, and `renderToStaticMarkup` renders once: an ordinary screen lock is blind to
+ * it by construction. The project has no jsdom, and adding it for one test costs
+ * more than the defect. So the component body itself is executed here with a substituted
+ * hook dispatcher: the ACTUAL call sequence is recorded in both
+ * branches. This checks behaviour (which hooks really ran), not a regex
+ * over the source: moving `useMemo` back under the `return` fails the test at once.
  *
- * Инвариант: последовательность хуков компонента НЕ зависит от данных.
+ * Invariant: a component's hook sequence does NOT depend on data.
  */
 import { describe, it, expect } from 'vitest';
 import * as React from 'react';
@@ -24,7 +24,7 @@ import { RunExportPanel, EdgeClassToggles } from './SandboxPanel.js';
 
 type Dispatcher = Record<string, (...a: unknown[]) => unknown>;
 
-/** Внутренний слот React 18, через который идут ВСЕ хуки текущего рендера. */
+/** The React 18 internal slot through which ALL hooks of the current render go. */
 function dispatcherSlot(): { current: Dispatcher | null } {
   const internals = (React as unknown as Record<string, unknown>)[
     '__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED'
@@ -36,9 +36,9 @@ function dispatcherSlot(): { current: Dispatcher | null } {
 }
 
 /**
- * Исполняет тело компонента и возвращает список исполненных хуков по порядку.
- * `store` — то, что подряд отдают подписки на стор (у зустанда это
- * `useSyncExternalStore`): первый вызов — первый селектор, и так далее.
+ * Executes the component body and returns the list of executed hooks in order.
+ * `store` is what the store subscriptions return in turn (in zustand that is
+ * `useSyncExternalStore`): the first call — the first selector, and so on.
  */
 function hookTrace(component: () => unknown, store: unknown[]): string[] {
   const seq: string[] = [];
@@ -52,7 +52,7 @@ function hookTrace(component: () => unknown, store: unknown[]): string[] {
     useLayoutEffect: () => note('useLayoutEffect', undefined),
     useInsertionEffect: () => note('useInsertionEffect', undefined),
     useCallback: (f) => note('useCallback', f),
-    // фабрику НЕ зовём: замок про ПОРЯДОК хуков, а не про содержимое мемо
+    // the factory is NOT called: the lock is about hook ORDER, not about the memo content
     useMemo: () => note('useMemo', []),
     useDebugValue: () => note('useDebugValue', undefined),
     useId: () => note('useId', 'id'),
@@ -69,14 +69,14 @@ function hookTrace(component: () => unknown, store: unknown[]): string[] {
 }
 
 describe('🔴 порядок хуков не зависит от данных — иначе React валит всё дерево', () => {
-  // ветки: «прогона ещё не было» и «прогон есть». Стор отдаёт result, затем net.
+  // branches: "no run yet" and "a run exists". The store returns result, then net.
   const before = (): string[] => hookTrace(RunExportPanel, [null, {}]);
   const after = (): string[] => hookTrace(RunExportPanel, [{ reps: [], meta: {} }, {}]);
 
   it('сцена не вырождена: обе ветки реально исполнили тело и хуки записались', () => {
     expect(before().length).toBeGreaterThan(2);
     expect(after().length).toBeGreaterThan(2);
-    // подписки на стор — обе, иначе ветки различает не то, что мы думаем
+    // both store subscriptions — otherwise the branches differ by something other than we think
     expect(before().filter((h) => h === 'useSyncExternalStore').length).toBe(2);
   });
 
@@ -85,20 +85,20 @@ describe('🔴 порядок хуков не зависит от данных �
   });
 
   it('🔴 `useMemo` цены выгрузки исполняется и ДО прогона (он выше раннего return)', () => {
-    // именно этот хук уезжал под `return` и убивал экран на первом же прогоне
+    // exactly this hook used to go under the `return` and kill the screen on the very first run
     expect(before()).toContain('useMemo');
   });
 
   it('🔴 ветки действительно разные: без прогона панель короче, чем с прогоном', () => {
-    // защита от вырождения: если бы `result` не влиял на разметку вовсе, замок
-    // выше зеленел бы на пустом месте
+    // guard against degeneracy: if `result` did not affect the markup at all, the lock
+    // above would be green on nothing
     const short = JSON.stringify(hookTraceMarkup([null, {}]));
     const long = JSON.stringify(hookTraceMarkup([{ reps: [], meta: {} }, {}]));
     expect(short).not.toEqual(long);
   });
 });
 
-/** Возвращает дерево элементов, которое отдало тело компонента в этой ветке. */
+/** Returns the element tree the component body returned in this branch. */
 function hookTraceMarkup(store: unknown[]): unknown {
   let out: unknown;
   hookTrace(() => { out = RunExportPanel(); return out; }, store);
@@ -106,13 +106,13 @@ function hookTraceMarkup(store: unknown[]): unknown {
 }
 
 /**
- * Ф54-cls — тот же инвариант для `EdgeClassToggles`.
+ * The same invariant for `EdgeClassToggles`.
  *
- * У компонента есть РАННИЙ RETURN (`classes.length === 0` → null) — ровно та
- * конструкция, под которой в этом файле уже уезжал хук и убивал экран. Хуков в
- * нём сейчас нет, и замок закрепляет именно это: обе ветки исполняют ПУСТУЮ и
- * ОДИНАКОВУЮ цепочку. Первый же добавленный ниже раннего return хук покрасит
- * тест — до того, как человек увидит белый экран.
+ * The component has an EARLY RETURN (`classes.length === 0` → null) — exactly the
+ * construct under which a hook once slipped in this file and killed the screen. It has
+ * no hooks now, and the lock pins exactly that: both branches execute an EMPTY and
+ * IDENTICAL chain. The first hook added below the early return will fail the
+ * test — before a person sees a white screen.
  */
 describe('Ф54-cls: тумблеры маршрута — ранний return не расходится по хукам', () => {
   const props = (n: number) => ({

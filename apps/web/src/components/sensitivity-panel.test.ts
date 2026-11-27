@@ -1,25 +1,25 @@
 /**
- * Ф52 п.1 — ПРОВОДКА ПАНЕЛИ «🌪 Откуда неопределённость».
+ * WIRING OF THE "🌪 where the uncertainty comes from" PANEL.
  *
- * ЗАМЕР, С КОТОРОГО ВСЁ НАЧАЛОСЬ. Ревьюер вставил `throw new Error('МУТАНТ')` в
- * тела шести панелей и прогнал ВЕСЬ набор (158 файлов / 3325 тестов): упала
- * ровно одна — `ExperimentPanel`. `SensitivityPanel` мутанта ПЕРЕЖИЛ: компонент
- * не исполнялся ни одним тестом. Числа торнадо, доли дисперсии, вердикты про
- * шум прогона и плашка «отчёт на другом окне» жили в JSX — то есть могли молча
- * разойтись с тем, что посчитал движок, и никто бы не узнал.
+ * THE MEASUREMENT IT ALL STARTED WITH. A `throw` was inserted into
+ * the bodies of six panels and the WHOLE suite was run (158 files / 3325 tests): exactly
+ * one failed — `ExperimentPanel`. `SensitivityPanel` SURVIVED the mutant: no
+ * test executed the component. Tornado numbers, variance shares, verdicts about
+ * run noise and the "report on another window" badge lived in JSX — i.e. could silently
+ * diverge from what the engine computed, and nobody would know.
  *
- * ЧТО ЗДЕСЬ ЗАПЕРТО:
- *  1. тело `SensitivityPanel` РЕАЛЬНО исполняется (базовая мутация `throw` умирает);
- *  2. чистая `SensitivityView` печатает ИМЕННО те числа и тексты, которые вернули
+ * WHAT IS LOCKED HERE:
+ *  1. the `SensitivityPanel` body REALLY executes (the base `throw` mutation dies);
+ *  2. the pure `SensitivityView` prints EXACTLY the numbers and texts returned by
  *     `planTornado`/`runTornado`/`decomposeVariance`/`splitUncertainty`/
- *     `staleWindowNote` — а не пересчитанные по дороге.
+ *     `staleWindowNote` — not ones recomputed on the way.
  *
- * ⚠ Вложенные отчёты берутся из НАСТОЯЩИХ функций, а не из литералов: подделка
- * проверяла бы подделку (тот же приём, что в `runlength-panel.test.ts`).
+ * ⚠ Nested reports are taken from REAL functions, not from literals: a fake
+ * would check a fake (the same technique as in `runlength-panel.test.ts`).
  *
- * ⚠ JSX тут не пишется намеренно: раннер собирает только `apps/*∕src/**∕*.test.ts`
- * (`vitest.config.ts`), и файл с `.tsx` просто не запустился бы — «пруф»
- * существовал бы, ни разу не исполнившись. Поэтому только `createElement`.
+ * ⚠ JSX is not written here on purpose: the runner collects only `apps/*∕src/**∕*.test.ts`
+ * (`vitest.config.ts`), and a `.tsx` file would simply not run — the "proof"
+ * would exist without ever having executed. So only `createElement`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createElement } from 'react';
@@ -36,24 +36,24 @@ import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from '../logic/sandbox.js
 import { replicate } from '@ops/core';
 
 /**
- * Маленькая сцена с ПРОВЕНАНСОМ, на которой ответы РАСХОДЯТСЯ — иначе панель
- * нечего проверять: весь её смысл в том, что «где долго» и «кто источник
- * разброса» — разные узлы.
+ * A small scene with PROVENANCE where the answers DIVERGE — otherwise the panel
+ * has nothing to check: its whole point is that "where it is slow" and "who is the source
+ * of the spread" are different nodes.
  *
- *  • `A` — УЗКОЕ МЕСТО ПО УРОВНЮ: через него идут все заявки при ρ=0.7,
- *    суммарное ожидание на нём больше всех (замер: 8 995 против 4 921).
- *  • `RARE` — ИСТОЧНИК РАЗБРОСА: туда попадает 1 заявка из 100, но сидит долго
- *    (τ=50, cv=2), и он забирает 73 % дисперсии итога при уровне вдвое меньше.
- *  • `B` даёт ОТРИЦАТЕЛЬНУЮ долю (−4.9 %) — узел, который итог стабилизирует.
+ *  • `A` — THE BOTTLENECK BY LEVEL: all items pass through it at ρ=0.7,
+ *    the total waiting on it is the largest (measured: 8 995 against 4 921).
+ *  • `RARE` — THE SOURCE OF SPREAD: 1 item in 100 gets there but stays long
+ *    (τ=50, cv=2), and it takes 73 % of the outcome variance at half the level.
+ *  • `B` gives a NEGATIVE share (−4.9 %) — a node that stabilises the outcome.
  *
- * ЗАМЕР УСТОЙЧИВОСТИ (не «повезло с сидом»): на сидах 1, 7, 11, 42, 99 разбор
- * даёт ОДНО И ТО ЖЕ — источник разброса `RARE`, узкое место `A`, три значимых
- * рычага из трёх.
+ * STABILITY MEASUREMENT (not "a lucky seed"): on seeds 1, 7, 11, 42, 99 the decomposition
+ * gives THE SAME — the source of spread is `RARE`, the bottleneck is `A`, three significant
+ * levers out of three.
  *
- * Сцена НЕ вырождена и с другой стороны: у `A` конечный буфер (рычаг есть), у
- * `B` и `RARE` буфер ∞ (рычаги заблокированы), а лимит рычагов 3 отрезает
- * измеренный логом `B.tau` — иначе списки «не двигаются» и «учтено не всё»
- * были бы пусты, и их проверки ничего бы не значили.
+ * The scene is NOT degenerate from the other side either: `A` has a finite buffer (a lever exists),
+ * `B` and `RARE` have buffer ∞ (the levers are blocked), and the lever limit of 3 cuts off
+ * the log-measured `B.tau` — otherwise the lists "do not move" and "not everything is counted"
+ * would be empty, and their checks would mean nothing.
  */
 function scene(): SandboxNet {
   return {
@@ -89,7 +89,7 @@ function scene(): SandboxNet {
   };
 }
 
-/** Лимит рычагов 3 — чтобы измеренный `B.tau` был ОТРЕЗАН и попал в «учтено не всё». */
+/** The lever limit is 3 — so that the measured `B.tau` is CUT OFF and lands in "not everything is counted". */
 const CFG: SensRunCfg = { seed: 42, R: 4, warmup: 200, horizon: 6_000, metric: 'leadMean', maxParams: 3 };
 const NET = scene();
 const PLAN = planTornado(NET, CFG);
@@ -108,7 +108,7 @@ interface ViewOpts {
   msg?: string;
 }
 
-/** Рендер ровно так, как эту View собирает `SensitivityPanel`. */
+/** Renders exactly as `SensitivityPanel` assembles this View. */
 function view(o: ViewOpts = {}): string {
   const rep = o.rep === undefined ? REP : o.rep;
   return renderToStaticMarkup(createElement(SensitivityView, {
@@ -133,9 +133,9 @@ function view(o: ViewOpts = {}): string {
 }
 
 /**
- * Содержимое ОДНОЙ строки — чтобы число и маркер проверялись В СВОЕЙ строке, а
- * не «где-то на экране»: `toContain` по всей разметке не отличает свою ячейку
- * от соседской.
+ * The content of ONE row — so that the number and the marker are checked IN THEIR OWN row,
+ * not "somewhere on screen": `toContain` on the whole markup does not tell its own cell
+ * from a neighbour's.
  */
 function row(html: string, testid: string, close = '</tr>'): string {
   const i = html.indexOf(`data-testid="${testid}"`);
@@ -145,7 +145,7 @@ function row(html: string, testid: string, close = '</tr>'): string {
   return html.slice(i, end);
 }
 
-/* ═══════════ 0. сцена состоялась ═══════════ */
+/* ═══════════ 0. the scene took place ═══════════ */
 
 describe('сцена замка не вырождена (иначе проверять было бы нечего)', () => {
   it('торнадо построено, лимит что-то отрезал, буферы заблокированы', () => {
@@ -155,7 +155,7 @@ describe('сцена замка не вырождена (иначе провер
     expect(PLAN.blocked.length).toBeGreaterThan(0);
     expect(VD.note).toBeUndefined();
     expect(VD.shares.length).toBeGreaterThan(2);
-    // разделение неопределённости РЕАЛЬНО посчиталось и знает про отсечённое
+    // the uncertainty split was REALLY computed and knows about the cut-off part
     expect(SPLIT.counted).toBeGreaterThan(0);
     expect(SPLIT.omitted.length).toBeGreaterThan(0);
   });
@@ -164,7 +164,7 @@ describe('сцена замка не вырождена (иначе провер
     expect(VD.bottleneckNodeId).toBe('A');
     expect(VD.topVarianceNodeId).toBe('RARE');
     expect(VD.topVarianceNodeId).not.toBe(VD.bottleneckNodeId);
-    // и уровень с долей смотрят в РАЗНЫЕ стороны — иначе расхождение мнимое
+    // and the level and the share point in DIFFERENT directions — otherwise the divergence is imaginary
     const a = VD.shares.find((s) => s.nodeId === 'A')!;
     const rare = VD.shares.find((s) => s.nodeId === 'RARE')!;
     expect(a.delayContribution).toBeGreaterThan(rare.delayContribution);
@@ -172,7 +172,7 @@ describe('сцена замка не вырождена (иначе провер
   });
 });
 
-/* ═══════════ 1. панель исполняется ═══════════ */
+/* ═══════════ 1. the panel executes ═══════════ */
 
 describe('🔴 базовое: тело панели РЕАЛЬНО исполняется', () => {
   it('SensitivityPanel рендерится и печатает свой заголовок', () => {
@@ -181,9 +181,9 @@ describe('🔴 базовое: тело панели РЕАЛЬНО исполн
   });
 
   /**
-   * ЗОНД, ОБЪЯСНЯЮЩИЙ ФОРМУ ФАЙЛА: панель свёрнута (`defaultOpen={false}`), и
-   * `Panel` детей не рендерит вовсе. Замок «через панель» проверял бы пустой
-   * экран — поэтому числа проверяются на чистой View.
+   * A PROBE EXPLAINING THE SHAPE OF THE FILE: the panel is collapsed (`defaultOpen={false}`), and
+   * `Panel` does not render children at all. A lock "through the panel" would check an empty
+   * screen — so the numbers are checked on the pure View.
    */
   it('свёрнутая панель НЕ печатает ни одного числа отчёта', () => {
     const html = renderToStaticMarkup(createElement(SensitivityPanel));
@@ -192,11 +192,11 @@ describe('🔴 базовое: тело панели РЕАЛЬНО исполн
   });
 
   /**
-   * 🔴 ПРОВОДКА СТОР → View. Развернуть панель кликом здесь нечем (окружение
-   * `node`, DOM нет), поэтому `Panel` подменяется оболочкой, которая ВСЕГДА
-   * рисует детей. Тогда видно то единственное, что иначе не проверить: панель
-   * отдаёт View ЖИВЫЕ поля прогона из стора и план, посчитанный по ним, — а не
-   * соседние числа.
+   * STORE → View WIRING. There is nothing to expand the panel with a click here (the
+   * `node` environment, no DOM), so `Panel` is replaced by a shell that ALWAYS
+   * draws children. Then the one thing that cannot be checked otherwise is visible: the panel
+   * gives the View the LIVE run fields from the store and the plan computed from them — not
+   * neighbouring numbers.
    */
   it('🔴 панель отдаёт View живое окно прогона и план, посчитанный по нему', async () => {
     vi.resetModules();
@@ -210,14 +210,14 @@ describe('🔴 базовое: тело панели РЕАЛЬНО исполн
       const html = renderToStaticMarkup(createElement(mod.SensitivityPanel));
       expect(html).toContain('sens-intro');
       expect(html).toContain(`seed=${s.seed} · прогрев ${s.warmup} · окно ${s.horizon}`);
-      // сцена не вырождена: прогрев и горизонт РАЗНЫЕ числа, их подмену видно
+      // the scene is not degenerate: warm-up and horizon are DIFFERENT numbers, swapping them is visible
       expect(s.warmup).not.toBe(s.horizon);
-      // план — по сети и окну ИЗ СТОРА, с той же нижней границей R, что у панели
+      // the plan — from the network and window IN THE STORE, with the same lower bound on R as the panel
       const live = planTornado(s.net, {
         seed: s.seed, R: Math.max(2, s.replications), warmup: s.warmup, horizon: s.horizon, metric: 'leadMean',
       });
       expect(html).toContain(`${live.params.length} рычагов × 2 плеча + база = ${live.runs} прогонов`);
-      // отчёта ещё нет: ни плашки «другое окно», ни метрики итога
+      // no report yet: neither the "another window" badge nor the outcome metric
       expect(html).not.toContain('sens-stale');
       expect(html).toContain('Метрика итога: —.');
     } finally {
@@ -227,22 +227,22 @@ describe('🔴 базовое: тело панели РЕАЛЬНО исполн
   });
 });
 
-/* ═══════════ 2. плашка «отчёт на ДРУГОМ окне» (Ф52 п.1) ═══════════ */
+/* ═══════════ 2. the "report on ANOTHER window" badge ═══════════ */
 
 describe('🔴 плашка «отчёт посчитан на другом окне» доезжает до разметки', () => {
   const live = { warmup: 500, horizon: 9_000 };
-  /** ⚠ через `reportStaleNote`, а не мимо: иначе перестановка её аргументов пережила бы замок */
+  /** ⚠ through `reportStaleNote`, not past it: otherwise swapping its arguments would survive the lock */
   const note = reportStaleNote(REP, WINDOW, live);
 
   it('окна разошлись — предупреждение с ОБОИМИ окнами числами на экране', () => {
     expect(note).not.toBeNull();
-    // снимок отчёта — первым аргументом, живое окно — вторым, и не наоборот
+    // the report snapshot is the first argument, the live window the second, and not the other way round
     expect(note).toBe(staleWindowNote(WINDOW, live));
     const html = view({ staleNote: note });
     expect(html).toContain('sens-stale');
-    // дословно то, что вернул чистый модуль, — без пересчёта по дороге
+    // verbatim what the pure module returned — no recomputation on the way
     expect(html).toContain(note!);
-    // и оба окна ЧИСЛАМИ: «пересчитай» без чисел не даёт понять, что изменилось
+    // and both windows AS NUMBERS: "recompute" without numbers does not tell what changed
     expect(html).toContain(`прогрев ${CFG.warmup}, горизонт ${CFG.horizon}`);
     expect(html).toContain('прогрев 500, горизонт 9000');
   });
@@ -265,7 +265,7 @@ describe('🔴 плашка «отчёт посчитан на другом ок
   });
 });
 
-/* ═══════════ 3. цена прогона — ЧИСЛОМ до запуска ═══════════ */
+/* ═══════════ 3. the run price — AS A NUMBER before the start ═══════════ */
 
 describe('цена названа числом ДО запуска', () => {
   it('рычаги, прогоны и события — из плана, а не «на глаз»', () => {
@@ -277,16 +277,16 @@ describe('цена названа числом ДО запуска', () => {
   });
 
   /**
-   * 🔴 СКОЛЬКО ЗАМРЁТ ВКЛАДКА — ЧИСЛОМ. Скорость движка на этой машине по
-   * замеру блока (`sensitivity.test.ts`, «бюджет») ≈1.8 млн событий/с; здесь
-   * она написана ЛИТЕРАЛОМ намеренно: если константа в коде уедет, секунды на
-   * экране разойдутся с замером, и замок обязан это увидеть.
+   * HOW LONG THE TAB WILL FREEZE — AS A NUMBER. The engine speed on this machine by
+   * the block measurement (`sensitivity.test.ts`, "budget") is ≈1.8 million events/s; here
+   * it is written AS A LITERAL on purpose: if the constant in the code drifts, the seconds on
+   * screen diverge from the measurement, and the lock must see it.
    */
   it('секунды считаются из событий плана — обе ветки', () => {
-    // короткий прогон: «меньше секунды» не округляется в «0 с» (это читалось бы как «мгновенно»)
+    // a short run: "less than a second" is not rounded to "0 s" (that would read as "instant")
     expect(PLAN.events / 1_800_000).toBeLessThan(1);
-    expect(view()).toContain('&lt;1 с'); // '<' в разметке экранирован
-    // длинный: горизонт ×10 — тот же план, одно отличие
+    expect(view()).toContain('&lt;1 с'); // '<' is escaped in the markup
+    // a long one: horizon ×10 — the same plan, one difference
     const slow = planTornado(NET, { ...CFG, horizon: CFG.horizon * 10 });
     expect(slow.refusal).toBeUndefined();
     const secs = Math.round(slow.events / 1_800_000);
@@ -297,9 +297,9 @@ describe('цена названа числом ДО запуска', () => {
   });
 
   it('события округляются до целого — «189 031,5 события» не бывает', () => {
-    // одно отличие от штатной сцены: дробная λ и нечётный горизонт дают дробную оценку
+    // one difference from the standard scene: a fractional λ and an odd horizon give a fractional estimate
     const odd = planTornado({ ...NET, source: { ...NET.source, lambda: 0.5 } }, { ...CFG, R: 3, horizon: 6_001 });
-    expect(Number.isInteger(odd.events)).toBe(false); // сцена не вырождена
+    expect(Number.isInteger(odd.events)).toBe(false); // the scene is not degenerate
     const html = view({ plan: odd });
     expect(html).toContain(`~${Math.round(odd.events).toLocaleString('ru-RU')} событий`);
     expect(html).not.toContain(`~${odd.events.toLocaleString('ru-RU')} событий`);
@@ -333,7 +333,7 @@ describe('цена названа числом ДО запуска', () => {
   });
 });
 
-/* ═══════════ 4. торнадо ═══════════ */
+/* ═══════════ 4. tornado ═══════════ */
 
 describe('🔴 торнадо печатает ИЗМЕРЕННЫЕ числа', () => {
   const html = view();
@@ -357,7 +357,7 @@ describe('🔴 торнадо печатает ИЗМЕРЕННЫЕ числа',
     expect(html).toContain('width:50.00%');
     const second = REP.entries[1]!;
     expect(html).toContain(`width:${((Math.abs(second.elasticity) / max) * 50).toFixed(2)}%`);
-    // сцена не вырождена: полосы РАЗНОЙ длины, иначе проверка ширины пустая
+    // the scene is not degenerate: the bars have DIFFERENT lengths, otherwise the width check is empty
     expect(Math.abs(second.elasticity)).toBeLessThan(max);
   });
 
@@ -368,7 +368,7 @@ describe('🔴 торнадо печатает ИЗМЕРЕННЫЕ числа',
   });
 
   it('🔴 знак читается ГЕОМЕТРИЕЙ: отрицательная полоса уходит ВЛЕВО от нуля', () => {
-    // сцена с ОДНИМ отличием: тот же отчёт, у верхнего рычага перевёрнут знак
+    // a scene with ONE difference: the same report, the top lever has its sign flipped
     const flipped: TornadoReport = {
       ...REP,
       entries: REP.entries.map((e, i) => (i === 0 ? { ...e, elasticity: -e.elasticity } : e)),
@@ -379,7 +379,7 @@ describe('🔴 торнадо печатает ИЗМЕРЕННЫЕ числа',
   });
 });
 
-/* ═══════════ 5. разложение дисперсии ═══════════ */
+/* ═══════════ 5. variance decomposition ═══════════ */
 
 describe('🔴 разложение дисперсии: три ответа НЕ путаются', () => {
   const html = view();
@@ -393,7 +393,7 @@ describe('🔴 разложение дисперсии: три ответа НЕ
       const r = row(html, `sens-var-${s.nodeId}`);
       expect(r).toContain(`${(s.share * 100).toFixed(1)} %`);
       expect(r).toContain(s.meanLevel.toFixed(3));
-      // Σ ожидания — ЦЕЛЫМ числом: доли секунды в сумме за окно ничего не решают
+      // Σ of waiting — AS AN INTEGER: fractions of a second in a sum over the window decide nothing
       if (Number.isFinite(s.delayContribution)) expect(r).toContain(`>${s.delayContribution.toFixed(0)}<`);
     }
     expect(html).toContain(`Ковариации оценены по ${VD.R} репликациям.`);
@@ -405,18 +405,18 @@ describe('🔴 разложение дисперсии: три ответа НЕ
     expect(VD.topVarianceNodeId).not.toBe(VD.bottleneckNodeId);
     expect(row(html, `sens-var-${VD.topVarianceNodeId!}`)).toContain('← источник разброса');
     expect(row(html, `sens-var-${VD.bottleneckNodeId!}`)).toContain('← где долго');
-    // и НЕ наоборот: маркер в чужой строке — это ровно та подмена, ради которой панель написана
+    // and NOT the other way round: a marker in another's row is exactly the substitution the panel was written against
     expect(row(html, `sens-var-${VD.topVarianceNodeId!}`)).not.toContain('← где долго');
     expect(row(html, `sens-var-${VD.bottleneckNodeId!}`)).not.toContain('← источник разброса');
-    // у остатка тождества суммарного ожидания нет по построению — прочерк, а не 0
+    // the residual has no total-waiting identity by construction — a dash, not 0
     expect(row(html, 'sens-var-(остаток)')).toContain('>—<');
   });
 
   /**
-   * 🔴 ВТОРОЙ КОНЪЮНКТ УСЛОВИЯ. Плашка вместо таблицы положена ТОЛЬКО когда
-   * строк нет вовсе. На детерминированной сцене (D/D/1) дисперсия итога равна
-   * нулю: `note` ЕСТЬ, а строки есть тоже — и съедать их плашкой нельзя,
-   * причина при этом всё равно названа вслух вердиктом о расхождении.
+   * THE SECOND CONJUNCT OF THE CONDITION. A badge instead of the table is due ONLY when
+   * there are no rows at all. On a deterministic scene (D/D/1) the outcome variance is
+   * zero: the `note` EXISTS, and the rows exist too — the badge must not swallow them,
+   * while the cause is still named aloud by the divergence verdict.
    */
   it('дисперсия нулевая: причина названа, но строки НЕ съедены', () => {
     const flat = decomposeVariance(replicate(
@@ -433,8 +433,8 @@ describe('🔴 разложение дисперсии: три ответа НЕ
     expect(html2).not.toContain('sens-var-note');
     expect(html2).toContain(divergenceVerdict(flat, REP));
     expect(html2).toContain(flat.note!);
-    // ⚠ подпись под таблицей называет ЧИСЛО РЕПЛИКАЦИЙ, а не число строк:
-    //   на штатной сцене они совпадают (4 и 4), здесь — нет (4 против 2)
+    // ⚠ the label under the table names the NUMBER OF REPLICATIONS, not the number of rows:
+    //   on the standard scene they coincide (4 and 4), here they do not (4 against 2)
     expect(flat.shares.length).not.toBe(flat.R);
     expect(html2).toContain(`Ковариации оценены по ${flat.R} репликациям.`);
   });
@@ -449,7 +449,7 @@ describe('🔴 разложение дисперсии: три ответа НЕ
   });
 });
 
-/* ═══════════ 6. шум прогона против неопределённости параметров ═══════════ */
+/* ═══════════ 6. run noise against parameter uncertainty ═══════════ */
 
 describe('🔴 разделение неопределённости доезжает до экрана целиком', () => {
   const html = view();
@@ -467,7 +467,7 @@ describe('🔴 разделение неопределённости доезж�
       expect(r).toContain(`${(t.relSe * 100).toFixed(1)} %`);
       expect(r).toContain(`${(t.contribution * 100).toFixed(1)} %`);
     }
-    // рычаг без замера в таблицу НЕ попадает: строка с прочерками читалась бы как «измерено 0»
+    // a lever without a measurement does NOT get into the table: a row of dashes would read as "measured 0"
     const unmeasured = SPLIT.terms.filter((t) => !Number.isFinite(t.contribution));
     expect(unmeasured.length).toBeGreaterThan(0);
     for (const t of unmeasured) expect(html).not.toContain(`sens-term-${t.paramId}`);
@@ -490,7 +490,7 @@ describe('🔴 разделение неопределённости доезж�
   });
 });
 
-/* ═══════════ 7. отказ и хвост ═══════════ */
+/* ═══════════ 7. refusal and tail ═══════════ */
 
 describe('отказ торнадо и метрика итога', () => {
   it('🔴 отказавший отчёт печатает ПРИЧИНУ и ни одной таблицы', () => {
@@ -509,7 +509,7 @@ describe('отказ торнадо и метрика итога', () => {
   });
 });
 
-// ревью 9038832: числа без годной неточности — отдельным списком на экране, не только в строке вердикта
+// numbers without a usable uncertainty — as a separate list on screen, not only in the verdict line
 describe('список «неточность не посчитана»', () => {
   it('сдвиги и «на замере» без точности — на экране; без них блока нет', () => {
     expect(view()).not.toContain('data-testid="sens-gaps"');

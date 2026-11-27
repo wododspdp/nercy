@@ -1,13 +1,13 @@
 /**
- * Ф51-Б5 — ПРУФ ЭКРАНА: секция реально рисуется и реально несёт числа.
+ * SCREEN PROOF: the section is really drawn and really carries numbers.
  *
- * «Компонент написан» ≠ «на экране есть число». Здесь компонент ИСПОЛНЯЕТСЯ
- * (`renderToStaticMarkup`) на настоящем прогоне, и разметка проверяется на
- * конкретные величины — не на наличие заголовка.
+ * "The component is written" ≠ "there is a number on screen". Here the component EXECUTES
+ * (`renderToStaticMarkup`) on a real run, and the markup is checked for
+ * concrete values — not for the presence of a heading.
  *
- * JSX тут не пишется намеренно: раннер собирает только `*.test.ts`
- * (`vitest.config.ts`), поэтому файл с `.tsx` просто не запустился бы —
- * и «пруф» существовал бы, ни разу не исполнившись.
+ * JSX is not written here on purpose: the runner collects only `*.test.ts`
+ * (`vitest.config.ts`), so a `.tsx` file would simply not run —
+ * and the "proof" would exist without ever having executed.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -17,7 +17,7 @@ import { TransientTool } from './TransientPanel.js';
 import { buildRunContext } from '../logic/run-context.js';
 import type { SandboxNet } from '../logic/sandbox.js';
 
-/** Прилив: средняя загрузка 0.72, но полокна выше 0.9 (см. series-analysis.test.ts). */
+/** A tide: mean utilisation 0.72, but half the window is above 0.9 (see series-analysis.test.ts). */
 const tideCfg: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: { kind: 'nspp', profile: { kind: 'sinusoid', period: 1_440, base: 0.72, amp: 0.62 } }, route: 'A' },
@@ -52,16 +52,16 @@ describe('Ф51-Б5: секция «Во времени» рисуется с ч�
   });
 
   it('в разметке ИМЕННО те числа, что даёт разбор (0.72 и 56.0%)', () => {
-    expect(html).toContain('0.72'); // средняя занятость
-    expect(html).toContain('222.8'); // пик очереди
-    expect(html).toContain('0.95'); // r₁ автокорреляции
+    expect(html).toContain('0.72'); // mean occupancy
+    expect(html).toContain('222.8'); // queue peak
+    expect(html).toContain('0.95'); // r₁ of the autocorrelation
     /**
-     * 🔴 Мутация «печатать в ячейке долю ⇒ среднюю» ПРОШЛА первую версию этой
-     * строки: `toContain('56.0%')` держалось на предупреждении СВЕРХУ, где та же
-     * доля печатается второй раз. Ячейку надо считать отдельно.
+     * The mutation "print the mean in the cell instead of the share" PASSED the first version of this
+     * line: `toContain('56.0%')` held on the warning ABOVE, where the same
+     * share is printed a second time. The cell must be counted separately.
      */
-    expect(html.split('56.0%').length - 1).toBe(2); // предупреждение + ячейка таблицы
-    // средняя занятость печатается ЧИСЛОМ, а не процентом: 72.1% в разметке быть не должно
+    expect(html.split('56.0%').length - 1).toBe(2); // the warning + the table cell
+    // mean occupancy is printed AS A NUMBER, not a percent: 72.1% must not be in the markup
     expect(html).not.toContain('72.1%');
   });
 
@@ -100,7 +100,7 @@ describe('Ф51-Б5: разрезы доезжают до разметки', () =
     expect(html).toContain('VIP');
     expect(html).toContain('MASS');
     expect(html).toContain('доля очереди');
-    expect(html).not.toContain('не запрашивал'); // разрез есть — оговорка не нужна
+    expect(html).not.toContain('не запрашивал'); // the breakdown exists — no caveat needed
   });
 });
 

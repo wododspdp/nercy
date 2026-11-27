@@ -1,9 +1,9 @@
 /**
- * Б-399: стор `buildLeverCard` — гарды без замков (найдено в W4b).
- *  • сеть сменилась во время перебора — карточка отброшена, флаг снят;
- *  • сид / повторы / прогрев / окно сменились во время перебора — карточка отброшена (её числа — про другой прогон);
- *  • занято (перебор или артефакт решения уже идёт) — второй перебор не стартует и не снимает чужой флаг;
- *  • вид: карточка на других сиде/повторах/окне не показывается как свежая.
+ * The `buildLeverCard` store action — guards that had no locks.
+ *  • the network changed during the search — the card is discarded, the flag cleared;
+ *  • seed / replications / warm-up / window changed during the search — the card is discarded (its numbers are about another run);
+ *  • busy (a search or a decision artifact is already running) — a second search does not start and does not clear another's flag;
+ *  • view: a card for another seed/replications/window is not shown as fresh.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';

@@ -1,18 +1,18 @@
 /**
- * ЭКРАННЫЕ ЗАМКИ шагов 4-5 связки с GPI.
+ * SCREEN LOCKS for the GPI link (export of metrics and business description).
  *
- * Правило проекта (Ф52): экранный дефект запирается НА ЭКРАНЕ, а не слоем под
- * ним. Текст сверяется через `visibleText` — срез тегов: «замок слеп к тексту в
- * атрибуте» уже ловился в этом проекте (подсказка в `title=` засчитывалась за
- * надпись на экране).
+ * Project rule: a screen defect is locked ON THE SCREEN, not a layer below it.
+ * Text is checked through `visibleText` — tag stripping: "a lock blind to text in
+ * an attribute" has already been caught in this project (a hint in `title=` was
+ * counted as on-screen text).
  *
- * ⚠ ПОЧЕМУ ЗАПИРАЮТСЯ VIEW, А НЕ ПАНЕЛИ ЧЕРЕЗ СТОР. На серверном рендере
- * компонент, читающий zustand, отдаёт НАЧАЛЬНОЕ состояние — это уже записано в
- * `distribution-panel.test.ts` и подтвердилось здесь: панель, которой положили
- * сеть с возвратом, печатала стартовую сеть из одной станции. Замок по такой
- * панели проверял бы стартовый экран, что бы в сторе ни лежало. Поэтому
- * содержимое проверяется на чистых View, а ПОДКЛЮЧЕНИЕ обёрток — отдельным
- * блоком ниже (на начальном состоянии, где серверный рендер честен).
+ * ⚠ WHY VIEWS ARE LOCKED, NOT PANELS THROUGH THE STORE. On a server render a
+ * component reading zustand returns the INITIAL state — recorded in
+ * `distribution-panel.test.ts` and confirmed here: a panel given a network with
+ * a return edge printed the start network of one station. A lock on such a
+ * panel would check the start screen whatever the store holds. So the content
+ * is checked on pure Views, and the WIRING of wrappers — in a separate block
+ * below (on the initial state, where a server render is honest).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -66,7 +66,7 @@ describe('панель ввода описания видна человеку',
     for (const label of ['Название', 'Направление', 'Результат', 'Что сдаётся', 'Приёмка']) {
       expect(t).toContain(label);
     }
-    // именно вопрос, а не только подпись: «Приёмка» без критерия заполняется пожеланием
+    // a question, not only a label: an acceptance field without a criterion gets filled with a wish
     expect(t).toContain('по какому признаку видно, что работа принята');
     expect(t).toContain('что появляется на выходе этой работы');
   });
@@ -78,11 +78,11 @@ describe('панель ввода описания видна человеку',
   });
 
   /**
-   * 🔴 Введённое значение живёт в АТРИБУТЕ `value`, а `visibleText` атрибуты
-   * срезает — и правильно делает (замок, читающий `title=`, уже врал в этом
-   * проекте). Поэтому здесь единственное место, где проверка идёт по сырой
-   * разметке: смотрим, что значение стоит именно в `value` поля ввода, а не в
-   * подсказке-`placeholder`.
+   * An entered value lives in the `value` ATTRIBUTE, and `visibleText` strips
+   * attributes — rightly so (a lock reading `title=` has already lied in this
+   * project). So this is the only place where the check goes over raw markup:
+   * we check that the value stands in the input's `value`, not in the
+   * `placeholder` hint.
    */
   it('🔴 введённое значение доезжает до поля ввода, а не теряется по дороге', () => {
     const filled = setBusinessInfo(reworkNet(), 'S1', { title: 'Приёмка заявок' });
@@ -94,7 +94,7 @@ describe('панель ввода описания видна человеку',
     }));
     expect(raw).toMatch(/<input[^>]*value="Приёмка заявок"/);
     expect(raw).not.toMatch(/placeholder="Приёмка заявок"/);
-    // пустое поле не получает value с мусором
+    // an empty field does not get a value with garbage
     expect(raw).toMatch(/<input[^>]*value=""/);
   });
 
@@ -168,17 +168,17 @@ describe('панель выгрузки в GPI печатает недосказ
 });
 
 /**
- * ШАГ 4 НА ЭКРАНЕ. Дефект этого шага — не «функция посчитала не то», а «на карте
- * руководителя появилось правдоподобное число», поэтому запирается ровно то, что
- * человек читает перед кнопкой: почему чисел нет, какие числа поедут, в какой
- * слот и КАКИМ прогоном они получены.
+ * METRICS EXPORT ON SCREEN. The defect here is not "the function computed the wrong
+ * thing" but "a plausible number appeared on a manager's map", so exactly what a
+ * person reads before the button is locked: why there are no numbers, which
+ * numbers will go, into which slot and BY WHICH run they were obtained.
  */
 describe('справочник направлений виден на экране', () => {
   /**
-   * 🔴 Экранная часть границы `branch`: если человек не видит, ЧЕЙ справочник
-   * действует, он выберет «Клиент» из дефолтной шестёрки и не узнает, что у его
-   * тенанта такого домена нет — узел уедет в «system», которого тоже может не
-   * быть, и редактор доменов в GPI начнёт отвечать 409.
+   * The on-screen part of the `branch` boundary: if a person does not see WHOSE
+   * directory is in effect, they will pick a branch from the default six and not
+   * learn that their tenant has no such domain — the node will go to "system",
+   * which may not exist either, and the GPI domain editor will start answering 409.
    */
   it('пока выгрузка тенанта не загружена — сказано, что справочник ДЕФОЛТНЫЙ', () => {
     const t = editor(reworkNet());
@@ -199,7 +199,7 @@ describe('справочник направлений виден на экран
     expect(t).toContain('2 направлений');
     expect(t).toContain('Продажи');
     expect(t).toContain('Операции');
-    // дефолтных веток в списке больше нет — иначе выбор снова уедет мимо тенанта
+    // the default branches are no longer in the list — otherwise the choice would again miss the tenant
     expect(t).not.toContain('Маркетинг');
   });
 });
@@ -207,7 +207,7 @@ describe('справочник направлений виден на экран
 describe('панель выгрузки показывает числа замера и их провенанс', () => {
   const measured = (netArg = reworkNet(), slot: 'baseline' | 'current' = 'current'): GpiMetricsPayload => {
     const cfg = toNetworkCfg(netArg);
-    // телеметрия обязательна: объём считается по РЕАЛЬНОМУ выходу узла (ряд Ф21)
+    // telemetry is mandatory: the volume is computed from the REAL node output (the output series)
     const reps = [0, 1].map((r) => simulate(cfg, { seed: 42, replication: r, warmup: 500, horizon: 4000, telemetry: { bucket: 40 } }));
     return buildGpiMetrics({
       net: netArg, reps, cal: { minutesPerUnit: 6, hoursPerMonth: 168 }, slot,
@@ -220,7 +220,7 @@ describe('панель выгрузки показывает числа заме
     expect(t).toContain('Чисел в файле не будет');
     expect(t).toContain('1 ед. модели');
     expect(t).toContain('часов в месяце');
-    // и кнопка честно говорит, что уедет без чисел
+    // and the button honestly says it will go without numbers
     expect(t).toContain('без чисел');
   });
 
@@ -243,12 +243,12 @@ describe('панель выгрузки показывает числа заме
   });
 
   /**
-   * 🔴 ЗАМОК ПЕРЕПИСАН ПО МУТАЦИИ. Прежний проверял `toContain('—')` и был слеп:
-   * тире на странице есть и в пояснениях, поэтому подмена прочерка нулём
-   * («0.0» вместо «—») проходила зелёной. А это ровно тот дефект, против
-   * которого сделан шаг: у GPI ноль означает «потерь нет» и красится зелёным.
-   * Теперь считаются КЛЕТКИ таблицы: у двух узлов не измерены потери и ручные
-   * часы — ровно четыре прочерка, и ни одной клетки с нулём.
+   * THE LOCK WAS REWRITTEN AFTER A MUTATION. The earlier one checked `toContain('—')` and was blind:
+   * a dash is also present in the explanations on the page, so replacing the dash
+   * with a zero ("0.0" instead of "—") passed green. And that is exactly the defect
+   * this export guards against: in GPI a zero means "no losses" and is painted green.
+   * Now table CELLS are counted: two nodes have no measured losses and manual
+   * hours — exactly four dashes, and not a single cell with a zero.
    */
   it('🔴 неизмеренное показано ПРОЧЕРКОМ в клетке, а не нулём', () => {
     const raw = renderToStaticMarkup(createElement(GpiExportView, {
@@ -282,26 +282,26 @@ describe('панель выгрузки показывает числа заме
 });
 
 /**
- * ПОДКЛЮЧЕНИЕ. Замок на View не доказывает, что View кто-то рисует: ровно на
- * этом в проекте уже горели («код есть» ≠ «видно»). Здесь проверяется, что
- * обёртки стоят в реальных панелях — на НАЧАЛЬНОМ состоянии стора, где
- * серверный рендер честен.
+ * WIRING. A lock on a View does not prove that someone draws the View: the
+ * project has been burnt by exactly this ("the code exists" ≠ "it is visible").
+ * Here we check that the wrappers stand in the real panels — on the INITIAL
+ * store state, where a server render is honest.
  */
 describe('секции подключены к реальным панелям', () => {
   it('инспектор станции содержит секцию бизнес-описания', () => {
     /*
-     * Секция СВЁРНУТА (ревью 17.09: 1193px из 4032px левой колонки — треть
-     * прокрутки ради выгрузки на карту GPI, к тренировке отношения не имеющей),
-     * поэтому `visibleText` её содержимое не считает напечатанным — он режет
-     * `details` целиком, и это правильно: текст под катом не напечатан.
-     * Замок стережёт ДОСТИЖИМОСТЬ: заголовок в шапке свёртки виден, форма и её
-     * поля лежат в разметке инспектора и открываются одним кликом.
+     * The section is COLLAPSED (1193px of the 4032px left column — a third of the
+     * scroll for an export to the GPI map that has nothing to do with training),
+     * so `visibleText` does not count its content as printed — it cuts
+     * `details` out whole, and rightly so: text under the fold is not printed.
+     * The lock guards REACHABILITY: the heading in the collapse header is visible,
+     * the form and its fields are in the inspector markup and open with one click.
      */
     const html = renderToStaticMarkup(createElement(Inspector));
     expect(html).toContain('🏷 Бизнес-описание');
     expect(html).toContain('заполнено 0 из 5');
     expect(html).toContain('Приёмка');
-    // именно свёртка, а не скрытие: `hidden`/`display:none` человек не откроет
+    // a collapse, not hiding: a person cannot open `hidden`/`display:none`
     const i = html.indexOf('🏷 Бизнес-описание');
     const open = html.lastIndexOf('<details', i);
     expect(open, 'секция обязана лежать в раскрывающемся блоке').toBeGreaterThan(0);
@@ -310,16 +310,16 @@ describe('секции подключены к реальным панелям',
   });
 
   /**
-   * 🔴 МУТАЦИЯ ВЫЖИЛА: «инспектор берёт GPI_BRANCHES вместо справочника тенанта»
-   * проходило зелёным — замки стояли на чистом View, а ПОДКЛЮЧЕНИЕ обёртки к
-   * стору не проверял никто.
+   * A MUTATION SURVIVED: "the inspector takes GPI_BRANCHES instead of the tenant
+   * directory" passed green — the locks stood on the pure View, and nobody
+   * checked the WIRING of the wrapper to the store.
    *
-   * Почему замок по ИСХОДНИКУ, а не по рендеру: под серверным рендером zustand
-   * отдаёт НАЧАЛЬНОЕ состояние, что бы ни лежало в сторе. Замер (свой, в этой же
-   * сессии): `setState({gpiDomains:[…]})` → `getState()` показывает домены, а
-   * компонент через хук получает `null`. Значит «положить в стор и отрендерить»
-   * здесь не работает в принципе, и приём тот же, что в `capstone.test.ts`, —
-   * инвариант проверяется по тексту компонента.
+   * Why the lock is on the SOURCE, not on a render: under a server render zustand
+   * returns the INITIAL state whatever the store holds. Measured:
+   * `setState({gpiDomains:[…]})` → `getState()` shows the domains, while the
+   * component gets `null` through the hook. So "put into the store and render"
+   * does not work here in principle, and the technique is the same as in
+   * `capstone.test.ts` — the invariant is checked on the component text.
    */
   it('🔴 обёртка инспектора берёт направления ИЗ СТОРА, а не дефолтную шестёрку', () => {
     const src = readFileSync(resolve(process.cwd(), 'apps/web/src/components/SandboxPanel.tsx'), 'utf8');
@@ -328,15 +328,15 @@ describe('секции подключены к реальным панелям',
     expect(wrapper).toMatch(/useSandboxStore\(\(s\) => s\.gpiDomainsSource\)/);
     expect(wrapper).toMatch(/branches=\{branchesFor\(domains\)\}/);
     expect(wrapper).toMatch(/branchesSource=\{domainsSource\}/);
-    // дефолт напрямую в обёртке = справочник тенанта не действует
+    // a default right in the wrapper = the tenant directory has no effect
     expect(wrapper).not.toMatch(/branches=\{GPI_BRANCHES\}/);
   });
 
   /**
-   * 🔴 МУТАЦИЯ ВЫЖИЛА: снятие гарда «у тенанта пустая карта» проходило зелёным —
-   * гард живёт в обработчике файла, который тестом не достать (нужны стор и File).
-   * Тот же приём, что с инспектором: замок по ИСХОДНИКУ (под серверным рендером
-   * zustand отдаёт начальное состояние, замер в этой же сессии).
+   * A MUTATION SURVIVED: removing the "tenant has an empty map" guard passed green —
+   * the guard lives in the file handler, which a test cannot reach (it needs the store and a File).
+   * The same technique as with the inspector: a lock on the SOURCE (under a server render
+   * zustand returns the initial state).
    */
   it('🔴 панель проверяет пустую карту тенанта и показывает предупреждение', () => {
     const src = readFileSync(resolve(process.cwd(), 'apps/web/src/components/SandboxPanel.tsx'), 'utf8');

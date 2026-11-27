@@ -1,32 +1,32 @@
 /**
- * Ф52 п.1 — ПРОВОДКА ПАНЕЛИ «Сравнение сценариев».
+ * WIRING OF THE SCENARIO COMPARISON PANEL.
  *
- * Замер, с которого начата фаза: `throw new Error('МУТАНТ')` вставили в тела
- * ШЕСТИ панелей и прогнали весь набор (158 файлов / 3325 тестов) — упала ровно
- * одна. `ScenarioCompare` мутанта ПЕРЕЖИЛ: компонент не исполнялся ни одним
- * тестом. Модуль `logic/scenarios.ts` заперт плотно, но то, что панель зовёт его
- * и печатает ЕГО числа под ПРАВИЛЬНОЙ подписью, не проверялось ничем.
+ * The starting measurement: a `throw` was inserted into the bodies of
+ * SIX panels and the whole suite was run (158 files / 3325 tests) — exactly
+ * one failed. `ScenarioCompare` SURVIVED the mutant: no test executed
+ * the component. The `logic/scenarios.ts` module is locked tightly, but that the panel calls it
+ * and prints ITS numbers under the RIGHT label was checked by nothing.
  *
- * Здесь рендерится чистая `ScenarioCompareView` (`renderToStaticMarkup`,
- * окружение `node`) — тот же приём, что у `WarmupDiagnosisView` и
- * `DistributionView`; и отдельно рендерится САМА панель — иначе `throw` в её
- * теле снова пережил бы набор.
+ * Here the pure `ScenarioCompareView` is rendered (`renderToStaticMarkup`,
+ * the `node` environment) — the same technique as `WarmupDiagnosisView` and
+ * `DistributionView`; and the panel ITSELF is rendered separately — otherwise a `throw` in its
+ * body would again survive the suite.
  *
- * JSX тут не пишется намеренно: раннер собирает только `*.test.ts`
- * (`vitest.config.ts`), и файл с `.tsx` просто не запустился бы — «пруф»
- * существовал бы, ни разу не исполнившись.
+ * JSX is not written here on purpose: the runner collects only `*.test.ts`
+ * (`vitest.config.ts`), and a `.tsx` file would simply not run — the "proof"
+ * would exist without ever having executed.
  *
- * Данные — из НАСТОЯЩИХ `scenarioReport` / `multiMetricReport` на настоящем
- * окне панели: подделка проверяла бы подделку.
+ * The data comes from REAL `scenarioReport` / `multiMetricReport` on the real
+ * panel window: a fake would check a fake.
  *
- * ⚠ ЧТО ЗДЕСЬ НЕ ЗАПЕРТО (мутационный прогон: killed 69 / survived 2 / SKIPPED 0).
- * Обе выжившие мутации — в ОБРАБОТЧИКАХ проводки (`slots={slots}` → `[]`,
- * `onClear` без `setMulti(null)`). Окружение тестов — `node`, DOM нет, нажать
- * кнопку нечем, а на статическом рендере начальное состояние панели пустое, и
- * обе мутации в нём эквивалентны честному коду. Последствие второй закрыто НА
- * ЭКРАНЕ: отчёт по снимкам, которых больше нет, чисел не показывает вовсе
- * (`reportIsOrphan`, тест ниже) — так что даже с выжившей мутацией устаревшая
- * таблица на экран не попадёт.
+ * ⚠ WHAT IS NOT LOCKED HERE (mutation run: killed 69 / survived 2 / SKIPPED 0).
+ * Both surviving mutations are in the wiring HANDLERS (`slots={slots}` → `[]`,
+ * `onClear` without `setMulti(null)`). The test environment is `node`, there is no DOM, nothing
+ * to click a button with, and on a static render the panel's initial state is empty, so
+ * both mutations are equivalent to the honest code in it. The consequence of the second is closed ON
+ * SCREEN: a report on snapshots that no longer exist shows no numbers at all
+ * (`reportIsOrphan`, the test below) — so even with the surviving mutation a stale
+ * table will not reach the screen.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -41,7 +41,7 @@ import {
 import { SCENARIO_RUN } from '../logic/scenario-screen.js';
 import { SANDBOX_DEFAULTS } from '../sandbox-store.js';
 
-/* ═══════════════ сцены и настоящие отчёты ═══════════════ */
+/* ═══════════════ scenes and real reports ═══════════════ */
 
 const tandem = (m1: number, servers: number): SandboxNet => ({
   source: { lambda: 0.8, cv: 1 },
@@ -55,12 +55,12 @@ const SEED = 42;
 const R = 3;
 
 /**
- * Набор с ГАРАНТИРОВАННЫМ составом вердиктов:
- *  • `twin` — та же сеть, что база: на общих случайных числах разность ровно
- *    ноль на каждой репликации → «различить нельзя», и бюджет «разницы нет»;
- *  • `faster` — S1 вдвое быстрее → крупный сдвиг.
- * Один сценарий не доказал бы, что панель различает случаи (проект уже платил
- * за «одна сцена скрывает везение»).
+ * A set with a GUARANTEED mix of verdicts:
+ *  • `twin` — the same network as the base: on common random numbers the difference is exactly
+ *    zero in every replication → "cannot be told apart", and the budget "no difference";
+ *  • `faster` — S1 twice as fast → a large shift.
+ * One scenario would not prove that the panel tells the cases apart (the project has already paid
+ * for "one scene hides luck").
  */
 const SPECS: ScenarioSpec[] = [
   { id: 'base', label: 'как есть', net: tandem(0.9, 1), baseline: true },
@@ -98,10 +98,10 @@ function view(patch: Partial<Parameters<typeof ScenarioCompareView>[0]> = {}): s
   }));
 }
 
-/** ВИДИМАЯ часть: `<details>` под «ⓘ» не считается показанным (см. `Why.tsx`). */
+/** The VISIBLE part: a `<details>` under "ⓘ" does not count as shown (see `Why.tsx`). */
 const seen = (html: string): string => visibleMarkup(html);
 
-/* ═══════════════ сцена не вырождена ═══════════════ */
+/* ═══════════════ the scene is not degenerate ═══════════════ */
 
 describe('сцена: набор реально содержит и «ноль разницы», и крупный сдвиг', () => {
   it('копия базы даёт разность ровно ноль, ускоренная — нет', () => {
@@ -114,7 +114,7 @@ describe('сцена: набор реально содержит и «ноль �
   });
 });
 
-/* ═══════════════ 1. строка своего окна ═══════════════ */
+/* ═══════════════ 1. the line of its own window ═══════════════ */
 
 describe('🔴 Ф52 п.1: панель называет ЧИСЛАМИ оба окна, а не только своё', () => {
   it('своё окно и окно Конструктора стоят рядом, и сказано, что они разные', () => {
@@ -132,14 +132,14 @@ describe('🔴 Ф52 п.1: панель называет ЧИСЛАМИ оба о
   });
 
   it('строка окна ВИДИМА, а не спрятана под «ⓘ»', () => {
-    // ⚠ `toContain` по полной разметке не отличил бы «на виду» от «за кликом»
+    // ⚠ `toContain` on the full markup would not tell "in view" from "behind a click"
     expect(seen(view())).toContain('sc-window');
-    expect(view()).toContain('почему числа совпадают со «Сводкой»'); // объяснение — да, под ⓘ
+    expect(view()).toContain('почему числа совпадают со «Сводкой»'); // the explanation — yes, under ⓘ
     expect(seen(view())).not.toContain('почему числа совпадают со «Сводкой»');
   });
 });
 
-/* ═══════════════ 2. подпись отчёта — из ОТЧЁТА ═══════════════ */
+/* ═══════════════ 2. the report label comes from the REPORT ═══════════════ */
 
 describe('🔴 Ф52 п.1: под числами стоят условия, на которых они посчитаны', () => {
   it('сид, окно и R берутся из отчёта, а не из живого стора', () => {
@@ -149,10 +149,10 @@ describe('🔴 Ф52 п.1: под числами стоят условия, на 
   });
 
   it('🔴 смена сида после счёта объявляется ВСЛУХ, а числа остаются со своим сидом', () => {
-    // прежде панель печатала `сид {seed}` ЖИВЬЁМ из стора: `setSeed` локальный
-    // отчёт панели не трогает, и под живой подписью стояли чужие числа
+    // earlier the panel printed the seed LIVE from the store: `setSeed` does not touch the panel's local
+    // report, and under the live label stood someone else's numbers
     const html = seen(view({ currentSeed: 777 }));
-    expect(html).toContain('сид 42'); // подпись отчёта — сид ОТЧЁТА
+    expect(html).toContain('сид 42'); // the report label is the seed of the REPORT
     expect(html).toContain('sc-drift');
     expect(html).toContain('Отчёт посчитан на сиде 42, а в прогоне сейчас сид 777');
     expect(html).toContain('пересчитай');
@@ -166,14 +166,14 @@ describe('🔴 Ф52 п.1: под числами стоят условия, на 
     const html = seen(view({ own: { warmup: 1_000, horizon: 8_000 }, multi }));
     expect(html).toContain('Отчёт посчитан на ДРУГОМ окне (прогрев 2000, горизонт 22000)');
     expect(html).toContain('а в прогоне сейчас прогрев 1000, горизонт 8000');
-    // числа отчёта подписаны ОКНОМ ОТЧЁТА, а не окном панели
+    // the report numbers are labelled with the REPORT WINDOW, not the panel window
     expect(html).toContain('R=3, сид 42, окно: прогрев 2000, горизонт 22000');
     expect(html).toContain(`R=${multi.R} · сид ${SEED} · окно: прогрев 2000, горизонт 22000`);
   });
 
   it('🔴 отчёт по снятым и УДАЛЁННЫМ снимкам помечен И ЧИСЕЛ НЕ ПОКАЗЫВАЕТ', () => {
-    // прежде «очистить» сносило снимки, а отчёт «по всем метрикам» оставляло:
-    // таблица сравнивала сценарии, которых на экране больше нет
+    // earlier "clear" dropped the snapshots but left the "all metrics" report:
+    // the table compared scenarios that are no longer on screen
     const html = seen(view({ slots: [], multi }));
     expect(html).toContain('Отчёт посчитан по ДРУГОМУ набору снимков: сравнивалось 3, на экране 0');
     expect(html).toContain('3 из сравнённых удалено');
@@ -196,7 +196,7 @@ describe('🔴 Ф52 п.1: под числами стоят условия, на 
   });
 });
 
-/* ═══════════════ 3. знаменатель ═══════════════ */
+/* ═══════════════ 3. the denominator ═══════════════ */
 
 describe('🔴 Ф52 п.1: знаменатель метрики ВИДЕН, а не подразумевается', () => {
   it('таблица по одной метрике называет свой знаменатель', () => {
@@ -209,14 +209,14 @@ describe('🔴 Ф52 п.1: знаменатель метрики ВИДЕН, а �
   it('и он меняется вместе с метрикой отчёта', () => {
     const rep = scenarioReport(SPECS, { seed: SEED, R, ...SCENARIO_RUN, metric: 'lossShare' });
     const html = seen(view({ report: rep }));
-    // Б-2: знаменатель тот же (вошедшие), числитель назван полностью — с ушедшими, не дождавшись
+    // the denominator is the same (entered items), the numerator is named in full — including those who left without waiting
     expect(html).toContain('от ВОШЕДШИХ заявок за окно: не приняты + погибли в DLQ + ушли, не дождавшись');
     expect(html).toContain(scenarioMetric('lossShare').denominator);
     expect(html).not.toContain('застрявшие в знаменатель не входят');
   });
 });
 
-/* ═══════════════ 4. числа и вердикты таблицы ═══════════════ */
+/* ═══════════════ 4. numbers and verdicts of the table ═══════════════ */
 
 describe('таблица печатает числа ИЗ отчёта, а не свои', () => {
   const html = seen(view());
@@ -230,20 +230,20 @@ describe('таблица печатает числа ИЗ отчёта, а не 
     expect(html).toContain(faster.diff.toFixed(4));
     expect(html).toContain(`${faster.ciLo.toFixed(3)} … ${faster.ciHi.toFixed(3)}`);
     expect(html).toContain('база отсчёта');
-    // у базы обе ячейки разности — прочерк: «0.0000» рядом с ней прочиталось бы
-    // как измеренная нулевая разница
+    // the base has a dash in both difference cells: "0.0000" next to it would read
+    // as a measured zero difference
     expect(html).toMatch(/<td>как есть<\/td><td class="n">[\d.]+<\/td><td class="n">—<\/td><td class="n">—<\/td>/);
   });
 
   it('вердикты названы СЛОВАМИ обоих видов и покрашены по смыслу', () => {
-    // слово, а не только цвет — но и цвет обязан соответствовать слову
+    // a word, not only a colour — but the colour must match the word too
     expect(html).toContain('<td class="t-good">лучше базы');
     expect(html).toContain('<td class="t-warn">различить нельзя');
   });
 
   it('🔴 «сколько ещё репликаций» не превращается в «нужно R≈Infinity»', () => {
-    // разность ровно ноль лечится НЕ репликациями; дословный Infinity читается
-    // как «нужно очень много», то есть ровно наоборот
+    // a difference of exactly zero is NOT cured by replications; a literal Infinity reads
+    // as "a great many are needed", i.e. exactly the opposite
     expect(report.rows.find((r) => r.id === 'twin')!.replicationsNeeded).toBe(Infinity);
     expect(html).not.toContain('Infinity');
     expect(html).toContain('различать нечего ни при каком R');
@@ -268,15 +268,15 @@ describe('таблица печатает числа ИЗ отчёта, а не 
 
   it('потери — доля В ПРОЦЕНТАХ у каждой строки, и заметные потери подсвечены', () => {
     for (const r of report.rows) expect(html).toContain(`${(r.lossShare * 100).toFixed(1)}%`);
-    // ⚠ на сцене без потерь «доля» и «проценты» неразличимы (0.0% и там и там) —
-    // мутация «печатать долю вместо процентов» пережила бы замок
+    // ⚠ on a scene without losses a "share" and "percent" are indistinguishable (0.0% in both) —
+    // the mutation "print the share instead of percent" would survive the lock
     const lossy: ScenarioReport = {
       ...report,
       rows: report.rows.map((r) => (r.id === 'faster' ? { ...r, lossShare: 0.0731 } : r)),
     };
     const h = seen(view({ report: lossy }));
     expect(h).toContain('<td class="n t-warn">7.3%</td>');
-    expect(h).not.toContain('0.1%'); // это была бы доля, а не процент
+    expect(h).not.toContain('0.1%'); // that would be a share, not a percent
   });
 
   it('«не измерено» вместо NaN в ячейке среднего', () => {
@@ -298,10 +298,10 @@ describe('таблица печатает числа ИЗ отчёта, а не 
   it('вердикт ранжирования и цена множественности — на экране числами', () => {
     expect(html).toContain(report.ranking.verdict);
     expect(html).toContain(report.ranking.strictOrder ? '✅' : '⚠');
-    expect(report.ranking.strictOrder).toBe(false); // сцена реально без строгого порядка
+    expect(report.ranking.strictOrder).toBe(false); // the scene really has no strict order
     const m = report.comparison.multiplicity!;
     expect(html).toContain(`сравнений: ${m.comparisons}`);
-    // ОБА порога: без поправки и с ней — иначе цена поправки не видна
+    // BOTH thresholds: without the correction and with it — otherwise the price of the correction is not visible
     expect(html).toContain(`${m.criticalPlain.toFixed(3)} → <b>${m.criticalAdjusted.toFixed(3)}</b>`);
     expect(html).toContain(`(×${m.thresholdFactor.toFixed(3)})`);
     expect(html).toContain(`${(m.fwerUncorrected * 100).toFixed(1)}%`);
@@ -325,7 +325,7 @@ describe('таблица печатает числа ИЗ отчёта, а не 
   });
 });
 
-/* ═══════════════ 5. отчёт по ВСЕМ метрикам ═══════════════ */
+/* ═══════════════ 5. the report on ALL metrics ═══════════════ */
 
 describe('отчёт по всем метрикам: вердикт, знаменатели и бюджет', () => {
   const html = seen(view({ report: null, multi }));
@@ -341,14 +341,14 @@ describe('отчёт по всем метрикам: вердикт, знаме�
     expect(multi.verdicts.length).toBe(2 * 5);
     for (const v of multi.verdicts) {
       expect(html).toContain(v.metricLabel);
-      expect(html).toContain(`, ${v.unit}</span>`); // единица рядом с именем метрики
+      expect(html).toContain(`, ${v.unit}</span>`); // the unit next to the metric name
       expect(html).toContain(v.text);
       expect(v.text).toContain('знаменатель: ');
       /*
-       * ⚠ Δ и полуширина проверяются В ЯЧЕЙКЕ. Голый `toContain('−2.5302 ± 0.5558')`
-       * зеленел и с мутацией «всегда плюс», и с подменой полуширины на SE: ровно
-       * та же строка стоит в тексте вердикта абзацем ниже, и совпадение ловилось
-       * ТАМ. Замер: обе мутации пережили набор, пока в шаблоне не было <td>.
+       * ⚠ Δ and the half-width are checked IN THE CELL. A bare `toContain('−2.5302 ± 0.5558')`
+       * was green both with the "always plus" mutation and with the half-width swapped for the SE: exactly
+       * the same string stands in the verdict text a paragraph below, and the match was caught
+       * THERE. Measured: both mutations survived the suite while the pattern had no <td>.
        */
       const sign = v.diff >= 0 ? '+' : '−';
       expect(html).toContain(`<td class="n">${sign}${Math.abs(v.diff).toFixed(4)} ± ${v.half.toFixed(4)}</td>`);
@@ -359,7 +359,7 @@ describe('отчёт по всем метрикам: вердикт, знаме�
     expect(html).toContain('<b>S1 быстрее</b> против базы');
     expect(html).toContain('<b>копия базы</b> против базы');
     expect(html).toContain(multi.multiplicity.findings > 0 ? '✅' : '⚠');
-    expect(multi.multiplicity.findings).toBeGreaterThan(0); // сцена реально с находками
+    expect(multi.multiplicity.findings).toBeGreaterThan(0); // the scene really has findings
     expect(html).toContain(`${multi.multiplicity.criticalAdjusted.toFixed(3)}·SE парных разностей`);
   });
 
@@ -402,13 +402,13 @@ describe('отчёт по всем метрикам: вердикт, знаме�
   });
 });
 
-/* ═══════════════ 6. состояния без отчёта ═══════════════ */
+/* ═══════════════ 6. states without a report ═══════════════ */
 
 describe('состояния без чисел', () => {
   it('меньше двух снимков — сказано, чего не хватает', () => {
     const html = seen(view({ report: null, slots: [SLOTS[0]!] }));
     expect(html).toContain('нужно хотя бы два');
-    expect(html).toContain('disabled'); // кнопка сравнения недоступна
+    expect(html).toContain('disabled'); // the compare button is unavailable
   });
 
   it('во время счёта кнопки заняты и это написано', () => {
@@ -421,12 +421,12 @@ describe('состояния без чисел', () => {
   });
 });
 
-/* ═══════════════ 7. САМА ПАНЕЛЬ: проводка стор → View ═══════════════ */
+/* ═══════════════ 7. THE PANEL ITSELF: store → View wiring ═══════════════ */
 
 describe('🔴 Ф52 п.1: тело панели ИСПОЛНЯЕТСЯ тестом', () => {
   it('панель рендерится и берёт окно прогона ИЗ СТОРА', () => {
     const html = seen(renderToStaticMarkup(createElement(ScenarioCompare)));
-    // калькулятор 12.11: окно панели — окно прогона из стора (было своё 2000/22000)
+    // the panel window is the run window from the store (it used to have its own 2000/22000)
     expect(html).toContain(`Окно — как у прогона схемы: прогрев ${SANDBOX_DEFAULTS.warmup}, горизонт ${SANDBOX_DEFAULTS.horizon}`);
     expect(html).not.toContain('СВОЁ');
     expect(html).toContain('⚖ Сравнение сценариев');
@@ -436,9 +436,9 @@ describe('🔴 Ф52 п.1: тело панели ИСПОЛНЯЕТСЯ тест�
   it('панель берёт из стора и сид, и метрику, и состояние кнопок', () => {
     const html = renderToStaticMarkup(createElement(ScenarioCompare));
     expect(html).toContain(`Сид прогона: ${SANDBOX_DEFAULTS.seed}.`);
-    expect(html).toContain('<option value="leadP95" selected="">'); // метрика по умолчанию
-    expect(html).toContain('▶ сравнить (0)'); // не «считаю…»: счёт не идёт
-    expect(html).not.toContain('⛔'); // и ошибки на пустом месте нет
+    expect(html).toContain('<option value="leadP95" selected="">'); // the default metric
+    expect(html).toContain('▶ сравнить (0)'); // not "computing…": no computation is running
+    expect(html).not.toContain('⛔'); // and no error out of nowhere
   });
 
   it('без снимков панель не печатает ни таблицы, ни вердиктов', () => {
@@ -460,7 +460,7 @@ describe('UX-аудит 07.11: в Проектировщике абзац «ка
   });
 });
 
-/* ═══════════════ Д2: деньги в сравнении ═══════════════ */
+/* ═══════════════ money in the comparison ═══════════════ */
 
 describe('Д2: прибыль на экране — деньгами, условности — до чисел', () => {
   const MONEY_SPECS: ScenarioSpec[] = [

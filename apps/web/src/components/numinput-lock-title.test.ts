@@ -1,7 +1,7 @@
 /**
- * Б-414: числовые поля (`NumInput`), выключенные в СТОП-фазе диагноза, — с подписью причины у самого поля
- * (как кнопки через `lockAttrs`), а не только строкой над панелью. Поле, выключенное по другой причине вне СТОП,
- * подписи замка не несёт; включённое под замком (не правка сети) — тоже.
+ * Number fields (`NumInput`) disabled in the STOP phase of a diagnosis carry the reason label at the field itself
+ * (like buttons through `lockAttrs`), not only as a line above the panel. A field disabled for another reason outside STOP
+ * carries no lock label; one enabled under the lock (not a network edit) — neither.
  */
 import { describe, expect, it } from 'vitest';
 import React from 'react';
@@ -31,7 +31,7 @@ describe('Б-414: выключенное в СТОП числовое поле �
     const nums = inputs(html).filter((t) => t.includes('inputMode=') && t.includes('disabled=""'));
     expect(nums.length).toBeGreaterThan(0);
     for (const t of nums) expect(t).toContain(`title="${NET_EDIT_LOCK_TITLE}"`);
-    // без замка — подписи замка нет нигде
+    // without the lock — no lock label anywhere
     expect(render(React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked: false }), false)).not.toContain(NET_EDIT_LOCK_TITLE);
   });
 });

@@ -1,24 +1,24 @@
 /**
- * Ф52 п.1: ПРОВОДКА ТАБЛИЦЫ РЕЗУЛЬТАТА.
+ * WIRING OF THE RESULT TABLE.
  *
- * ЗАМЕР БАЗЫ (перед этим файлом): `throw new Error('МУТАНТ')` вставлен в тела
- * шести панелей, прогнан ВЕСЬ набор — 158 файлов / 3325 тестов. Упал ровно один
- * файл: `ExperimentPanel` (он заперт `experiment-journal-store.test.ts`).
- * `ResultsView` мутанта ПЕРЕЖИЛ: компонент не исполнялся ничем.
+ * BASELINE MEASUREMENT (before this file): a `throw` was inserted into the bodies
+ * of six panels and the WHOLE suite was run — 158 files / 3325 tests. Exactly one
+ * file failed: `ExperimentPanel` (it is locked by `experiment-journal-store.test.ts`).
+ * `ResultsView` SURVIVED the mutant: nothing executed the component.
  *
- * Это третий круг одной и той же ошибки. Ф51 чинила ЭКРАННЫЕ дефекты — «колонка
- * обслужено пуста», «пометка ⚠ мало не рисуется никогда», «признак scarce не
- * печатается» — а замок каждый раз ставился на слой ПОД экраном: на чистую
- * функцию, которую панель может и не позвать. Разметку вынесли в чистую
- * `ResultsView`, но запереть её рендером не успели.
+ * This is the third round of the same mistake. SCREEN defects were fixed — "the served
+ * column is empty", "the ⚠ few mark is never drawn", "the scarce flag is not
+ * printed" — and each time the lock was put on the layer BELOW the screen: on a pure
+ * function the panel may never call. The markup was moved into the pure
+ * `ResultsView`, but it was not locked by a render in time.
  *
- * Все числа здесь — из НАСТОЯЩИХ прогонов стора, а не литералы: подделка
- * проверяла бы подделку. Сцену скудости берём ту же, на которой ревью Ф51
- * поймало «✅ готов по нулю наблюдений» (λ мало, окно короткое).
+ * All numbers here come from REAL store runs, not literals: a fake
+ * would check a fake. The scarcity scene is the one where a review
+ * caught "✅ ready on zero observations" (λ small, a short window).
  *
- * JSX не пишется намеренно: раннер собирает только `*.test.ts`
- * (`vitest.config.ts`), файл с `.tsx` не запустился бы вовсе — «пруф»
- * существовал бы, ни разу не исполнившись.
+ * JSX is not written on purpose: the runner collects only `*.test.ts`
+ * (`vitest.config.ts`), a `.tsx` file would not run at all — the "proof"
+ * would exist without ever having executed.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createElement } from 'react';
@@ -36,12 +36,12 @@ function render(result: SandboxRunResult, origin: { sloP95: number } | null = nu
   return renderToStaticMarkup(createElement(ResultsView, { result, origin }));
 }
 
-/** Число в ЯЧЕЙКЕ, а не где-то в тексте: `>5571<`. */
+/** A number in a CELL, not somewhere in the text: `>5571<`. */
 function cell(value: string): RegExp {
   return new RegExp(`>${value.replace(/[.\\+*?[^\]$(){}=!<>|:#-]/g, '\\$&')}<`);
 }
 
-/** Прогон дефолтной сети — наблюдений много. */
+/** A run of the default network — many observations. */
 async function runFull(): Promise<SandboxRunResult> {
   S().reset();
   useSandboxStore.setState({
@@ -51,7 +51,7 @@ async function runFull(): Promise<SandboxRunResult> {
   return S().result!;
 }
 
-/** Прогон, в котором мерить почти не на чем (сцена ревью HIGH-4). */
+/** A run with almost nothing to measure on. */
 async function runScarce(lambda: number): Promise<SandboxRunResult> {
   S().reset();
   S().setSource({ lambda });
@@ -93,7 +93,7 @@ describe('🔴 колонка «обслужено» — знаменатель 
   it('заголовок колонки есть, и в ячейке стоит ЧИСЛО ИЗ РЕЗУЛЬТАТА', () => {
     const html = render(full);
     expect(html).toContain('обслужено');
-    // не «какое-то число», а ровно то, что вернул движок
+    // not "some number" but exactly what the engine returned
     expect(html).toMatch(cell(fmtMetric(full.perStation[0].served, 0)));
   });
 
@@ -127,7 +127,7 @@ describe('🔴 признак скудости печатается НАД чи�
     const html = render(fewPerRep);
     expect(html).toContain('средние ПО РЕПЛИКАМ');
     expect(html).toContain('ОБЪЕДИНЁННОЙ выборке');
-    // один приговор всему экрану был бы ложью — этих слов тут быть не должно
+    // one verdict for the whole screen would be a lie — these words must not be here
     expect(html).not.toContain('Мерить не на чем');
   });
 
@@ -147,8 +147,8 @@ describe('🔴 два p95 живут под РАЗНЫМИ именами', () =
   });
 
   it('это РАЗНЫЕ величины — иначе разводить их было бы не за чем', () => {
-    // если движок вдруг начнёт возвращать одно и то же, различение имён
-    // потеряет смысл и об этом надо узнать от теста, а не от человека
+    // if the engine ever starts returning the same value, telling the names apart
+    // loses its meaning, and a test must say so, not a person
     expect(full.leadP95).not.toBe(full.leadDist.p95);
   });
 });
@@ -169,19 +169,19 @@ describe('🔴 «НЕ критерий сдачи» — только когда 
 });
 
 /**
- * ⚠ ГРАНИЦА ЭТОГО ФАЙЛА, ЗАМЕРЕННАЯ, А НЕ ПРЕДПОЛОЖЕННАЯ.
+ * ⚠ THE LIMIT OF THIS FILE — MEASURED, NOT ASSUMED.
  *
- * Сначала здесь стоял замок «обёртка отдаёт View ЖИВОЙ результат из стора».
- * Он упал: после настоящего прогона (`served = 5571`) разметка `ResultsTable`
- * остаётся ПУСТОЙ строкой. Причина не в проводке — zustand на серверном рендере
- * отдаёт `useSyncExternalStore` НАЧАЛЬНОЕ состояние как серверный снимок, и
- * `result` там `null` всегда. То же наблюдение записано в шапке
- * `distribution-panel.test.ts`; здесь оно воспроизведено числом.
+ * At first a lock "the wrapper gives the View a LIVE result from the store" stood here.
+ * It failed: after a real run (`served = 5571`) the `ResultsTable` markup
+ * stays an EMPTY string. The cause is not the wiring — on a server render zustand
+ * gives `useSyncExternalStore` the INITIAL state as the server snapshot, and
+ * `result` there is always `null`. The same observation is recorded in the header of
+ * `distribution-panel.test.ts`; here it is reproduced with a number.
  *
- * Отсюда предел: сквозную передачу «стор → View» этим приёмом проверить НЕЛЬЗЯ.
- * Заперт факт, что тело обёртки ИСПОЛНЯЕТСЯ (мутация `throw` в нём падает) и
- * что при пустом сторе она молчит, а не рисует пустую таблицу. Всё, что видно
- * пользователю с числами, заперто выше — прямым рендером `ResultsView`.
+ * Hence the limit: the end-to-end "store → View" hand-over CANNOT be checked this way.
+ * What is locked: the wrapper body EXECUTES (a `throw` mutation in it fails) and
+ * with an empty store it stays silent rather than drawing an empty table. Everything the
+ * user sees with numbers is locked above — by a direct render of `ResultsView`.
  */
 describe('проводка стор → View: что этим приёмом проверяемо', () => {
   it('обёртка молчит, пока результата нет (а не падает и не рисует пустую таблицу)', () => {
@@ -192,10 +192,10 @@ describe('проводка стор → View: что этим приёмом п�
 
   it('🔴 замер границы: даже после настоящего прогона серверный снимок — начальный', async () => {
     const r = await runFull();
-    expect(r.perStation[0].served).toBeGreaterThan(STATION_TAIL_MIN); // прогон настоящий
-    // и всё же обёртка пуста — поэтому числа заперты прямым рендером View,
-    // а не через неё; если это когда-нибудь изменится, тест обязан упасть и
-    // заставить снять оговорку
+    expect(r.perStation[0].served).toBeGreaterThan(STATION_TAIL_MIN); // the run is real
+    // and still the wrapper is empty — so the numbers are locked by a direct render of the View,
+    // not through it; if this ever changes, the test must fail and
+    // force the caveat to be removed
     expect(renderToStaticMarkup(createElement(ResultsTable))).toBe('');
   }, 120_000);
 });

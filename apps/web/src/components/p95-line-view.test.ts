@@ -1,20 +1,20 @@
 /**
- * ЭКРАННЫЙ ЗАМОК НА ИНТЕРВАЛ (аудит 15.09 + независимое ревью).
+ * SCREEN LOCK ON THE INTERVAL.
  *
- * Считать интервал и не показать его — то же самое, что не считать. В этом
- * проекте так уже было: `task-graph::layout` умел рисовать дорогу, тест был
- * зелёным, а компонент лежал несмонтированным.
+ * Computing an interval and not showing it is the same as not computing it. This
+ * project has seen it: `task-graph::layout` could draw a road, the test was
+ * green, and the component lay unmounted.
  *
- * 🔴 Ревью нашло здесь ДВЕ дыры сразу.
+ * Two holes were found here at once.
  *
- * 1. Числа репликаций и уровня «95 %» на экране НЕ БЫЛО — они стояли в атрибуте
- *    `title`, то есть под мышью. Правило проекта: подсказка при наведении — не
- *    текст на экране. Коммит при этом утверждал обратное.
- * 2. Мутация «спрятать интервал в `<span hidden style={{display:'none'}}>`»
- *    пережила ВСЕ ПЯТЬ прежних тестов: `visibleText` резал `<details>` и
- *    атрибуты, но был слеп к `hidden`/`display:none`. Инструмент починен
- *    (`stripHidden`), и на него здесь стоит ОТДЕЛЬНЫЙ замок — иначе экранные
- *    проверки снова опирались бы на инструмент, который никто не стережёт.
+ * 1. The replication count and the "95 %" level were NOT on screen — they stood in the
+ *    `title` attribute, i.e. under the mouse. Project rule: a hover hint is not
+ *    on-screen text.
+ * 2. The mutation "hide the interval in `<span hidden style={{display:'none'}}>`"
+ *    survived ALL FIVE earlier tests: `visibleText` cut `<details>` and
+ *    attributes but was blind to `hidden`/`display:none`. The tool is fixed
+ *    (`stripHidden`), and it has a SEPARATE lock here — otherwise the screen
+ *    checks would again rest on a tool nobody guards.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -55,10 +55,10 @@ describe('строка вердикта показывает интервал, �
     expect(t).toContain('95 %');
     expect(t).toContain('12 репликациям');
     /*
-     * «Номинальные» — не украшение. Замер покрытия на тяжёлом хвосте
-     * (`p95-interval.test.ts`) даёт 86…88 % при R=8 даже по собственной цели
-     * интервала, а по стационарной истине при R=100 — 60 %. Обещать с экрана
-     * ровно 95 % значило бы врать числом.
+     * "Nominal" is not decoration. The coverage measurement on a heavy tail
+     * (`p95-interval.test.ts`) gives 86…88 % at R=8 even against the interval's own
+     * target, and against the stationary truth at R=100 — 60 %. Promising exactly
+     * 95 % from the screen would be lying with a number.
      */
     expect(t).toContain('номинальные');
   });
@@ -76,10 +76,10 @@ describe('строка вердикта показывает интервал, �
   });
 
   /*
-   * 🔴 Симметрия оговорки. Прежнее условие (`hi > slo && p95 <= slo`) выдавало её
-   * только «прошедшим»: сцена «точка ВЫШЕ SLO, но интервал накрывает SLO» молчала,
-   * хотя «не прошли» там ровно так же не доказано. Прежний тест этого не ловил,
-   * потому что брал интервал ЦЕЛИКОМ выше SLO — то есть сцену, где решено.
+   * Symmetry of the caveat. The earlier condition (`hi > slo && p95 <= slo`) gave it
+   * only to those that "passed": the scene "the point is ABOVE the SLO but the interval covers the SLO" was silent,
+   * though "did not pass" is just as unproven there. The earlier test did not catch it
+   * because it took an interval WHOLLY above the SLO — i.e. a scene where it is decided.
    */
   it('🔴 точка ВЫШЕ SLO, но интервал накрывает SLO — оговорка тоже обязана быть', () => {
     const t = screen({ ...base, pass: false, p95: 11.0, p95Ci: { lo: 9.0, hi: 13.0 }, slo: 10 });
@@ -105,8 +105,8 @@ describe('строка вердикта показывает интервал, �
 });
 
 /*
- * ДЕГРАДАЦИИ НА ЭКРАНЕ: воспроизведены ревьюером рендером и доезжали до человека
- * молча — «[NaN; NaN]», отрицательная нижняя граница, `p95 NaN`.
+ * DEGRADATIONS ON SCREEN: reproduced by a render, and they reached the person
+ * silently — "[NaN; NaN]", a negative lower bound, `p95 NaN`.
  */
 describe('мало данных — сказано словами, а не показано как число', () => {
   it('🔴 интервала нет (R=1): вместо «[NaN; NaN]» написано, что его нет', () => {
@@ -134,9 +134,9 @@ describe('мало данных — сказано словами, а не по�
 });
 
 /*
- * ЗАМОК НА САМ ИНСТРУМЕНТ. Без него экранные проверки выше опираются на
- * `visibleText`, про который ревью показало, что он врал: мутация «спрятать
- * интервал» прошла мимо всех пяти тестов.
+ * A LOCK ON THE TOOL ITSELF. Without it the screen checks above rest on
+ * `visibleText`, which was shown to lie: the mutation "hide the
+ * interval" passed all five tests.
  */
 describe('visibleText не считает видимым то, что спрятано', () => {
   it('🔴 `hidden` и `display:none` вырезаются вместе с содержимым', () => {
@@ -170,7 +170,7 @@ describe('visibleText не считает видимым то, что спрят
   });
 });
 
-/** разметка вокруг тегов даёт лишние пробелы — сверяем по схлопнутым */
+/** the markup around tags gives extra spaces — compare on collapsed ones */
 const flat = (s: RunSummary): string => screen(s).replace(/\s+/g, ' ');
 
 describe('🔴 строка вердикта называет потери (проверка 17.09)', () => {

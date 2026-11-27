@@ -1,17 +1,17 @@
 /**
- * Ф51-Б2 (ревью-2, LOW-12): ПРОВОДКА ПАНЕЛИ ПРОГРЕВА.
+ * WIRING OF THE WARM-UP PANEL.
  *
- * Ревьюер вставил `throw new Error('МУТАНТ')` в тела `RunLengthPanel`,
- * `SensitivityPanel` и `RunExportPanel` — полный набор из 3260 тестов дал ТОТ ЖЕ
- * результат и ни одного упоминания: компоненты не исполнялись ничем. Решение
- * кнопки жило в чистом `warmup-apply.ts` и было заперто мутациями, но то, что
- * панель это решение ЗОВЁТ и печатает его числа, не проверялось.
+ * A `throw` was inserted into the bodies of `RunLengthPanel`,
+ * `SensitivityPanel` and `RunExportPanel` — the full suite of 3260 tests gave THE SAME
+ * result and not a single mention: nothing executed the components. The button's
+ * decision lived in the pure `warmup-apply.ts` and was locked by mutations, but that
+ * the panel CALLS this decision and prints its numbers was not checked.
  *
- * Здесь рендерится чистая `WarmupDiagnosisView` (`renderToStaticMarkup`,
- * окружение `node`) — тот же приём, что у `BalanceView` и `DistributionView`.
- * JSX в тесте не пишется намеренно: раннер собирает только `*.test.ts`, и файл
- * с `.tsx` просто не запустился бы — «пруф» существовал бы, ни разу не
- * исполнившись.
+ * Here the pure `WarmupDiagnosisView` is rendered (`renderToStaticMarkup`,
+ * the `node` environment) — the same technique as `BalanceView` and `DistributionView`.
+ * JSX is not written in the test on purpose: the runner collects only `*.test.ts`, and a
+ * `.tsx` file would simply not run — the "proof" would exist without ever
+ * having executed.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
@@ -28,8 +28,8 @@ function diag(patch: Partial<WarmupDiagnosis>): WarmupDiagnosis {
     mserTime: 2_850,
     welchTime: 2_100,
     agree: true,
-    // вложенные отчёты методов — из НАСТОЯЩИХ функций, а не выдуманные литералы:
-    // панель печатает их вердикты дословно, и подделка проверяла бы подделку
+    // the nested method reports come from REAL functions, not invented literals:
+    // the panel prints their verdicts verbatim, and a fake would check a fake
     mser: mser([]),
     welch: welchTruncation([]),
     lines: ['строка разбора один', 'строка разбора два'],
@@ -40,7 +40,7 @@ function diag(patch: Partial<WarmupDiagnosis>): WarmupDiagnosis {
 
 const CURRENT = { warmup: 1_000, horizon: 8_000 };
 
-/** Рендер панели ровно так, как её собирает `RunLengthPanel`. */
+/** Renders the panel exactly as `RunLengthPanel` assembles it. */
 function render(d: WarmupDiagnosis, current = CURRENT, running = false): string {
   const plan = planWarmupApply(d, current);
   return renderToStaticMarkup(createElement(WarmupDiagnosisView, {
@@ -58,20 +58,20 @@ describe('проводка: панель печатает числа ИЗ мод
     const html = render(diag({}));
     expect(html).toContain('Применить прогрев 2850');
     expect(html).toContain('окно наблюдения 7000');
-    expect(html).toContain('9850'); // новый горизонт — тот же, что вернул модуль
+    expect(html).toContain('9850'); // the new horizon is the one the module returned
   });
 
   it('🔴 «задано» берётся из ЖИВОГО прогрева, а не из снимка диагностики', () => {
-    // снимок говорит «задано 1000», а в прогоне уже 2850 — экран обязан
-    // показывать второе, иначе он спорит сам с собой (MED-5 круга 3)
+    // the snapshot says "set 1000", while the run already has 2850 — the screen must
+    // show the latter, otherwise it argues with itself
     const html = render(diag({}), { warmup: 2_850, horizon: 9_850 });
     expect(html).toContain('задано ');
-    // ⚠ подстрока «задано 1000» НЕ РАБОТАЕТ как проверка: между словом и числом
-    //   стоит <span>, и такой строки нет ни в честной разметке, ни в мутантской
-    //   (мутация «печатать снимок» её пережила). Проверяем ЧИСЛО В ЯЧЕЙКЕ.
+    // ⚠ the substring "set 1000" DOES NOT WORK as a check: between the word and the number
+    //   stands a <span>, and no such string exists in the honest markup or in the mutant one
+    //   (the mutation "print the snapshot" survived it). We check the NUMBER IN THE CELL.
     expect(html).toMatch(/>2850</);
-    expect(html).not.toMatch(/>1000</); // снимок диагностики на экран не попадает
-    expect(html).toContain('1.0×'); // отношение пересчитано по живому числу
+    expect(html).not.toMatch(/>1000</); // the diagnosis snapshot does not reach the screen
+    expect(html).toContain('1.0×'); // the ratio is recomputed from the live number
   });
 
   it('🔴 при «на режим не вышла» кнопки НЕТ, но причина названа', () => {
