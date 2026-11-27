@@ -3,15 +3,15 @@ import { REF_PRINCIPLES } from '@ops/tasks';
 import { detectRules, expectedFalseAlarmRate, arlShewhart } from '@ops/analytic';
 
 /**
- * Ф30: СВЯЗКА «корпус ↔ движок».
+ * THE "corpus ↔ engine" LINK.
  *
- * Баг, найденный аудитом, жил именно в зазоре: справочник учил правилу «три из
- * четырёх за 2 сигма», а реализация (когда её написали) считает «две из трёх» —
- * и ничто их не сверяло. Текст и код могут расходиться сколько угодно, пока
- * никто не заставит их отвечать на один и тот же вопрос.
+ * A bug found by an audit lived exactly in this gap: the reference taught the
+ * rule "three of four beyond 2 sigma", while the implementation (once written)
+ * counts "two of three" — and nothing cross-checked them. Text and code can
+ * diverge indefinitely until something forces them to answer the same question.
  *
- * Здесь заставляем: пороги, названные в справочнике, обязаны быть теми же, что
- * срабатывают в `detectRules`.
+ * Here we force them: the thresholds named in the reference must be the same
+ * ones that fire in `detectRules`.
  */
 const wheeler = (): string => {
   const p = REF_PRINCIPLES.find((x) => x.id === 'p-wheeler-detection-rules');
@@ -23,12 +23,12 @@ describe('Ф30: справочник и движок говорят ОДНО И 
   it('«две из трёх за 2σ»: корпус называет порог — движок его и применяет', () => {
     expect(wheeler()).toContain('Две из трёх подряд');
     const limits = { center: 0, sigma: 1 };
-    // ровно две из трёх за 2σ с одной стороны → сигнал
+    // exactly two of three beyond 2σ on one side → a signal
     expect(detectRules([2.5, 0, 2.6], limits, ['twoOfThree2sigma'])).toHaveLength(1);
-    // одна из трёх → не сигнал: порог именно «две», а не «любая»
+    // one of three → no signal: the threshold is "two", not "any"
     expect(detectRules([2.5, 0, 1.9], limits, ['twoOfThree2sigma'])).toHaveLength(0);
-    // «три из четырёх» (прежняя ошибка корпуса) НЕ является правилом:
-    // три точки за 2σ в окне из четырёх без двух ПОДРЯД-в-тройке не ловятся
+    // "three of four" (the former corpus error) is NOT a rule:
+    // three points beyond 2σ in a window of four, without two of them inside one triple, are not caught
     expect(detectRules([2.5, 0, 1.0, 2.6], limits, ['twoOfThree2sigma'])).toHaveLength(0);
   });
 
@@ -48,7 +48,7 @@ describe('Ф30: справочник и движок говорят ОДНО И 
 
   it('«вне 3σ»: порог корпуса совпадает с ARL, который считает движок', () => {
     expect(wheeler()).toContain('вне 3-сигма');
-    // 1/ARL(0) для правила 3σ обязано совпасть с частотой ложных тревог этого правила
+    // 1/ARL(0) for the 3σ rule must equal the false-alarm rate of that rule
     expect(expectedFalseAlarmRate(['beyond3sigma'])).toBeCloseTo(1 / arlShewhart(0), 12);
   });
 

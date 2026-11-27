@@ -1,7 +1,7 @@
 import type { NetworkCfg, NodeCfg } from '@ops/core';
 import type { Task, Config } from '@ops/tasks';
 
-/** Полный конфиг из решаемых переменных: fixed-станции ставятся в min. */
+/** Full config from the decision variables: fixed stations are set to min. */
 export function fullConfig(task: Task, partial?: Partial<Config>): Config {
   const servers: Record<string, number> = {};
   const buffer: Record<string, number> = {};
@@ -12,7 +12,7 @@ export function fullConfig(task: Task, partial?: Partial<Config>): Config {
   return { servers, buffer };
 }
 
-/** Стоимость конфигурации: серверы + буферы. */
+/** Configuration cost: servers + buffers. */
 export function configCost(task: Task, config: Config): number {
   let cost = 0;
   for (const st of task.stations) {
@@ -23,9 +23,10 @@ export function configCost(task: Task, config: Config): number {
 }
 
 /**
- * Ребро задачи → ребро движка. Политика повторов переносится ЯВНО: собирать её
- * россыпью в двух местах (станции и дороги) — приглашение забыть одно из них,
- * а забытый повтор выглядит как «надёжность работает», пока не посчитаешь DLQ.
+ * Task edge → engine edge. The retry policy is carried over EXPLICITLY:
+ * assembling it piecemeal in two places (stations and transits) is an invitation
+ * to forget one of them, and a forgotten retry looks like "reliability works"
+ * until you count the DLQ.
  */
 function edgeOf(e: { to: string; prob: number; retry?: { maxAttempts: number; backoffMean: number; dlq: string } }):
 { to: string; prob: number; retry?: { maxAttempts: number; dlq: string; backoff?: { kind: 'const'; delay: number } } } {
@@ -38,7 +39,7 @@ function edgeOf(e: { to: string; prob: number; retry?: { maxAttempts: number; ba
   return { to: e.to, prob: e.prob, retry: policy };
 }
 
-/** TaskDSL + Config → исполняемая сеть DES. */
+/** TaskDSL + Config → an executable DES network. */
 export function buildNetwork(task: Task, config: Config): NetworkCfg {
   const stationIds = new Set(task.stations.map((s) => s.id));
   const nodes: NodeCfg[] = [
@@ -51,42 +52,44 @@ export function buildNetwork(task: Task, config: Config): NetworkCfg {
   ];
 
   /**
-   * Ф54-tr: узлы-задержки — полноправная часть сети задачи. Без этого набора
-   * дорога, названная в постановке, не появлялась бы в прогоне вовсе, а её
-   * цель считалась бы СТОКОМ: заявки исчезали бы на въезде, и время цикла
-   * выглядело бы коротким.
+   * Delay nodes are a full part of the task network. Without this set a transit
+   * named in the task statement would not appear in the run at all, and its
+   * target would count as a SINK: requests would vanish on entry and cycle time
+   * would look short.
    */
   const transitIds = new Set((task.transits ?? []).map((t) => t.id));
   /*
-   * Ф54-fj: расщепитель и барьер — тоже узлы сети. Не включить их в «известные»
-   * значит объявить их СТОКАМИ: заявка, посланная на расщепление, выходила бы
-   * из системы, время цикла оказалось бы коротким, а ветвей не было бы вовсе.
+   * The fork and the join barrier are network nodes too. Leaving them out of the
+   * "known" set would declare them SINKS: a request sent to a fork would leave
+   * the system, cycle time would come out short, and there would be no branches
+   * at all.
    */
   const forkIds = new Set((task.forks ?? []).map((f) => f.id));
   const joinIds = new Set((task.joins ?? []).map((j) => j.id));
   const known = new Set([...stationIds, ...transitIds, ...forkIds, ...joinIds]);
 
   /**
-   * Ф54-rt: мёртвые очереди. Узел, названный в `retry.dlq`, обязан появиться в
-   * сети как `kind:'dlq'`, а не как обычный сток: иначе исчерпавшие попытки
-   * уходили бы в общий выход и считались БЛАГОПОЛУЧНО ОБСЛУЖЕННЫМИ — потеря,
-   * неотличимая от успеха, ровно тот вид вранья, против которого стоит DLQ.
+   * Dead-letter queues. A node named in `retry.dlq` must appear in the network as
+   * `kind:'dlq'`, not as an ordinary sink: otherwise requests that exhausted
+   * their attempts would go to the common exit and count as SUCCESSFULLY SERVED —
+   * a loss indistinguishable from success, exactly the kind of lie a DLQ exists
+   * to prevent.
    */
   const dlqIds = new Set<string>();
   for (const st of task.stations) {
     for (const e of st.out) if (e.retry) dlqIds.add(e.retry.dlq);
   }
   /*
-   * 🔴 Сбор dlq с рёбер ДОРОГ убран: `validateTask` такие задачи отвергает
-   * (движок повторы на выходе дороги не исполняет), поэтому ветка недостижима.
-   * Второе независимое ревью показало это мутацией: «снять» пережила ВЕСЬ набор
-   * из 3809 тестов. Код, который не ломается ничем, ничего и не держит.
+   * DLQs are not collected from TRANSIT edges: `validateTask` rejects such tasks
+   * (the engine does not execute retries on a transit exit), so that branch would
+   * be unreachable. Mutation testing showed it: removing it survived the ENTIRE
+   * test suite. Code that nothing can break holds nothing.
    */
   /*
-   * Строка «добавить dlq в известные» здесь НЕ НУЖНА и потому не стоит: мёртвая
-   * очередь не бывает целью обычного ребра (`validateTask` это запрещает), а
-   * значит в детекцию стоков она не попадает. Мутация, снимавшая такую строку,
-   * выживала — верный признак кода, который ничего не держит.
+   * An "add dlq to the known set" line is NOT needed here and so is absent: a
+   * dead-letter queue is never the target of an ordinary edge (`validateTask`
+   * forbids it), so it never enters sink detection. A mutation removing such a
+   * line survived — a sure sign of code that holds nothing.
    */
 
   const sinks = new Set<string>();
@@ -104,8 +107,8 @@ export function buildNetwork(task: Task, config: Config): NetworkCfg {
     for (const e of st.out) if (!known.has(e.to)) sinks.add(e.to);
   }
   for (const tr of task.transits ?? []) {
-    /* Форма времени берётся тем же семейством, что у станции (лог-нормаль по
-       среднему и cv), чтобы `cv` значил во всей модели одно и то же. */
+    /* The time shape uses the same family as a station (log-normal by mean and
+       cv), so that `cv` means the same thing across the whole model. */
     nodes.push({
       id: tr.id,
       kind: 'transit',

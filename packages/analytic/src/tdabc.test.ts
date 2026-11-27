@@ -16,13 +16,13 @@ function lcg(seed: number): () => number {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
- * ЯКОРЬ: Kaplan R. S., Anderson S. R., «Time-Driven Activity-Based Costing»,
- * HBS Working Paper 04-045, pp. 4, 6–9. Первоисточник прочитан ДОСЛОВНО
- * (PDF hbs.edu), а не по вторичному пересказу.
+ * ANCHOR: Kaplan R. S., Anderson S. R., "Time-Driven Activity-Based Costing",
+ * HBS Working Paper 04-045, pp. 4, 6–9. The primary source was read VERBATIM
+ * (PDF from hbs.edu), not through a secondary retelling.
  * ═══════════════════════════════════════════════════════════════════════ */
 
-const KA_COST = 560_000; // $ за квартал
-const KA_CAPACITY = 700_000; // минут практической мощности
+const KA_COST = 560_000; // $ per quarter
+const KA_CAPACITY = 700_000; // minutes of practical capacity
 const KA_ACTIVITIES: TdabcActivity[] = [
   { name: 'handle customer order', unitTime: 40, quantity: 9_800 },
   { name: 'process customer complaint', unitTime: 220, quantity: 280 },
@@ -37,8 +37,8 @@ describe('Ф36: TDABC-якорь Kaplan & Anderson — сверен с перв�
 
   it('практическая мощность = 80% теоретической: 31680 мин/квартал → 25344 (в статье округлено до 25000)', () => {
     expect(practicalCapacity(31_680, 0.8)).toBeCloseTo(25_344, 9);
-    // 28 сотрудников × 25344 = 709 632; статья округляет до «about 700,000» —
-    // якорь 700 000 верен ТОЛЬКО как округление, и пинить его как точное произведение нельзя
+    // 28 employees × 25344 = 709 632; the paper rounds to "about 700,000" —
+    // the 700 000 anchor is valid ONLY as a rounding and must not be pinned as the exact product
     expect(28 * practicalCapacity(31_680, 0.8)).toBeCloseTo(709_632, 6);
     expect(Math.abs(709_632 - KA_CAPACITY) / KA_CAPACITY).toBeLessThan(0.014);
   });
@@ -48,7 +48,7 @@ describe('Ф36: TDABC-якорь Kaplan & Anderson — сверен с перв�
     expect(rep.lines.map((l) => l.driverRate)).toEqual([
       expect.closeTo(32, 9), expect.closeTo(176, 9), expect.closeTo(200, 9),
     ]);
-    // независимо, литерально
+    // independently, literally
     expect(rep.lines[0]!.driverRate).toBeCloseTo(40 * 0.8, 12);
     expect(rep.lines[1]!.driverRate).toBeCloseTo(220 * 0.8, 12);
     expect(rep.lines[2]!.driverRate).toBeCloseTo(250 * 0.8, 12);
@@ -78,7 +78,7 @@ describe('Ф36: TDABC-якорь Kaplan & Anderson — сверен с перв�
   });
 
   it('«впятеро другие» числа дают ТЕ ЖЕ произведения — вот почему сошедшаяся реконструкция не пруф', () => {
-    // опровергнутая редакция: 8/44/50 мин при объёмах 49000/1400/2500
+    // the disproved version: 8/44/50 min at volumes 49000/1400/2500
     const disproved: TdabcActivity[] = [
       { name: 'handle customer order', unitTime: 8, quantity: 49_000 },
       { name: 'process customer complaint', unitTime: 44, quantity: 1_400 },
@@ -86,10 +86,10 @@ describe('Ф36: TDABC-якорь Kaplan & Anderson — сверен с перв�
     ];
     const wrong = tdabcReport(KA_COST, KA_CAPACITY, disproved);
     const right = tdabcReport(KA_COST, KA_CAPACITY, KA_ACTIVITIES);
-    // итоги СОВПАДАЮТ до минуты и до цента…
+    // the totals MATCH to the minute and to the cent…
     expect(wrong.usedMinutes).toBe(right.usedMinutes);
     expect(wrong.unusedCost).toBeCloseTo(right.unusedCost, 6);
-    // …а ставки драйверов расходятся ровно впятеро — то есть проверять надо КАЖДОЕ число
+    // …while the driver rates differ by exactly a factor of five — so EVERY number must be checked
     expect(wrong.lines[0]!.driverRate * 5).toBeCloseTo(right.lines[0]!.driverRate, 9);
   });
 });
@@ -107,7 +107,7 @@ describe('Ф36: ABC размазывает простой — и это тожд
     expect(abc[0]!.driverRate).toBeCloseTo(40, 9);
     expect(abc[1]!.driverRate).toBeCloseTo(200, 9);
     expect(abc[2]!.driverRate).toBeCloseTo(224, 9);
-    // весь расход распределён — строки «простой» в этой модели физически нет
+    // the whole cost is allocated — this model physically has no "idle" line
     expect(abc.reduce((s, l) => s + l.assignedCost, 0)).toBeCloseTo(KA_COST, 6);
   });
 
@@ -119,7 +119,7 @@ describe('Ф36: ABC размазывает простой — и это тожд
     ]);
     const rep = tdabcReport(KA_COST, KA_CAPACITY, KA_ACTIVITIES);
     const sm = smearedIdleCost(abc, rep);
-    // независимо, литерально: (40−32)×9800 + (200−176)×280 + (224−200)×500
+    // independently, literally: (40−32)×9800 + (200−176)×280 + (224−200)×500
     expect(sm.perActivity[0]!.smeared).toBeCloseTo(78_400, 6);
     expect(sm.perActivity[1]!.smeared).toBeCloseTo(6_720, 6);
     expect(sm.perActivity[2]!.smeared).toBeCloseTo(12_000, 6);
@@ -166,7 +166,7 @@ describe('Ф36: перегруз показывается так же честн
 
   it('ставка считается от ПРАКТИЧЕСКОЙ мощности, а не от фактического потребления', () => {
     const rep = tdabcReport(100_000, 10_000, [{ name: 'x', unitTime: 1, quantity: 5_000 }]);
-    expect(rep.capacityCostRate).toBeCloseTo(10, 12); // 100000/10000, НЕ 100000/5000 = 20
+    expect(rep.capacityCostRate).toBeCloseTo(10, 12); // 100000/10000, NOT 100000/5000 = 20
     expect(rep.unusedCost).toBeCloseTo(50_000, 6);
   });
 
@@ -223,7 +223,7 @@ describe('Ф36: АНТИ-ГЕЙМИНГ «взять максимум серве
     for (const c of [1, 2, 4, 8]) {
       const b = stationCostBreakdown(c, 5_000, 10_000, busy);
       expect(b.idleCost).toBeGreaterThan(prev.idle);
-      expect(b.utilization).toBeLessThan(prev.util); // ρ падает — и это выглядит как «улучшение»
+      expect(b.utilization).toBeLessThan(prev.util); // ρ drops — and that looks like an "improvement"
       expect(b.absorbedCost + b.idleCost).toBeCloseTo(b.totalCost, 6);
       prev.idle = b.idleCost;
       prev.util = b.utilization;
@@ -249,7 +249,7 @@ describe('Ф36: АНТИ-ГЕЙМИНГ «взять максимум серве
 
 const X: ConstrainedProduct = { name: 'X', price: 150, materialCost: 40, constraintTimePerUnit: 2 };
 const Y: ConstrainedProduct = { name: 'Y', price: 80, materialCost: 20, constraintTimePerUnit: 1 };
-const CAPACITY = 1_000; // машино-часов
+const CAPACITY = 1_000; // machine-hours
 const OE = 40_000;
 
 describe('Ф36: TA и ABC дают ПРОТИВОПОЛОЖНЫЕ рекомендации — расхождение вычислимо', () => {
@@ -268,7 +268,7 @@ describe('Ф36: TA и ABC дают ПРОТИВОПОЛОЖНЫЕ рекомен
   });
 
   it('НЕЗАВИСИМЫЙ судья — прямая прибыль за окно: Y даёт $20000, X даёт $15000', () => {
-    // литерально: X — 1000/2 = 500 шт × ($150−$40) − $40000
+    // literally: X — 1000/2 = 500 units × ($150−$40) − $40000
     expect(pureMixProfit(X, CAPACITY, OE)).toBeCloseTo(500 * 110 - 40_000, 9);
     expect(pureMixProfit(X, CAPACITY, OE)).toBeCloseTo(15_000, 9);
     expect(pureMixProfit(Y, CAPACITY, OE)).toBeCloseTo(1_000 * 60 - 40_000, 9);
@@ -285,7 +285,7 @@ describe('Ф36: TA и ABC дают ПРОТИВОПОЛОЖНЫЕ рекомен
   });
 
   it('ТЕОРЕМА: делённый на ограничение ABC даёт ТОТ ЖЕ ранг, что TA — ломает не разнесение, а забытое ограничение', () => {
-    // marginPerUnit/время = throughput/время − ставка OE, а ставка одинакова для всех
+    // marginPerUnit/time = throughput/time − OE rate, and the rate is the same for everyone
     const rnd = lcg(90210);
     for (let i = 0; i < 300; i++) {
       const mk = (name: string): ConstrainedProduct => ({
@@ -299,7 +299,7 @@ describe('Ф36: TA и ABC дают ПРОТИВОПОЛОЖНЫЕ рекомен
       const oe = rnd() * 80_000;
       const rec = reconcileTaVsAbc(prods, cap, oe);
       expect(rec.abcPerConstraintChoice).toBe(rec.taChoice);
-      // и при фиксированной мощности верна именно TA — по прямому подсчёту прибыли
+      // and at fixed capacity TA is the correct one — by direct profit calculation
       expect(rec.correctAtFixedCapacity).toBe(rec.taChoice);
     }
   });
@@ -335,9 +335,9 @@ describe('Ф36: примирение по ГОРИЗОНТУ — коротки�
 
   it('прямая проверка обоих горизонтов арифметикой, а не доверием к функции', () => {
     const hours = 500;
-    // короткий: OE уже уплачен, прибыль растёт на throughput
+    // short run: OE is already paid, profit grows by the throughput
     expect(30 * hours).toBeGreaterThan(0);
-    // длинный: мощность придётся купить за $40/час
+    // long run: capacity will have to be bought at $40/hour
     expect(30 * hours - 40 * hours).toBeLessThan(0);
   });
 

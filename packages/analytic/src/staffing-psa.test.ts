@@ -1,14 +1,14 @@
 /**
- * Ф50-Б2 — замки на PSA (арифметика приближения).
+ * Regression locks for PSA (the arithmetic of the approximation).
  *
- * Сверка с DES живёт в `@ops/core` (`staffing.test.ts`): analytic не может
- * импортировать core — обратный импорт замкнул бы цикл зависимостей.
+ * The cross-check against DES lives in `@ops/core` (`staffing.test.ts`):
+ * analytic cannot import core — the reverse import would close a dependency cycle.
  */
 import { describe, it, expect } from 'vitest';
 import { psaSchedule, averagingTrap, PSA_MIN_STEP_SERVICES, type ScheduleShape } from './staffing-psa.js';
 import { mmc } from './queues.js';
 
-/** Две длинные смены: 50 ед. по 3 прибора, 50 ед. по 2. */
+/** Two long shifts: 50 time units with 3 servers, 50 with 2. */
 const LONG: ScheduleShape = { period: 100, steps: [{ until: 50, servers: 3 }, { until: 100, servers: 2 }] };
 
 describe('Ф50-Б2 PSA: взвешивание по ВРЕМЕНИ, а не по числу ступеней', () => {
@@ -25,7 +25,7 @@ describe('Ф50-Б2 PSA: взвешивание по ВРЕМЕНИ, а не по
     const weighted = (mmc(1.5, 1, 3).Lq * 90 + mmc(1.5, 1, 2).Lq * 10) / 100;
     const flat = (mmc(1.5, 1, 3).Lq + mmc(1.5, 1, 2).Lq) / 2;
     expect(r.Lq).toBeCloseTo(weighted, 12);
-    // короткая тяжёлая ступень не смеет весить как длинная лёгкая
+    // a short heavy step must not weigh as much as a long light one
     expect(Math.abs(r.Lq - flat)).toBeGreaterThan(0.05);
   });
 
@@ -34,11 +34,11 @@ describe('Ф50-Б2 PSA: взвешивание по ВРЕМЕНИ, а не по
   });
 
   it('хвост периода без ступеней участвует как «никого нет»', () => {
-    // ступени описывают только 0..50, а период 100 — вторая половина пустая
+    // the steps only cover 0..50 while the period is 100 — the second half is empty
     const half: ScheduleShape = { period: 100, steps: [{ until: 50, servers: 4 }] };
     const r = psaSchedule(half, 1, 1);
     expect(r.meanServers).toBeCloseTo(2, 12);      // 4·50/100
-    expect(r.applicable).toBe(false);              // пустая ступень = перегрузка
+    expect(r.applicable).toBe(false);              // an empty step = overload
     expect(r.overloadedSteps).toContain(1);
   });
 });
@@ -49,11 +49,11 @@ describe('Ф50-Б2 PSA обязана ОТКАЗЫВАТЬСЯ там, где в
     const r = psaSchedule(night, 1.5, 1);
     expect(r.applicable).toBe(false);
     expect(r.reason).toMatch(/ρ ≥ 1/);
-    expect(Number.isNaN(r.Lq)).toBe(true); // числа НЕТ, а не «примерно бесконечность»
+    expect(Number.isNaN(r.Lq)).toBe(true); // NO number, rather than "roughly infinity"
   });
 
   it('короткая смена → applicable=false: равновесие внутри смены не наступает', () => {
-    // смена длиной 5 при μ=1 — это 5 обслуживаний, меньше порога
+    // a shift of length 5 at μ=1 is 5 services, below the threshold
     const short: ScheduleShape = { period: 10, steps: [{ until: 5, servers: 3 }, { until: 10, servers: 3 }] };
     const r = psaSchedule(short, 1.5, 1);
     expect(r.applicable).toBe(false);
@@ -68,13 +68,13 @@ describe('Ф50-Б2 PSA обязана ОТКАЗЫВАТЬСЯ там, где в
 describe('Ф50-Б2 ловушка усреднения: «в среднем 2.5 прибора» усыпляет', () => {
   it('расписание даёт очередь длиннее, чем ровная станция той же средней мощности', () => {
     const t = averagingTrap(LONG, 1.5, 1);
-    expect(t.naiveServers).toBe(3);          // ceil(2.5) — наивной модели дана фора
+    expect(t.naiveServers).toBe(3);          // ceil(2.5) — the naive model gets a head start
     expect(t.psaLq).toBeGreaterThan(t.naiveLq);
     expect(t.ratio).toBeGreaterThan(1);
   });
 
   it('число названо: на этом расписании разрыв больше чем вдвое', () => {
-    // пин ЧИСЛОМ (правило R6): «задокументировали, что приближение хуже» — не проверка
+    // pinned as a NUMBER: "we documented that the approximation is worse" is not a check
     expect(averagingTrap(LONG, 1.5, 1).ratio).toBeGreaterThan(2);
   });
 });

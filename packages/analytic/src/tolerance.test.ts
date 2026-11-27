@@ -13,10 +13,10 @@ describe('модуль допусков (Прил. E)', () => {
   });
 
   it('sim: полоса = max(10%·E, 2·SD)', () => {
-    // E=100, SD=20 → полоса = max(10, 40) = 40
+    // E=100, SD=20 → band = max(10, 40) = 40
     expect(checkSim(135, 100, 20).ok).toBe(true);
     expect(checkSim(145, 100, 20).ok).toBe(false);
-    // при малом SD доминирует 10%
+    // with a small SD the 10% term dominates
     expect(checkSim(109, 100, 1).ok).toBe(true);
     expect(checkSim(112, 100, 1).ok).toBe(false);
   });

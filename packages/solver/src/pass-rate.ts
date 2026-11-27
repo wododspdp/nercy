@@ -1,30 +1,32 @@
 import type { RunResult } from '@ops/core';
 
 /**
- * 🔴 Ф54-rt — PASS-RATE, УЧИТЫВАЮЩИЙ ПОТЕРИ (найдено независимым ревью, BLOCKER).
+ * LOSS-AWARE PASS RATE.
  *
- * `passRate` из ядра считает долю репликаций, где `leadP95 ≤ SLO`. Пока потерь
- * не существовало, этого хватало. С появлением мёртвой очереди у метрики
- * появился рычаг в НЕВЕРНУЮ сторону: p95 берётся по ВЫЖИВШИМ, поэтому чем
- * меньше мощности, тем больше заявок отваливается — и тем короче p95 у
- * оставшихся.
+ * The core `passRate` counts the share of replications where `leadP95 ≤ SLO`.
+ * While losses did not exist, that was enough. Once the dead-letter queue
+ * appeared, the metric gained a lever in the WRONG direction: p95 is taken over
+ * SURVIVORS, so the less capacity there is, the more requests drop out — and
+ * the shorter the p95 of those that remain.
  *
- * Замер ревьюера на законной задаче (валидация чиста):
- *   cost 40 → p95 4.374, потеряно 34.5 % спроса   ← солвер называл это ЛУЧШИМ
- *   cost 85 → p95 4.070, потеряно 0.0 %
- * Разница в p95 — 7 %, в цене — 2.1 раза. Фронтир записывался в задачу, и
- * человек, который потерь избежал, получал «прошёл, но в 2.1× дороже».
+ * Measured on a legitimate task (validation clean):
+ *   cost 40 → p95 4.374, 34.5 % of demand lost   ← the solver called this BEST
+ *   cost 85 → p95 4.070, 0.0 % lost
+ * The p95 difference is 7 %, the price difference 2.1 times. The frontier was
+ * written into the task, and a person who avoided losses got "passed, but 2.1×
+ * more expensive".
  *
- * Это тот же класс дефекта, который в этом проекте ловили четыре раза:
- * МЕТРИКА ПО ВЫЖИВШИМ. Потерянная заявка SLO не выполнила — точка.
+ * This is a recurring class of defect in this project: a METRIC OVER SURVIVORS.
+ * A lost request did not meet the SLO, full stop.
  *
- * Репликация проходит, только если ОБА условия: p95 в пределах SLO И доля
- * потерь не выше названной автором (`slo.maxLossRate`, по умолчанию 0).
+ * A replication passes only if BOTH hold: p95 is within the SLO AND the loss
+ * share does not exceed the one stated by the author (`slo.maxLossRate`,
+ * default 0).
  *
- * 🔴 Проверка 17.09: ОТКАЗ НА ВХОДЕ («мест нет», `dropped`) тоже потеря. Раньше
- * считалась только мёртвая очередь, и одна станция с буфером 0 при λ=0.9
- * отвергала 44 % спроса — а солвер называл это лучшим решением, ученик сдавал.
- * Тот же класс «метрика по выжившим», другой вход.
+ * REJECTION AT ENTRY ("no room", `dropped`) is a loss too. Earlier only the
+ * dead-letter queue was counted, and a single station with buffer 0 at λ=0.9
+ * rejected 44 % of demand — while the solver called it the best solution and
+ * the student passed. Same "metric over survivors" class, a different entry.
  */
 export function lossShare(r: Pick<RunResult, 'departures' | 'dlqCount' | 'dropped'>): number {
   const потеряно = r.dlqCount + r.dropped;

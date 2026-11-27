@@ -3,14 +3,14 @@ import type { NetworkCfg } from '@ops/core';
 import { fitObservables, fitScore, type FitOpts } from './fit.js';
 
 /**
- * БЛОКИРУЮЩИЙ адверсариальный тест fit-скоринга (Ф10 риск-гейт). Без него скоринг
- * фиктивен: эталонная модель ДОЛЖНА проходить fit, заведомо кривые структуры —
- * фейлить. Истинная модель: SRC → A → B(rework 20% → B) → SINK.
+ * BLOCKING adversarial test of fit scoring. Without it the scoring is a sham:
+ * the reference model MUST pass fit, deliberately wrong structures must fail.
+ * True model: SRC → A → B(rework 20% → B) → SINK.
  */
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 const LAMBDA = 0.5;
 
-// ИСТИННАЯ модель (движок знает): 2 станции, B с rework-петлёй 20%.
+// TRUE model (known to the engine): 2 stations, B with a 20% rework loop.
 const TRUE_NET: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'A' },
@@ -20,7 +20,7 @@ const TRUE_NET: NetworkCfg = {
   ],
 };
 
-// ЭКВИВАЛЕНТНАЯ структура: та же физика, другие id (должна ПРОЙТИ — метрики, не изоморфизм).
+// EQUIVALENT structure: same physics, different ids (must PASS — metrics, not isomorphism).
 const EQUIV_NET: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'P' },
@@ -30,7 +30,7 @@ const EQUIV_NET: NetworkCfg = {
   ],
 };
 
-// КРИВАЯ 1: потеряна rework-петля (B без возврата) → меньше эффективная нагрузка, короче CT.
+// WRONG 1: the rework loop is lost (B without a return) → lower effective load, shorter CT.
 const LOST_LOOP: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'A' },
@@ -40,7 +40,7 @@ const LOST_LOOP: NetworkCfg = {
   ],
 };
 
-// КРИВАЯ 2: слитые узлы (A+B → одна станция, сервис=2, петля на себя) → другая структура очереди.
+// WRONG 2: merged nodes (A+B → one station, service=2, self-loop) → a different queue structure.
 const MERGED: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'AB' },
@@ -49,7 +49,7 @@ const MERGED: NetworkCfg = {
   ],
 };
 
-// КРИВАЯ 3: лишний сервер на A → ниже утилизация → короче CT.
+// WRONG 3: an extra server at A → lower utilization → shorter CT.
 const EXTRA_SERVER: NetworkCfg = {
   nodes: [
     { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'A' },
@@ -60,7 +60,7 @@ const EXTRA_SERVER: NetworkCfg = {
 };
 
 const OPTS: FitOpts = { seed: 1001, R: 24, warmup: 3_000, horizon: 60_000 };
-// наблюдаемые истинной модели на HOLD-OUT сиде (движок держит)
+// observables of the true model on the HOLD-OUT seed (kept by the engine)
 const TRUTH_OBS = fitObservables(TRUE_NET, { ...OPTS, seed: 777 });
 
 describe('fit-скоринг: БЛОКИРУЮЩИЙ адверсариальный (эталон проходит, кривые фейлят)', () => {
@@ -98,7 +98,7 @@ describe('fit-скоринг: БЛОКИРУЮЩИЙ адверсариальн�
   });
 
   it('парсимония: merged (1 станция) vs эталон (2) — penalty 0; лишний узел → penalty', () => {
-    // добавим лишнюю станцию-транзит к эталону → penalty>0
+    // add an extra transit station to the reference → penalty>0
     const extraNode: NetworkCfg = {
       nodes: [
         { id: 'SRC', kind: 'source', interarrival: EXP(1 / LAMBDA), route: 'A' },

@@ -13,8 +13,8 @@ const byId = (id: string) => {
 };
 
 /**
- * HIGH-1: сверяем ВИДИМУЮ пользователю строку e.formula (не только пересчёт движка).
- * Опечатка в отображаемой формуле (напр. ρ/(1+ρ)) обязана ронять тест.
+ * Checks the string e.formula as SHOWN to the user (not only the engine recomputation).
+ * A typo in the displayed formula (e.g. ρ/(1+ρ)) must fail the test.
  */
 describe('глоссарий: видимые строки формул совпадают с эталоном', () => {
   const EXPECT: Record<string, string[]> = {
@@ -45,7 +45,7 @@ describe('глоссарий: видимые строки формул совп�
   }
 });
 
-/** HIGH-2: сверка численного значения формул с движком @ops/analytic (эталон проекта). */
+/** Checks the numeric value of the formulas against the @ops/analytic engine (the project reference). */
 describe('глоссарий ↔ движок: формулы не врут численно', () => {
   it('little: L = λ·W', () => { expect(little(3, 2)).toBeCloseTo(6, 10); });
 
@@ -94,7 +94,7 @@ describe('глоссарий ↔ движок: формулы не врут чи
   });
 
   it('pinball: асимметричный штраф по квантилю τ', () => {
-    // недопрогноз (y>ŷ) при τ=0.9 штрафуется сильнее, чем перепрогноз той же величины
+    // under-forecast (y>ŷ) at τ=0.9 is penalized more than an over-forecast of the same size
     const under = pinballLoss(110, 100, 0.9);
     const over = pinballLoss(90, 100, 0.9);
     expect(under).toBeCloseTo(10 * 0.9, 10);

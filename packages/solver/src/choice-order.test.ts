@@ -1,13 +1,14 @@
 /**
- * 🔴 АНТИ-ГЕЙМИНГ: ПОЗИЦИЯ ВЕРНОГО ВАРИАНТА НЕ ДОЛЖНА БЫТЬ ПОДСКАЗКОЙ.
+ * ANTI-GAMING: THE POSITION OF THE CORRECT OPTION MUST NOT BE A HINT.
  *
- * ЗАМЕР БАНКА (21 задача с выбором, по три варианта): верный стоял вторым в 16
- * случаях, третьим в пяти, ПЕРВЫМ — ни разу. Стратегия «всегда второй» давала
- * 76.2 % без знания предмета против 33 % случайного угадывания, а правило
- * «первый никогда не верен» выучивается с двух задач.
+ * MEASURED ON THE BANK (21 multiple-choice problems, three options each): the
+ * correct one was second in 16 cases, third in five, FIRST — never. The
+ * "always second" strategy scored 76.2 % with no subject knowledge versus 33 %
+ * for random guessing, and the rule "the first is never correct" is learned
+ * from two problems.
  *
- * Тренажёр, где три четверти набираются, не читая условие, измеряет не
- * понимание, а память о вёрстке банка.
+ * A trainer where three quarters can be scored without reading the statement
+ * measures memory of the bank layout, not understanding.
  */
 import { describe, it, expect } from 'vitest';
 import { PROBLEM_BANK } from './problem-bank.js';
@@ -22,17 +23,17 @@ describe('сцена не вырождена', () => {
   });
 
   it('🔴 РЕПРО ДЕФЕКТА: в САМОМ БАНКЕ позиция верного варианта перекошена', () => {
-    /* Это и есть замер «до»: без перемешивания стратегия «всегда один и тот же
-       номер» проходит намного лучше случайной. Проверяем банк как данные — если
-       кто-то однажды выровняет банк руками, тест это заметит и скажет, что
-       перекоса больше нет. */
+    /* This is the "before" measurement: without shuffling, the "always the same
+       position" strategy does much better than chance. We check the bank as data —
+       if someone ever evens out the bank by hand, the test will notice and report
+       that the skew is gone. */
     const raw: Record<number, number> = {};
     for (const p of CHOICE) {
       const k = p.answer!.choice!;
       raw[k] = (raw[k] ?? 0) + 1;
     }
     const best = Math.max(...Object.values(raw));
-    expect(best / CHOICE.length).toBeGreaterThan(0.5); // перекос в исходных данных реален
+    expect(best / CHOICE.length).toBeGreaterThan(0.5); // the skew in the source data is real
   });
 });
 
@@ -49,11 +50,11 @@ describe('🔴 после инстанцирования позиция ниче
 
   it('«всегда один и тот же номер» больше не бьёт случайное угадывание', () => {
     const best = Math.max(...Object.values(counts));
-    const nOpts = 3; // в банке у всех задач три варианта
-    // 0.45 — не «красивое число», а потолок с запасом на шум при 630 инстансах:
-    // равномерность дала бы 1/3, прежний перекос — 0.76
+    const nOpts = 3; // every problem in the bank has three options
+    // 0.45 is not a "nice number" but a ceiling with a margin for noise at 630 instances:
+    // uniformity would give 1/3, the former skew — 0.76
     expect(best / total).toBeLessThan(0.45);
-    expect(best / total).toBeGreaterThan(1 / nOpts - 0.1); // и не перекос в другую сторону
+    expect(best / total).toBeGreaterThan(1 / nOpts - 0.1); // and no skew in the other direction
   });
 
   it('🔴 ПЕРВЫЙ вариант перестал быть «никогда не верным»', () => {

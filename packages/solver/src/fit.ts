@@ -1,13 +1,14 @@
 import { replicate, acrossReps, type NetworkCfg } from '@ops/core';
 
 /**
- * Fit-скоринг (Ф10, M3). Модель игрока прогоняется и сравнивается с истинной
- * моделью движка по НАБЛЮДАЕМЫМ агрегатам (system throughput + CT p50/p95), допуск
- * от разброса репликаций (Прил.E sim: max(±10%, 2·SD)). Сравнение ПО МЕТРИКАМ, не по
- * изоморфизму графа → эквивалентные структуры принимаются, кривые (слитые узлы /
- * потерянная петля / лишний сервер) дают ДРУГИЕ метрики и фейлят.
+ * Fit scoring. The player's model is run and compared with the engine's true
+ * model on OBSERVABLE aggregates (system throughput + CT p50/p95); the tolerance
+ * comes from the replication spread (SIM class: max(±10%, 2·SD)). The comparison
+ * is BY METRICS, not by graph isomorphism → equivalent structures are accepted,
+ * wrong ones (merged nodes / lost loop / extra server) give DIFFERENT metrics
+ * and fail.
  *
- * Истину знает движок (истинная NetworkCfg), не игрок/LLM.
+ * The truth is known to the engine (the true NetworkCfg), not to the player/LLM.
  */
 
 export interface FitOpts {
@@ -19,25 +20,25 @@ export interface FitOpts {
 
 export interface MetricStat {
   mean: number;
-  sd: number; // SD между репликациями
+  sd: number; // SD across replications
 }
 
 export interface FitObservables {
   throughput: MetricStat;
   ctP50: MetricStat;
   ctP95: MetricStat;
-  /** отсортированные утилизации станций — СТРУКТУРНЫЙ дискриминатор (используется в fitScore) */
+  /** sorted station utilizations — the STRUCTURAL discriminator (used in fitScore) */
   stationRhos: number[];
   nodeCount: number;
 }
 
-/** Наблюдаемые агрегаты модели по R репликациям. */
+/** Observable aggregates of a model over R replications. */
 export function fitObservables(net: NetworkCfg, opts: FitOpts): FitObservables {
   const rs = replicate(net, { seed: opts.seed, R: opts.R, warmup: opts.warmup, horizon: opts.horizon });
   const thr = acrossReps(rs, (r) => r.throughput);
   const p50 = acrossReps(rs, (r) => r.leadP50);
   const p95 = acrossReps(rs, (r) => r.leadP95);
-  // средние rho станций (по репликациям), отсортированы — структурно-агностично
+  // mean station rho (over replications), sorted — structure-agnostic
   const stationIds = new Set<string>();
   for (const r of rs) for (const s of r.stations) stationIds.add(s.id);
   const rhos: number[] = [];
@@ -65,13 +66,13 @@ export interface MetricVerdict {
 
 export interface FitResult {
   verdicts: MetricVerdict[];
-  /** fit прошёл ⇔ все наблюдаемые агрегаты в полосе */
+  /** fit passed ⇔ all observable aggregates are within the band */
   fit: boolean;
-  /** штраф парсимонии: лишние узлы против эталона (для ранжирования, не блок) */
+  /** parsimony penalty: extra nodes versus the reference (for ranking, not blocking) */
   parsimonyPenalty: number;
 }
 
-/** Полоса Прил.E sim: max(rel·|truth|, kSD·SD_truth). */
+/** SIM-class band: max(rel·|truth|, kSD·SD_truth). */
 function simBand(truthMean: number, truthSd: number, rel = 0.1, kSD = 2): number {
   return Math.max(rel * Math.abs(truthMean), kSD * Math.abs(truthSd));
 }
@@ -86,10 +87,10 @@ function metricVerdict(metric: string, cand: number, t: MetricStat): MetricVerdi
 }
 
 /**
- * Вердикт по вектору загрузок станций (отсортированные rho). СТРУКТУРНЫЙ дискриминатор:
- * throughput среди устойчивых сетей ≡ λ (инертен), system-CT можно случайно подогнать —
- * а неверные ПО-СТАНЦИОННЫЕ нагрузки (лишний сервер, слитые/лишние узлы) ловятся здесь.
- * Разное число станций → структурное расхождение (fail). Элементы — допуск sim.
+ * Verdict on the vector of station loads (sorted rho). The STRUCTURAL discriminator:
+ * throughput across stable networks ≡ λ (inert), system CT can be matched by accident —
+ * while wrong PER-STATION loads (extra server, merged/extra nodes) are caught here.
+ * A different number of stations → structural mismatch (fail). Elements use the SIM tolerance.
  */
 function rhoVerdict(cand: number[], truth: number[]): MetricVerdict {
   if (cand.length !== truth.length) {
@@ -97,7 +98,7 @@ function rhoVerdict(cand: number[], truth: number[]): MetricVerdict {
   }
   let maxRel = 0; let ok = true;
   for (let i = 0; i < truth.length; i++) {
-    const band = Math.max(0.10 * Math.abs(truth[i]!), 0.05); // 10% или абс. пол 0.05
+    const band = Math.max(0.10 * Math.abs(truth[i]!), 0.05); // 10% or an absolute floor of 0.05
     const diff = Math.abs(cand[i]! - truth[i]!);
     if (diff > band) ok = false;
     maxRel = Math.max(maxRel, truth[i] === 0 ? diff : diff / Math.abs(truth[i]!));
@@ -106,10 +107,11 @@ function rhoVerdict(cand: number[], truth: number[]): MetricVerdict {
 }
 
 /**
- * Оценивает КАНДИДАТА (модель игрока) против ИСТИННОЙ модели движка.
- * truthObs — наблюдаемые истинной модели (hold-out сид, движок). candidate прогоняется
- * на ДРУГОМ сиде. Fit ⇔ throughput + CT(p50/p95) + вектор загрузок станций в полосе.
- * Парсимония — отдельно. Сравнение по МЕТРИКАМ (вкл. per-station rho), не изоморфизму.
+ * Scores a CANDIDATE (the player's model) against the engine's TRUE model.
+ * truthObs — observables of the true model (hold-out seed, engine). The candidate
+ * is run on a DIFFERENT seed. Fit ⇔ throughput + CT(p50/p95) + the station load
+ * vector are within the band. Parsimony is separate. Comparison is by METRICS
+ * (incl. per-station rho), not isomorphism.
  */
 export function fitScore(candidate: NetworkCfg, truthObs: FitObservables, opts: FitOpts): FitResult {
   const c = fitObservables(candidate, opts);

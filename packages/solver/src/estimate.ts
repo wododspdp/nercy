@@ -3,24 +3,25 @@ import type { Task, Config } from '@ops/tasks';
 
 export interface EstimateResult {
   stable: boolean;
-  /** оценка среднего lead time (сумма по станциям с учётом visit ratio) */
+  /** estimate of mean lead time (sum over stations weighted by visit ratio) */
   meanLead: number;
-  /** максимальная утилизация по узлам */
+  /** maximum utilization across nodes */
   rhoMax: number;
-  /** узел-бутылочное горлышко (макс. вклад Wq·visitRatio) */
+  /** bottleneck node (max contribution Wq·visitRatio) */
   bottleneck: string | null;
 }
 
 /**
- * Аналитическая оценка конфигурации (Кингман по узлам, блокировки игнорируются —
- * этап оценки). Быстрый фильтр решаемости и ориентир для поиска. Точный p95 — DES.
+ * Analytic estimate of a configuration (Kingman per node, blocking ignored — this
+ * is the estimation stage). A fast solvability filter and a guide for the search.
+ * The exact p95 comes from DES.
  */
 export function estimateConfig(
   task: Task,
   config: Config,
   lambda: Record<string, number>,
 ): EstimateResult {
-  const ca2 = task.demand.cv * task.demand.cv; // грубо: SCV входа одинаков по узлам
+  const ca2 = task.demand.cv * task.demand.cv; // rough: the arrival SCV is the same at every node
   let meanLead = 0;
   let rhoMax = 0;
   let bottleneck: string | null = null;
@@ -46,16 +47,17 @@ export function estimateConfig(
     }
   }
   /**
-   * 🔴 Ф54-tr (найдено независимым ревью, HIGH): ВРЕМЯ В ПУТИ ВХОДИТ В ВРЕМЯ ЦИКЛА.
+   * TRANSIT TIME IS PART OF CYCLE TIME.
    *
-   * Цикл выше идёт только по станциям, поэтому дорога не вносила ничего.
-   * В predict-режиме этот `meanLead` — ЭТАЛОН, с которым сверяется ответ
-   * человека. Замер ревьюера: эталон CT = 2.44 при замере DES 7.29, и человек,
-   * ответивший ВЕРНО (7.295), получал «расхождение 198 %» и жёлтый вердикт.
-   * Рядом на том же экране стоял p95 = 12.8 — эталон противоречил сам себе.
+   * The loop above only walks stations, so a transit used to contribute nothing.
+   * In predict mode this `meanLead` is the REFERENCE the person's answer is
+   * compared with. Measured: reference CT = 2.44 against a DES measurement of
+   * 7.29, so a person who answered CORRECTLY (7.295) got "198 % discrepancy" and
+   * a yellow verdict. Next to it on the same screen stood p95 = 12.8 — the
+   * reference contradicted itself.
    *
-   * У дороги нет очереди и нет мощности, поэтому вклад — ровно `meanTime`,
-   * взвешенный долей заявок, которые по ней едут (visit ratio).
+   * A transit has no queue and no capacity, so its contribution is exactly
+   * `meanTime`, weighted by the share of requests that travel it (visit ratio).
    */
   for (const tr of task.transits ?? []) {
     const li = lambda[tr.id] ?? 0;

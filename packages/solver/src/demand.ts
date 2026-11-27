@@ -2,13 +2,13 @@ import { mulberry32, type Rng } from '@ops/core';
 import type { DemandSpec } from '@ops/tasks';
 
 /**
- * Поведение DemandDSL (Ф11): генерит ряд наблюдаемого спроса из DemandSpec.
- * ИСТИНУ (детерминированный паттерн level(t)) держит движок — наружу идёт зашумлённый
- * actual, игрок инферит паттерн и прогнозирует. Кусочно-постоянная λ / тренд /
- * недельная сезонность (профиль + синусоида) / всплески (маркетинг-события).
+ * DemandDSL behaviour: generates an observed demand series from a DemandSpec.
+ * The TRUTH (the deterministic pattern level(t)) stays with the engine — only the
+ * noisy actual goes out; the player infers the pattern and forecasts. Piecewise-constant
+ * λ / trend / weekly seasonality (profile + sinusoid) / spikes (marketing events).
  */
 
-/** Стандартная нормаль (Box–Muller) из RNG. */
+/** Standard normal (Box–Muller) from the RNG. */
 function normal(rng: Rng): number {
   let u1 = rng();
   const u2 = rng();
@@ -16,7 +16,7 @@ function normal(rng: Rng): number {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
-/** Базовый уровень: кусочно-постоянный (segments) ∨ тренд (base+slope·t) ∨ 1. */
+/** Base level: piecewise-constant (segments) ∨ trend (base+slope·t) ∨ 1. */
 function baseLevel(spec: DemandSpec, t: number): number {
   if (spec.segments && spec.segments.length > 0) {
     let lvl = spec.segments[0]!.lambda;
@@ -27,7 +27,7 @@ function baseLevel(spec: DemandSpec, t: number): number {
   return 1;
 }
 
-/** Сезонный множитель: недельный профиль × (1 + sinAmp·sin(2πt/sinPeriod)). */
+/** Seasonal multiplier: weekly profile × (1 + sinAmp·sin(2πt/sinPeriod)). */
 function seasonalMult(spec: DemandSpec, t: number): number {
   let m = 1;
   const s = spec.seasonal;
@@ -37,13 +37,13 @@ function seasonalMult(spec: DemandSpec, t: number): number {
 }
 
 export interface DemandSeries {
-  /** зашумлённый наблюдаемый спрос (наружу игроку) */
+  /** noisy observed demand (exposed to the player) */
   actual: number[];
-  /** детерминированный истинный паттерн (движок держит; UI не показывает до разбора) */
+  /** deterministic true pattern (kept by the engine; the UI hides it until the debrief) */
   truthLevel: number[];
 }
 
-/** Генерит ряд длиной horizon. Детерминирован по seed. */
+/** Generates a series of length horizon. Deterministic in seed. */
 export function demandSeries(spec: DemandSpec, horizon: number, seed: number): DemandSeries {
   const rng = mulberry32(seed);
   const actual: number[] = [];
@@ -53,7 +53,7 @@ export function demandSeries(spec: DemandSpec, horizon: number, seed: number): D
     let level = baseLevel(spec, t) * seasonalMult(spec, t);
     for (const sp of spec.spikes ?? []) if (t === sp.at) level += sp.magnitude;
     truthLevel.push(level);
-    const noisy = level * (1 + cv * 0.15 * normal(rng)); // мягкий мультипликативный шум
+    const noisy = level * (1 + cv * 0.15 * normal(rng)); // mild multiplicative noise
     actual.push(Math.max(0, noisy));
   }
   return { actual, truthLevel };

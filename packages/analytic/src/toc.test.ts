@@ -30,10 +30,10 @@ import {
 import { simplexMax } from './lp.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Якоря
+// Anchors
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Базовая цепь: S1 быстрее, S2 — горлышко, S3 самый быстрый. Спрос выше всех. */
+/** Base line: S1 is faster, S2 is the bottleneck, S3 is the fastest. Demand exceeds them all. */
 const LINE: TocSystem = {
   demand: 30,
   stations: [
@@ -43,17 +43,17 @@ const LINE: TocSystem = {
   ],
 };
 
-/** Ловушка ToC №2: самая МЕДЛЕННАЯ станция — не горлышко, решают visit ratio. */
+/** ToC trap #2: the SLOWEST station is not the bottleneck — the visit ratio decides. */
 const VISITS: TocSystem = {
   demand: 20,
   stations: [
     { id: 'A', servers: 1, rate: 12 },
-    { id: 'B', servers: 1, rate: 20, visits: 3 }, // 20/3 = 6.667 — вот кто рвётся
+    { id: 'B', servers: 1, rate: 20, visits: 3 }, // 20/3 = 6.667 — this is the one that breaks
     { id: 'C', servers: 1, rate: 10 }, // самая медленная по μ, но НЕ горлышко
   ],
 };
 
-/** Линия с браком и повторными визитами — для сверки закрытой формы с рекурсией. */
+/** A line with scrap and repeat visits — to check the closed form against the recursion. */
 const YIELDS: TocSystem = {
   demand: 50,
   stations: [
@@ -63,7 +63,7 @@ const YIELDS: TocSystem = {
   ],
 };
 
-/** P&Q (Goldratt) — ОДНО ограничение: здесь эвристика ToC даёт ВЕРНЫЙ ответ. */
+/** P&Q (Goldratt) — ONE constraint: here the ToC heuristic gives the RIGHT answer. */
 const PQ_PRODUCTS: MixProduct[] = [
   { id: 'P', throughputPerUnit: 45, usage: [15], demand: 100 },
   { id: 'Q', throughputPerUnit: 60, usage: [30], demand: 50 },
@@ -71,7 +71,7 @@ const PQ_PRODUCTS: MixProduct[] = [
 const PQ_RESOURCES: MixResource[] = [{ id: 'B', capacity: 2400 }];
 const PQ_OPERATING_EXPENSE = 6000;
 
-/** Два связывающих ограничения — здесь эвристика ломается (аддендум §4.4). */
+/** Two binding constraints — here the heuristic breaks. */
 const XY_PRODUCTS: MixProduct[] = [
   { id: 'X', throughputPerUnit: 60, usage: [2, 1], demand: 60 },
   { id: 'Y', throughputPerUnit: 50, usage: [1, 2], demand: 60 },
@@ -81,13 +81,13 @@ const XY_RESOURCES: MixResource[] = [
   { id: 'R2', capacity: 120 },
 ];
 
-/** Wyndor Glass (Hillier & Lieberman) — канонический якорь для теневых цен. */
+/** Wyndor Glass (Hillier & Lieberman) — the canonical anchor for shadow prices. */
 const WYNDOR = { c: [3, 5], A: [[1, 0], [0, 2], [3, 2]], b: [4, 12, 18] };
 
 /**
- * НЕЗАВИСИМЫЙ маршрут для задач с двумя переменными: оптимум ЛП лежит в вершине,
- * поэтому перебираем пересечения всех пар граничных прямых (включая оси).
- * Симплекс здесь не участвует — иначе тест доказывал бы согласие кода с самим собой.
+ * INDEPENDENT route for two-variable problems: the LP optimum lies at a vertex,
+ * so we enumerate the intersections of all pairs of boundary lines (axes included).
+ * Simplex is not involved — otherwise the test would prove the code agrees with itself.
  */
 function bruteForce2D(c: number[], A: number[][], b: number[]): number {
   const rows: Array<[number, number, number]> = [
@@ -117,7 +117,7 @@ function bruteForce2D(c: number[], A: number[][], b: number[]): number {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ШАГ 1 — НАЙТИ ОГРАНИЧЕНИЕ
+// STEP 1 — IDENTIFY THE CONSTRAINT
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф33 шаг 1: найти ограничение', () => {
@@ -134,8 +134,8 @@ describe('Ф33 шаг 1: найти ограничение', () => {
     expect(r.thMax).toBeCloseTo(10, 12);
     expect(r.capacities).toEqual([12, 10, 20]);
     expect(r.loads[1]).toBeCloseTo(3, 12); // 30/10
-    expect(r.gap).toBeCloseTo(3 - 2.5, 12); // ρ(S2)=3.0 против ρ(S1)=2.5
-    expect(r.gap).toBeGreaterThan(0.1); // требование анти-гейминга генератора
+    expect(r.gap).toBeCloseTo(3 - 2.5, 12); // ρ(S2)=3.0 versus ρ(S1)=2.5
+    expect(r.gap).toBeGreaterThan(0.1); // the generator's anti-gaming requirement
     expect(r.nextStationIndex).toBe(0);
     expect(r.nextLimit).toBeCloseTo(12, 12);
   });
@@ -145,8 +145,8 @@ describe('Ф33 шаг 1: найти ограничение', () => {
     expect(r.stationId).toBe('B');
     expect(r.thMax).toBeCloseTo(20 / 3, 12);
 
-    // МУТАЦИЯ: наивное правило «горлышко = минимальный μ» указывает на другую станцию.
-    // Если бы toc.ts делил не на visits, тест выше зеленел бы на неверном ответе.
+    // MUTATION: the naive rule "bottleneck = minimal μ" points at a different station.
+    // If toc.ts did not divide by visits, the test above would be green on a wrong answer.
     const naiveSlowest = VISITS.stations.reduce((bi, st, i, all) => (st.rate < all[bi]!.rate ? i : bi), 0);
     expect(VISITS.stations[naiveSlowest]!.id).toBe('C');
     expect(naiveSlowest).not.toBe(r.stationIndex);
@@ -158,26 +158,26 @@ describe('Ф33 шаг 1: найти ограничение', () => {
     expect(r.kind).toBe('market');
     expect(r.thMax).toBeCloseTo(5, 12);
 
-    const bought = elevateConstraint(market, 2); // удвоили самую слабую станцию
+    const bought = elevateConstraint(market, 2); // doubled the weakest station
     expect(bought.thAfter).toBeCloseTo(5, 12);
     expect(bought.gain).toBeCloseTo(0, 12);
-    // вся купленная мощность — в мусор: 10 ед./ч сверх точки, где она перестаёт помогать
+    // all the bought capacity is wasted: 10 units/h beyond the point where it stops helping
     expect(bought.wastedCapacity).toBeCloseTo(10 * (2 - 0.5), 12);
 
-    // МУТАЦИЯ второго конъюнкта: при спросе выше мощности та же покупка ДАЁТ прирост
+    // MUTATION of the second conjunct: with demand above capacity the same purchase DOES give a gain
     const scarce = elevateConstraint({ ...LINE, demand: 30 }, 1.1);
     expect(scarce.gain).toBeCloseTo(1, 12);
   });
 
   it('ДВА МАРШРУТА: закрытая форма мощностей == флюид-рекурсия при полном запуске', () => {
-    // маршрут 1 — формула capacity_j = raw_j · Π_{k≥j} y_k
+    // route 1 — the formula capacity_j = raw_j · Π_{k≥j} y_k
     const caps = systemCapacities(YIELDS.stations);
     expect(caps[0]).toBeCloseTo(20 * 0.9 * 0.8 * 0.95, 12); // 13.68
     expect(caps[1]).toBeCloseTo(10 * 0.8 * 0.95, 12); // 7.6
     expect(caps[2]).toBeCloseTo((15 / 2) * 0.95, 12); // 7.125
     expect(throughput(YIELDS)).toBeCloseTo(7.125, 12);
 
-    // маршрут 2 — пошаговая рекурсия потока, формулой не пользуется вовсе
+    // route 2 — step-by-step flow recursion, does not use the formula at all
     const flow = fluidLine(YIELDS, pushReleaseRate(YIELDS), 1);
     expect(flow.outputRate).toBeCloseTo(7.125, 12);
     expect(identifyConstraint(YIELDS).stationId).toBe('Y3');
@@ -193,7 +193,7 @@ describe('Ф33 шаг 1: найти ограничение', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ШАГ 2 — ВЫЖАТЬ (exploit)
+// STEP 2 — EXPLOIT
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф33 шаг 2: выжать ограничение — и только его', () => {
@@ -211,7 +211,7 @@ describe('Ф33 шаг 2: выжать ограничение — и только
     const sys: TocSystem = {
       ...LINE,
       stations: [
-        { id: 'S1', servers: 1, rate: 15, availability: 0.8 }, // 12 — всё ещё не горлышко
+        { id: 'S1', servers: 1, rate: 15, availability: 0.8 }, // 12 — still not the bottleneck
         { id: 'S2', servers: 1, rate: 10 },
         { id: 'S3', servers: 1, rate: 20, availability: 0.8 }, // 16 — тем более
       ],
@@ -222,8 +222,8 @@ describe('Ф33 шаг 2: выжать ограничение — и только
       expect(r.wasConstraint).toBe(false);
       expect(r.gain).toBeCloseTo(0, 12);
     }
-    // МУТАЦИЯ: тот же выжим на индексе 1 (горлышко) прирост ДАЁТ — значит нулевой
-    // результат выше не следствие сломанной функции
+    // MUTATION: the same exploit at index 1 (the bottleneck) DOES give a gain — so the zero
+    // result above is not a consequence of a broken function
     expect(exploitConstraint(sys, { availability: 0.5 }, 1).gain).toBeCloseTo(-5, 12);
   });
 
@@ -235,7 +235,7 @@ describe('Ф33 шаг 2: выжать ограничение — и только
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ШАГ 3 — ПОДЧИНИТЬ + DBR
+// STEP 3 — SUBORDINATE + DBR
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф33 шаг 3 / DBR: неограниченный запуск не покупает ни одной единицы выпуска', () => {
@@ -247,11 +247,11 @@ describe('Ф33 шаг 3 / DBR: неограниченный запуск не п
     expect(r.push.outputRate).toBeCloseTo(10, 12);
     expect(r.rope.outputRate).toBeCloseTo(10, 12);
 
-    // КОНЪЮНКТ 1: выпуск не изменился
+    // CONJUNCT 1: output did not change
     expect(r.outputGain).toBeCloseTo(0, 12);
-    // КОНЪЮНКТ 2: за это заплачено запасом
-    expect(r.wipPenalty).toBeCloseTo(20, 12); // 30 запущено − 10 вышло
-    expect(r.inProcessPenalty).toBeCloseTo(2, 12); // из них 2 ед./ч стоят в цехе перед S2
+    // CONJUNCT 2: it was paid for with inventory
+    expect(r.wipPenalty).toBeCloseTo(20, 12); // 30 released − 10 came out
+    expect(r.inProcessPenalty).toBeCloseTo(2, 12); // of which 2 units/h sit on the floor in front of S2
     expect(r.rope.wipGrowthRate).toBeCloseTo(0, 12);
   });
 
@@ -273,13 +273,13 @@ describe('Ф33 шаг 3 / DBR: неограниченный запуск не п
 
   it('🔴 МУТАЦИЯ: движок без потолка мощности отчитался бы о выпуске 30 вместо 10', () => {
     /**
-     * Мутируем ровно тот конъюнкт, который делает всё утверждение содержательным, —
-     * срез потока по мощности станции. Без него `outputGain` перестаёт быть нулём,
-     * и весь тест выше падает. Значит, ноль там не пустой.
+     * We mutate exactly the conjunct that gives the whole claim its content —
+     * capping the flow at station capacity. Without it `outputGain` stops being
+     * zero and the whole test above fails. So the zero there is not vacuous.
      */
     const mutated = (sys: TocSystem, release: number): number => {
       let flow = release;
-      for (const st of sys.stations) flow = flow * (st.yield ?? 1); // p_j = a_j, потолка нет
+      for (const st of sys.stations) flow = flow * (st.yield ?? 1); // p_j = a_j, no cap
       return flow;
     };
     expect(mutated(LINE, 30)).toBeCloseTo(30, 12);
@@ -287,7 +287,7 @@ describe('Ф33 шаг 3 / DBR: неограниченный запуск не п
   });
 
   it('когда ограничивает рынок, верёвка и толкание совпадают — штраф ноль', () => {
-    // МУТАЦИЯ второго конъюнкта: wipPenalty > 0 верно НЕ всегда, а при спросе выше мощности
+    // MUTATION of the second conjunct: wipPenalty > 0 does NOT always hold, only with demand above capacity
     const r = subordinateRelease({ ...LINE, demand: 8 }, 1);
     expect(r.outputGain).toBeCloseTo(0, 12);
     expect(r.wipPenalty).toBeCloseTo(0, 12);
@@ -299,30 +299,30 @@ describe('Ф33 DBR: разгон не-горлышка', () => {
     const r = speedUpEffect(LINE, 0, 1.5, 1);
     expect(r.isConstraint).toBe(false);
     expect(r.upstream).toBe(true);
-    // КОНЪЮНКТ 1 — выпуск не сдвинулся
+    // CONJUNCT 1 — output did not move
     expect(r.thBefore).toBeCloseTo(10, 12);
     expect(r.thAfter).toBeCloseTo(10, 12);
     expect(r.thGain).toBeCloseTo(0, 12);
-    // КОНЪЮНКТ 2 — НЗП внутри линии выросло с 2 до 8 ед./ч
+    // CONJUNCT 2 — WIP inside the line grew from 2 to 8 units/h
     expect(r.inProcessBefore).toBeCloseTo(2, 12);
     expect(r.inProcessAfter).toBeCloseTo(8, 12);
     expect(r.inProcessGain).toBeCloseTo(6, 12);
-    // а ВЕСЬ запас не изменился: сырьё просто переехало со двора в цех
+    // while TOTAL inventory did not change: raw material just moved from the yard to the floor
     expect(r.wipGain).toBeCloseTo(0, 12);
   });
 
   it('🔴 МУТАЦИЯ конъюнкта 1: тот же разгон ГОРЛЫШКА выпуск увеличивает', () => {
     const r = speedUpEffect(LINE, 1, 1.1, 1);
     expect(r.isConstraint).toBe(true);
-    expect(r.thGain).toBeCloseTo(1, 12); // +10% мощности горлышка → +10% выхода
-    expect(r.inProcessGain).toBeCloseTo(-1, 12); // и НЗП при этом ПАДАЕТ
+    expect(r.thGain).toBeCloseTo(1, 12); // +10% bottleneck capacity → +10% output
+    expect(r.inProcessGain).toBeCloseTo(-1, 12); // and WIP DROPS at the same time
   });
 
   it('🔴 МУТАЦИЯ конъюнкта 2: разгон не-горлышка НИЖЕ по потоку не меняет вообще ничего', () => {
     const r = speedUpEffect(LINE, 2, 2, 1);
     expect(r.upstream).toBe(false);
     expect(r.thGain).toBeCloseTo(0, 12);
-    expect(r.inProcessGain).toBeCloseTo(0, 12); // второй конъюнкт нарушен — и это ожидаемо
+    expect(r.inProcessGain).toBeCloseTo(0, 12); // the second conjunct is violated — as expected
   });
 
   it('машинный пруф афоризма: +50% ЛЮБОМУ не-горлышку даёт ΔTH < 1e-12', () => {
@@ -331,14 +331,14 @@ describe('Ф33 DBR: разгон не-горлышка', () => {
       if (i === base.stationIndex) continue;
       expect(throughput(scaleStation(LINE, i, 1.5)) - base.thMax).toBeLessThan(1e-12);
     }
-    // и та же проверка на цепи с браком/визитами — чтобы утверждение не было
-    // артефактом одной конфигурации
+    // and the same check on a line with scrap/visits — so that the claim is not
+    // an artifact of a single configuration
     const b2 = identifyConstraint(YIELDS);
     for (let i = 0; i < YIELDS.stations.length; i++) {
       if (i === b2.stationIndex) continue;
       expect(throughput(scaleStation(YIELDS, i, 1.5)) - b2.thMax).toBeLessThan(1e-12);
     }
-    // ×1.05 — внутри точки переезда (она здесь 7.6/7.125 = 1.0667), прирост линеен
+    // ×1.05 is inside the migration point (here 7.6/7.125 = 1.0667), the gain is linear
     expect(throughput(scaleStation(YIELDS, b2.stationIndex, 1.05)) / b2.thMax).toBeCloseTo(1.05, 10);
   });
 });
@@ -351,7 +351,7 @@ describe('Ф33 DBR: буфер защищает временем, а не шту
     expect(r.lostOutput).toBeCloseTo(10, 12);
     expect(r.protectedFully).toBe(false);
     expect(r.minBufferUnits).toBeCloseTo(30, 12);
-    expect(r.refillHours).toBeCloseTo(10, 12); // 20 ед. при защитной мощности 2 ед./ч
+    expect(r.refillHours).toBeCloseTo(10, 12); // 20 units at a protective capacity of 2 units/h
   });
 
   it('буфер ровно в 30 единиц закрывает сбой полностью — граница проверена с обеих сторон', () => {
@@ -362,24 +362,24 @@ describe('Ф33 DBR: буфер защищает временем, а не шту
 
   it('🔴 МУТАЦИЯ: правило «буфер в штуках ≥ длительность сбоя» даёт ЛОЖНУЮ защиту', () => {
     const p = { drumRate: 10, bufferUnits: 20, upstreamCapacity: 12, disruptionHours: 3 };
-    const naiveSaysProtected = p.bufferUnits >= p.disruptionHours; // 20 ≥ 3 — «всё нормально»
+    const naiveSaysProtected = p.bufferUnits >= p.disruptionHours; // 20 ≥ 3 — "everything is fine"
     expect(naiveSaysProtected).toBe(true);
-    expect(bufferProtection(p).protectedFully).toBe(false); // а на деле 10 единиц потеряно
+    expect(bufferProtection(p).protectedFully).toBe(false); // while in fact 10 units are lost
   });
 
   it('🔴 подчинение «под ноль» убивает буфер: без защитной мощности он не восстановится НИКОГДА', () => {
     const cut = bufferProtection({ drumRate: 10, bufferUnits: 30, upstreamCapacity: 10, disruptionHours: 3 });
     expect(cut.protectiveCapacity).toBeCloseTo(0, 12);
     expect(cut.refillHours).toBe(Number.POSITIVE_INFINITY);
-    expect(cut.protectedFully).toBe(true); // первый сбой пережили — и на этом всё
-    // мутация конъюнкта: 20% защитной мощности возвращают восстановление в конечное время
+    expect(cut.protectedFully).toBe(true); // survived the first disruption — and that is all
+    // conjunct mutation: 20% protective capacity brings recovery back to finite time
     const kept = bufferProtection({ drumRate: 10, bufferUnits: 30, upstreamCapacity: 12, disruptionHours: 3 });
     expect(kept.refillHours).toBeCloseTo(15, 12);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ШАГИ 4 и 5 — РАСШИРИТЬ и НЕ ДАТЬ ИНЕРЦИИ
+// STEPS 4 and 5 — ELEVATE and DO NOT LET INERTIA SET IN
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф33 шаг 4: расширить — и увидеть, куда ограничение переехало', () => {
@@ -394,8 +394,8 @@ describe('Ф33 шаг 4: расширить — и увидеть, куда ог
 
   it('за точкой переезда (×1.2) каждая купленная единица мощности бесполезна', () => {
     const r = elevateConstraint(LINE, 1.5);
-    expect(r.migrationFactor).toBeCloseTo(1.2, 12); // закрытая форма: nextLimit/capacity = 12/10
-    expect(r.thAfter).toBeCloseTo(12, 12); // упёрлись в S1, а не в 15
+    expect(r.migrationFactor).toBeCloseTo(1.2, 12); // closed form: nextLimit/capacity = 12/10
+    expect(r.thAfter).toBeCloseTo(12, 12); // hit S1, not 15
     expect(r.gain).toBeCloseTo(2, 12);
     expect(r.migrated).toBe(true);
     expect(r.after.stationId).toBe('S1');
@@ -404,7 +404,7 @@ describe('Ф33 шаг 4: расширить — и увидеть, куда ог
 
   it('ДВА МАРШРУТА к точке переезда: закрытая форма == численно найденный излом', () => {
     const closed = elevateConstraint(LINE, 1.5).migrationFactor;
-    // численный маршрут: сканируем коэффициент и ищем, где производная выхода обнуляется
+    // numeric route: scan the factor and find where the derivative of output becomes zero
     let breakpoint = Number.NaN;
     const h = 1e-4;
     for (let f = 1; f <= 2; f += h) {
@@ -422,8 +422,8 @@ describe('Ф33 шаг 5: инерция становится новым огра
     expect(r.staleDrumRate).toBeCloseTo(10, 12);
     expect(r.achievable).toBeCloseTo(12, 12);
     expect(r.loss).toBeCloseTo(2, 12);
-    expect(r.lossShare).toBeCloseTo(1, 12); // ВЕСЬ прирост потерян политикой
-    expect(r.wipUnderStalePolicy).toBeCloseTo(0, 12); // и НЗП тоже нет — просто нет выпуска
+    expect(r.lossShare).toBeCloseTo(1, 12); // the WHOLE gain is lost to the policy
+    expect(r.wipUnderStalePolicy).toBeCloseTo(0, 12); // and there is no WIP either — there is simply no output
   });
 
   it('МУТАЦИЯ: верёвка, перевязанная на новый барабан, отдаёт прирост целиком', () => {
@@ -438,18 +438,18 @@ describe('Ф33 шаг 5: инерция становится новым огра
     const t = fiveFocusingSteps(sys, { exploit: { availability: 1 }, elevateFactor: 1.5, horizon: 1 });
     expect(t.identify.stationId).toBe('S2');
     expect(t.identify.thMax).toBeCloseTo(8, 12);
-    expect(t.exploit!.gain).toBeCloseTo(2, 12); // 8 → 10 без покупки мощности
+    expect(t.exploit!.gain).toBeCloseTo(2, 12); // 8 → 10 without buying capacity
     expect(t.subordinate.outputGain).toBeCloseTo(0, 12);
     expect(t.elevate!.thAfter).toBeCloseTo(12, 12);
     expect(t.inertia!.lossShare).toBeCloseTo(1, 12);
     expect(t.thFinal).toBeCloseTo(12, 12);
-    // порядок шагов не декоративный: выжим (бесплатный) дал 2, покупка — ещё 2
+    // the step order is not decorative: the (free) exploit gave 2, the purchase — another 2
     expect(t.exploit!.gain + t.elevate!.gain).toBeCloseTo(t.thFinal - t.identify.thMax, 12);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// М33.3 — ПРОДУКТОВЫЙ МИКС: где эвристика ToC верна и где она ломается
+// PRODUCT MIX: where the ToC heuristic is right and where it breaks
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('М33.3 якорь P&Q: одно ограничение — эвристика ToC ДАЁТ ВЕРНЫЙ ОТВЕТ', () => {
@@ -475,9 +475,9 @@ describe('М33.3 якорь P&Q: одно ограничение — эврис�
 
   it('🔴 МУТАЦИЯ «мир себестоимости»: сортировка по МАРЖЕ вместо T/CU даёт −$300', () => {
     /**
-     * Маржа Q выше ($60 против $45) — и именно поэтому учёт себестоимости
-     * рекомендует Q. Правило T/CU даёт обратный ответ, и разница между ними
-     * ровно $600/нед: прибыль +300 против убытка −300.
+     * Q has the higher margin ($60 versus $45) — which is exactly why cost
+     * accounting recommends Q. The T/CU rule gives the opposite answer, and the
+     * difference between them is exactly $600/week: +300 profit versus −300 loss.
      */
     const byMargin = [...PQ_PRODUCTS].sort((a, b) => b.throughputPerUnit - a.throughputPerUnit);
     let capacity = PQ_RESOURCES[0]!.capacity;
@@ -496,8 +496,8 @@ describe('М33.3 якорь P&Q: одно ограничение — эврис�
   it('reduced cost объясняет, почему Q не добрал спрос', () => {
     const lp = lpMix(PQ_PRODUCTS, PQ_RESOURCES);
     expect(lp.x[1]).toBeCloseTo(30, 9);
-    expect(lp.demandPrices[0]).toBeCloseTo(15, 9); // за право продать ещё одну P дают $15
-    expect(lp.demandPrices[1]).toBeCloseTo(0, 9); // спрос на Q не выбран — его цена ноль
+    expect(lp.demandPrices[0]).toBeCloseTo(15, 9); // the right to sell one more P is worth $15
+    expect(lp.demandPrices[1]).toBeCloseTo(0, 9); // demand for Q is not exhausted — its price is zero
   });
 });
 
@@ -508,16 +508,16 @@ describe('🔴 М33.3 ЯДРО ФАЗЫ: конфигурация, где эвр
     expect(lp.x[0]).toBeCloseTo(40, 9);
     expect(lp.x[1]).toBeCloseTo(40, 9);
 
-    // МАРШРУТ 2 — перебор вершин, симплекс не участвует
+    // ROUTE 2 — vertex enumeration, simplex is not involved
     const A = [[2, 1], [1, 2], [1, 0], [0, 1]];
     const b = [120, 120, 60, 60];
     expect(bruteForce2D([60, 50], A, b)).toBeCloseTo(4400, 9);
 
-    // МАРШРУТ 3 — двойственные посчитаны руками: 2u+v=60, u+2v=50 ⇒ u=70/3, v=40/3
+    // ROUTE 3 — duals computed by hand: 2u+v=60, u+2v=50 ⇒ u=70/3, v=40/3
     expect(lp.shadowPrices[0]).toBeCloseTo(70 / 3, 9);
     expect(lp.shadowPrices[1]).toBeCloseTo(40 / 3, 9);
     expect(120 * (70 / 3) + 120 * (40 / 3)).toBeCloseTo(4400, 9);
-    expect(lp.demandPrices.every((p) => Math.abs(p) < 1e-9)).toBe(true); // спрос не связывает
+    expect(lp.demandPrices.every((p) => Math.abs(p) < 1e-9)).toBe(true); // demand is not binding
   });
 
   it('ОБА ресурса перегружены одинаково (ρ = 1.5) — «одно горлышко» назвать нельзя', () => {
@@ -528,9 +528,9 @@ describe('🔴 М33.3 ЯДРО ФАЗЫ: конфигурация, где эвр
 
   it('🔴 назначили горлышком R1 → 3000 против 4400 у ЛП: потеря 1400 (−31.8%)', () => {
     const cmp = compareMix(XY_PRODUCTS, XY_RESOURCES, 0);
-    expect(cmp.heuristic.x).toEqual([0, 60]); // T/CU на R1: Y=50 > X=30 ⇒ грузим Y
+    expect(cmp.heuristic.x).toEqual([0, 60]); // T/CU on R1: Y=50 > X=30 ⇒ load Y
     expect(cmp.heuristic.throughput).toBeCloseTo(3000, 9);
-    expect(cmp.heuristic.feasible).toBe(true); // план допустим — сравнение честное
+    expect(cmp.heuristic.feasible).toBe(true); // the plan is feasible — the comparison is fair
     expect(cmp.gap).toBeCloseTo(1400, 9);
     expect(cmp.gapPct).toBeCloseTo(31.818, 3);
     expect(cmp.heuristicOptimal).toBe(false);
@@ -549,7 +549,7 @@ describe('🔴 М33.3 ЯДРО ФАЗЫ: конфигурация, где эвр
     expect(best.byConstraint).toEqual([3000, 3600]);
     expect(best.best.throughput).toBeCloseTo(3600, 9);
     expect(lpMix(XY_PRODUCTS, XY_RESOURCES).throughput - best.best.throughput).toBeCloseTo(800, 9);
-    // мутация: на P&Q (одно ограничение) лучший выбор совпадает с ЛП — правило не сломано вообще
+    // mutation: on P&Q (one constraint) the best choice matches the LP — the rule is not broken at all
     const pq = bestSingleConstraintMix(PQ_PRODUCTS, PQ_RESOURCES);
     expect(pq.best.throughput).toBeCloseTo(lpMix(PQ_PRODUCTS, PQ_RESOURCES).throughput, 9);
   });
@@ -560,28 +560,30 @@ describe('🔴 М33.3 ЯДРО ФАЗЫ: конфигурация, где эвр
     expect(lp.resourceUsed).toEqual([120, 120]);
     const cheat = evaluateMix(XY_PRODUCTS, XY_RESOURCES, [60, 60]);
     expect(cheat.feasible).toBe(false);
-    expect(cheat.violations.length).toBe(2); // оба ресурса превышены
+    expect(cheat.violations.length).toBe(2); // both resources are exceeded
     const negative = evaluateMix(XY_PRODUCTS, XY_RESOURCES, [-1, 10]);
     expect(negative.feasible).toBe(false);
     /**
-     * 🔴 Ревью мутацией: первая редакция проверяла превышение спроса планом [0, 61]
-     * при мощностях 120 — но он нарушает и ресурс R2 (122 > 120), поэтому мутант
-     * «не проверять спрос вовсе» оставался зелёным. Ловушка «мутируй КАЖДЫЙ конъюнкт»
-     * в чистом виде. Ресурсы здесь заведомо не связывают, чтобы отвечал ровно спрос.
+     * The first version checked demand violation with the plan [0, 61] at
+     * capacities of 120 — but that plan also violates resource R2 (122 > 120), so
+     * the mutant "do not check demand at all" stayed green. A textbook case of
+     * "mutate EVERY conjunct". Resources here are deliberately non-binding so that
+     * demand alone answers.
      */
     const roomy: MixResource[] = [{ id: 'R1', capacity: 1000 }, { id: 'R2', capacity: 1000 }];
     const overDemand = evaluateMix(XY_PRODUCTS, roomy, [0, 61]);
     expect(overDemand.feasible).toBe(false);
     expect(overDemand.violations).toEqual(['Y: выпуск 61 выше спроса 60']);
-    expect(evaluateMix(XY_PRODUCTS, roomy, [0, 60]).feasible).toBe(true); // граница проходима
+    expect(evaluateMix(XY_PRODUCTS, roomy, [0, 60]).feasible).toBe(true); // the boundary is allowed
   });
 });
 
 describe('🔴 М33.3 перебор: насколько часто эвристика ToC расходится с ЛП', () => {
   /**
-   * Одиночный якорь мог бы оказаться курьёзом. Поэтому — сплошной перебор сетки:
-   * два продукта × два ресурса, все комбинации проходов, норм расхода и мощности.
-   * Проверяются три утверждения, и все три — замером, а не верой.
+   * A single anchor could be a curiosity. Hence an exhaustive grid sweep:
+   * two products × two resources, all combinations of throughput, consumption
+   * rates and capacity. Three claims are checked, all three by measurement, not
+   * by faith.
    */
   const T_GRID = [40, 50, 60];
   const A_GRID = [1, 2, 3];
@@ -609,8 +611,9 @@ describe('🔴 М33.3 перебор: насколько часто эврист
 
   it('ЗАМЕР: расходятся 466 из 2187 (21.3%), максимальная потеря — 1600 (40% от ЛП)', () => {
     /**
-     * Числа пиннуются как ЗАМЕР, а не как оценка: перебор детерминирован, и любой
-     * сдвиг в эвристике, в симплексе или в определении загрузки будет виден сразу.
+     * The numbers are pinned as a MEASUREMENT, not an estimate: the sweep is
+     * deterministic, and any shift in the heuristic, the simplex or the definition
+     * of load will show up immediately.
      */
     const diverging = rows.filter((r) => r.gap > 1e-7);
     expect(diverging.length).toBe(466);
@@ -621,10 +624,10 @@ describe('🔴 М33.3 перебор: насколько часто эврист
 
   it('худшая найденная конфигурация: эвристика 2400 против 4000 у ЛП', () => {
     /**
-     * X: T=40, 1 ч на R1, 2 ч на R2. Y: T=60, 2 ч на R1, 1 ч на R2. Оба ресурса
-     * по 120 ч, спрос по 60. Загрузки равны (1.5 и 1.5) — «горлышко» назвать нельзя
-     * в принципе. Эвристика на R1 берёт X (T/CU 40 против 30) и выедает R2 досуха;
-     * ЛП делает по 40 каждого и получает на 66.7% больше.
+     * X: T=40, 1 h on R1, 2 h on R2. Y: T=60, 2 h on R1, 1 h on R2. Both resources
+     * have 120 h, demand is 60 each. The loads are equal (1.5 and 1.5) — no
+     * "bottleneck" can be named in principle. The heuristic on R1 takes X (T/CU 40
+     * versus 30) and drains R2 dry; the LP makes 40 of each and gets 66.7% more.
      */
     const products: MixProduct[] = [
       { id: 'X', throughputPerUnit: 40, usage: [1, 2], demand: 60 },
@@ -639,24 +642,25 @@ describe('🔴 М33.3 перебор: насколько часто эврист
     expect(cmp.lp.throughput).toBeCloseTo(4000, 9);
     expect(cmp.gap).toBeCloseTo(1600, 9);
     expect(cmp.gapPct).toBeCloseTo(40, 6);
-    // независимый маршрут — перебор вершин
+    // independent route — vertex enumeration
     expect(bruteForce2D([40, 60], [[1, 2], [2, 1], [1, 0], [0, 1]], [120, 120, 60, 60])).toBeCloseTo(4000, 9);
-    // и снова: лучший выбор ОДНОГО горлышка тоже не спасает
+    // and again: the best choice of a SINGLE bottleneck does not save it either
     expect(Math.max(...bestSingleConstraintMix(products, resources).byConstraint)).toBeLessThan(4000 - 1e-6);
   });
 
   it('🔴 ТЕОРЕМА замером: при ОДНОМ перегруженном ресурсе расхождений НЕТ ни одного', () => {
     /**
-     * Это не совпадение: с единственным связывающим ограничением правило T/CU —
-     * в точности жадный алгоритм дробного рюкзака, а он доказуемо оптимален.
-     * Ломается именно множественность ограничений, а не сама идея приоритета.
+     * This is no coincidence: with a single binding constraint the T/CU rule is
+     * exactly the greedy algorithm for the fractional knapsack, which is provably
+     * optimal. What breaks is the multiplicity of constraints, not the idea of
+     * priority itself.
      */
     const single = rows.filter((r) => r.overloaded === 1);
     expect(single.length).toBe(369);
     expect(single.filter((r) => r.gap > 1e-7).length).toBe(0);
 
-    // МУТАЦИЯ: та же выборка при ДВУХ перегруженных ресурсах расхождения содержит —
-    // значит ноль выше не следствие того, что расхождений нет вообще нигде
+    // MUTATION: the same sample with TWO overloaded resources does contain divergences —
+    // so the zero above is not a consequence of there being no divergences anywhere
     const multi = rows.filter((r) => r.overloaded >= 2);
     expect(multi.length).toBe(1800);
     expect(multi.filter((r) => r.gap > 1e-7).length).toBe(466);
@@ -664,15 +668,15 @@ describe('🔴 М33.3 перебор: насколько часто эврист
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ТЕНЕВЫЕ ЦЕНЫ: цена расширения горлышка и границы её действия
+// SHADOW PRICES: the price of elevating the bottleneck and the limits of its validity
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Ф33 теневая цена = цена расширения горлышка, но только В ДИАПАЗОНЕ', () => {
   it('Wyndor, ограничение 2: цена 1.5 действует на [6, 18] — выведено руками', () => {
     /**
-     * Ручной вывод (независимый маршрут): пока x₁ ≤ 4 и x₁ ≥ 0, оптимум даёт
-     * x₂ = b₂/2, x₁ = (18−b₂)/3, z = 18 + 1.5·b₂. Условие x₁ ≤ 4 ⇒ b₂ ≥ 6;
-     * условие x₁ ≥ 0 ⇒ b₂ ≤ 18. Значит диапазон b₂ ∈ [6, 18], то есть −6/+6.
+     * Manual derivation (independent route): while x₁ ≤ 4 and x₁ ≥ 0, the optimum
+     * gives x₂ = b₂/2, x₁ = (18−b₂)/3, z = 18 + 1.5·b₂. The condition x₁ ≤ 4 ⇒
+     * b₂ ≥ 6; the condition x₁ ≥ 0 ⇒ b₂ ≤ 18. So the range is b₂ ∈ [6, 18], i.e. −6/+6.
      */
     const r = rhsRange(WYNDOR.c, WYNDOR.A, WYNDOR.b, 1);
     expect(r.shadowPrice).toBeCloseTo(1.5, 9);
@@ -699,15 +703,15 @@ describe('Ф33 теневая цена = цена расширения горл�
     expect(r.rateBelow).toBeCloseTo(2.5, 6);
     expect(r.rateBelow).toBeGreaterThan(r.shadowPrice + 1e-6);
 
-    // прямая проверка: за верхней границей +6 единиц ресурса дают НОЛЬ, а не +9
+    // direct check: beyond the upper bound +6 units of resource give ZERO, not +9
     const base = simplexMax(WYNDOR.c, WYNDOR.A, WYNDOR.b).z;
     expect(simplexMax(WYNDOR.c, WYNDOR.A, [4, 24, 18]).z - base).toBeCloseTo(9, 9);
     expect(simplexMax(WYNDOR.c, WYNDOR.A, [4, 24, 18]).z - base).not.toBeCloseTo(1.5 * 12, 3);
-    // а под нижней границей (b₂ = 6) потери идут БЫСТРЕЕ обещанного:
-    // следующие −2 единицы стоят 5, а не 3 = 1.5·2
+    // and below the lower bound (b₂ = 6) the losses go FASTER than promised:
+    // the next −2 units cost 5, not 3 = 1.5·2
     const atLower = simplexMax(WYNDOR.c, WYNDOR.A, [4, 6, 18]).z;
     expect(atLower).toBeCloseTo(27, 9);
-    expect(base - atLower).toBeCloseTo(1.5 * 6, 9); // внутри диапазона — ровно по цене
+    expect(base - atLower).toBeCloseTo(1.5 * 6, 9); // inside the range — exactly at the price
     expect(atLower - simplexMax(WYNDOR.c, WYNDOR.A, [4, 4, 18]).z).toBeCloseTo(5, 9);
   });
 
@@ -716,15 +720,16 @@ describe('Ф33 теневая цена = цена расширения горл�
     expect(r.shadowPrice).toBeCloseTo(0, 9);
     expect(r.allowableIncrease).toBe(Number.POSITIVE_INFINITY);
     expect(r.increaseCapped).toBe(true);
-    expect(r.allowableDecrease).toBeCloseTo(2, 6); // x₁ = 2 в оптимуме — вот и весь запас
-    expect(r.rateBelow).toBeCloseTo(3, 6); // ниже 2 каждая единица стоит уже 3
+    expect(r.allowableDecrease).toBeCloseTo(2, 6); // x₁ = 2 at the optimum — that is the whole margin
+    expect(r.rateBelow).toBeCloseTo(3, 6); // below 2 every unit already costs 3
   });
 
   it('🔴 МУТАЦИЯ: подмена теневой цены схлопывает диапазон в ноль', () => {
     /**
-     * Если бы цена была посчитана неверно (например, 1.6 вместо 1.5), предикат
-     * «прогноз держится» ломался бы сразу же, и диапазон вырождался. Проверяем это
-     * локальной копией поиска с подменённой ценой — сам rhsRange не трогаем.
+     * If the price were computed wrong (say 1.6 instead of 1.5), the predicate
+     * "the forecast holds" would break immediately and the range would collapse.
+     * We check that with a local copy of the search with a substituted price —
+     * rhsRange itself is not touched.
      */
     const rangeWith = (y: number): number => {
       const base = simplexMax(WYNDOR.c, WYNDOR.A, WYNDOR.b).z;
@@ -751,35 +756,35 @@ describe('🔴 Ф33 стык ToC и двойственности: теневая
   it('P&Q: цена минуты ресурса B = $2 = T/CU продукта Q, а не самого выгодного P', () => {
     const e = elevationPrice(PQ_PRODUCTS, PQ_RESOURCES, 0);
     expect(e.resourceId).toBe('B');
-    expect(e.shadowPrice).toBeCloseTo(2, 9); // = 60/30, T/CU продукта Q
-    expect(e.shadowPrice).not.toBeCloseTo(3, 6); // а НЕ 45/15 — это ловушка
+    expect(e.shadowPrice).toBeCloseTo(2, 9); // = 60/30, the T/CU of product Q
+    expect(e.shadowPrice).not.toBeCloseTo(3, 6); // and NOT 45/15 — that is the trap
   });
 
   it('диапазон покупки мощности: +600 мин имеют смысл, дальше цена падает до нуля', () => {
     const e = elevationPrice(PQ_PRODUCTS, PQ_RESOURCES, 0);
-    expect(e.allowableIncrease).toBeCloseTo(600, 4); // спрос на Q кончится при 3000 мин
+    expect(e.allowableIncrease).toBeCloseTo(600, 4); // demand for Q runs out at 3000 min
     expect(e.worthBuying).toBeCloseTo(600, 4);
     expect(e.maxGain).toBeCloseTo(1200, 3);
     expect(e.rateAbove).toBeCloseTo(0, 4);
 
-    // независимая сверка: при 3000 мин весь спрос закрыт, проход 7500 = 6300 + 1200
+    // independent check: at 3000 min all demand is covered, throughput 7500 = 6300 + 1200
     const wider = lpMix(PQ_PRODUCTS, [{ id: 'B', capacity: 3000 }]);
     expect(wider.throughput).toBeCloseTo(7500, 9);
     expect(wider.x).toEqual([100, 50]);
-    // а ещё +600 сверху не дают уже ничего
+    // and another +600 on top gives nothing more
     expect(lpMix(PQ_PRODUCTS, [{ id: 'B', capacity: 3600 }]).throughput).toBeCloseTo(7500, 9);
   });
 
   it('🔴 ниже диапазона цена минуты РАСТЁТ до $3 — это T/CU уже продукта P', () => {
     const e = elevationPrice(PQ_PRODUCTS, PQ_RESOURCES, 0);
-    expect(e.allowableDecrease).toBeCloseTo(900, 4); // при 1500 мин Q уходит в ноль
+    expect(e.allowableDecrease).toBeCloseTo(900, 4); // at 1500 min Q goes to zero
     expect(e.rateBelow).toBeCloseTo(3, 4);
-    // сверка руками: при 1500 мин делается только P, 100 шт, проход 4500
+    // hand check: at 1500 min only P is made, 100 units, throughput 4500
     const tight = lpMix(PQ_PRODUCTS, [{ id: 'B', capacity: 1500 }]);
     expect(tight.throughput).toBeCloseTo(4500, 9);
     expect(tight.x).toEqual([100, 0]);
-    expect(6300 - tight.throughput).toBeCloseTo(2 * 900, 9); // ровно y·Δ, диапазон соблюдён
-    // а ещё ниже — уже по 3 за минуту: с 1500 до 1200 теряем 900, а не 600
+    expect(6300 - tight.throughput).toBeCloseTo(2 * 900, 9); // exactly y·Δ, the range holds
+    // and lower still — already 3 per minute: from 1500 to 1200 we lose 900, not 600
     expect(tight.throughput - lpMix(PQ_PRODUCTS, [{ id: 'B', capacity: 1200 }]).throughput).toBeCloseTo(900, 9);
   });
 
@@ -790,7 +795,7 @@ describe('🔴 Ф33 стык ToC и двойственности: теневая
     expect(e2.shadowPrice).toBeCloseTo(40 / 3, 9);
     expect(e1.allowableIncrease).toBeGreaterThan(0);
     expect(e2.allowableIncrease).toBeGreaterThan(0);
-    // и это ровно то, чего одномерная эвристика ToC сказать не может
+    // and this is exactly what the one-dimensional ToC heuristic cannot tell
     expect(compareMix(XY_PRODUCTS, XY_RESOURCES).heuristicOptimal).toBe(false);
   });
 });

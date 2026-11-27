@@ -1,4 +1,4 @@
-// packages/solver — решаемость + ~min-cost конфигурация + фронтир cost×p95.
+// packages/solver — solvability + ~min-cost configuration + the cost×p95 frontier.
 export * from './traffic.js';
 export * from './estimate.js';
 export * from './build-network.js';

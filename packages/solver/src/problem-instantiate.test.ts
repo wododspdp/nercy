@@ -6,9 +6,9 @@ import { validateProblem, type Problem } from '@ops/tasks';
 import { mm1 } from '@ops/analytic';
 
 /**
- * Параметризация задач (реиграбельность): задача-ШАБЛОН → инстанс по сиду.
- * Инвариант «автор/LLM не считает» обязан держаться: автор задаёт только
- * границы и шаг, число-эталон каждый раз пересчитывает oracle.
+ * Problem parameterization (replayability): a problem TEMPLATE → an instance by seed.
+ * The invariant "the author/LLM does not compute" must hold: the author only
+ * sets bounds and step, the reference number is recomputed by the oracle each time.
  */
 
 const byId = (id: string): Problem => {
@@ -44,14 +44,14 @@ describe('instantiateProblem — детерминизм и корректнос�
   });
 
   it('число в УСЛОВИИ совпадает с числом, по которому считал oracle', () => {
-    // главная ловушка параметризации: текст показывает старое λ, эталон считает новое
+    // the main parameterization trap: the text shows the old λ, the reference uses the new one
     const t = byId('g-little-3');
     for (let s = 0; s < 25; s++) {
       const { problem } = instantiateProblem(t, s);
       const inText = problem.statement.match(/λ=([\d.]+)/)?.[1];
       expect(inText, `нет λ в тексте: ${problem.statement}`).toBeDefined();
       expect(Number(inText)).toBe(problem.given['lambda']);
-      expect(problem.statement).not.toContain('{'); // ни одного неразрешённого плейсхолдера
+      expect(problem.statement).not.toContain('{'); // no unresolved placeholder
     }
   });
 
@@ -98,7 +98,7 @@ describe('БАРЬЕР ИНВАРИАНТА при параметризации'
 
   it('vary без плейсхолдера в тексте отбраковывается (условие разойдётся с эталоном)', () => {
     const t = byId('g-little-1');
-    const v = validateProblem({ ...t, statement: 'M/M/1: λ=0.5, μ=1.' }); // числа зашиты, {lambda} нет
+    const v = validateProblem({ ...t, statement: 'M/M/1: λ=0.5, μ=1.' }); // the numbers are hard-coded, there is no {lambda}
     expect(v.ok).toBe(false);
     expect(JSON.stringify(v.issues)).toContain('нет плейсхолдера');
   });
@@ -127,8 +127,8 @@ describe('БАРЬЕР ИНВАРИАНТА при параметризации'
 
 describe('дыры, найденные адверсарным ревью cb9f8ff', () => {
   it('H1: markov-шаблон с «вероятностью» вне [0,1] не даёт мусорный эталон', () => {
-    // до фикса: 74 из 200 сидов давали π0 = −0.75 / 1.5 — конечное число,
-    // проходившее Number.isFinite и становившееся «правильным ответом»
+    // before the fix: 74 of 200 seeds gave π0 = −0.75 / 1.5 — a finite number
+    // that passed Number.isFinite and became the "correct answer"
     const tpl = {
       id: 'probe-markov', block: 'markov',
       statement: 'Цепь: p00={p00}, p11=0.7.', goal: 'Найди π0.',
@@ -148,8 +148,8 @@ describe('дыры, найденные адверсарным ревью cb9f8ff
   });
 
   it('H2: vary по ключу, не влияющему на эталон, отбраковывается', () => {
-    // «λ={lambda}, W={W}» при expr=mm1.L: игрок посчитает L=λ·W по показанному W
-    // и провалится, потому что oracle считал по λ и μ
+    // "λ={lambda}, W={W}" with expr=mm1.L: the player computes L=λ·W from the shown W
+    // and fails, because the oracle computed from λ and μ
     const t = byId('g-little-1');
     const v = validateProblem({
       ...t,
@@ -176,7 +176,7 @@ describe('дыры, найденные адверсарным ревью cb9f8ff
   });
 
   it('M4: ни один инстанс не попадает в допуск ±10% от ДЕФОЛТНОГО ответа', () => {
-    // иначе заученный с прошлого раза ответ проходит на «новых» числах
+    // otherwise an answer memorized last time passes on the "new" numbers
     for (const id of ['g-little-1', 'g-little-2', 'g-little-3']) {
       const t = byId(id);
       const def = t.answer!.value!;
@@ -198,7 +198,7 @@ describe('весь банк остаётся валидным после вве�
     for (const t of PROBLEM_BANK) {
       if (t.ask.kind !== 'value' || !t.ask.expr) continue;
       const { problem } = instantiateProblem(t, 2026);
-      if (t.sample) continue; // sample-exprs считают по выборке, не по given
+      if (t.sample) continue; // sample exprs compute from the sample, not from given
       const expected = solveProblem(problem.given, t.ask.expr);
       expect(problem.answer?.value, `задача ${t.id}`).toBeCloseTo(expected, 9);
     }
@@ -207,13 +207,13 @@ describe('весь банк остаётся валидным после вве�
 
 describe('АНТИ-УРОК: наивное заблуждение не должно проходить грейдер', () => {
   /**
-   * Ревью содержания нашло BLOCKER: g-little-5 учит «λ_eff ≠ входной λ», но в
-   * 27.5% инстансов ответ «входной λ» (ровно то заблуждение) попадал в допуск
-   * ±10% — задача засчитывала неверное понимание.
+   * A content review found a blocker: g-little-5 teaches "λ_eff ≠ input λ", but
+   * in 27.5% of instances the answer "input λ" (exactly that misconception) fell
+   * within the ±10% tolerance — the problem credited the wrong understanding.
    *
-   * Обобщение: если у задачи есть ИЗВЕСТНАЯ наивная ошибка, инстансы обязаны
-   * генерироваться так, чтобы она НЕ проходила. Иначе тренажёр закрепляет
-   * заблуждение вместо того, чтобы его ломать.
+   * Generalization: if a problem has a KNOWN naive mistake, instances must be
+   * generated so that it does NOT pass. Otherwise the trainer reinforces the
+   * misconception instead of breaking it.
    */
   const TOL = 0.1;
   const passesAs = (guess: number, truth: number): boolean =>
@@ -225,17 +225,17 @@ describe('АНТИ-УРОК: наивное заблуждение не долж
     for (let s = 0; s < 200; s++) {
       const { problem } = instantiateProblem(t, s);
       const truth = problem.answer!.value!;
-      // наивное: «сколько пришло, столько и прошло»
+      // naive: "what came in went out"
       if (passesAs(problem.given['lambda']!, truth)) leaks++;
     }
     expect(leaks, `наивный ответ прошёл в ${leaks}/200 инстансов — задача учит неверному`).toBe(0);
   });
 
   it('задача не сводится к «ответ = μ»: есть заметная доля отличимых инстансов', () => {
-    // ВАЖНО: «throughput ≈ μ» при перегрузке — не заблуждение, а верная физика
-    // (сервер занят почти всегда). Поэтому требуем не «никогда», а чтобы
-    // существенная часть инстансов ТРЕБОВАЛА настоящего расчёта, иначе задача
-    // выродится в подстановку μ.
+    // IMPORTANT: "throughput ≈ μ" under overload is not a misconception but correct
+    // physics (the server is busy almost all the time). So we require not "never"
+    // but that a substantial share of instances DEMAND a real calculation; otherwise
+    // the problem degenerates into plugging in μ.
     const t = byId('g-little-5');
     let distinguishable = 0;
     for (let s = 0; s < 200; s++) {
@@ -249,8 +249,8 @@ describe('АНТИ-УРОК: наивное заблуждение не долж
   });
 
   it('параметризация ЖИВАЯ: у каждой задачи с vary есть ≥5 различных инстансов', () => {
-    // ревью нашло g-toc-5 с МЁРТВЫМ vary: 200/200 сидов давали фолбэк на дефолт
-    // (анти-заучивающий фильтр отбраковывал весь диапазон), и тесты это пропускали
+    // g-toc-5 once had a DEAD vary: 200/200 seeds fell back to the default
+    // (the anti-memorization filter rejected the whole range), and the tests missed it
     for (const t of PROBLEM_BANK) {
       if (!t.vary || Object.keys(t.vary).length === 0) continue;
       const seen = new Set<string>();

@@ -1,65 +1,69 @@
 /**
- * Ф33 — Теория ограничений как РЕЖИМ ПРИНЯТИЯ РЕШЕНИЙ (ядро, без UI).
+ * Theory of Constraints as a DECISION-MAKING MODE (core, no UI).
  *
- * ToC в этом проекте — не отдельная математика, а смена оптики: система не набор
- * независимых функций, а ЦЕПЬ, и её выход задаёт самое слабое звено. Если узел A
- * переваривает 1000 заявок/мин, а следующий за ним B падает от 50, то ускорение A
- * не даёт ничего — кроме растущего незавершённого производства перед B.
+ * ToC in this project is not a separate piece of math but a change of lens: the
+ * system is not a set of independent functions but a CHAIN, and its output is set
+ * by the weakest link. If node A digests 1000 requests/min and the next node B
+ * falls over at 50, speeding up A buys nothing — except growing work in process
+ * in front of B.
  *
- * Здесь это утверждение переведено из лозунга в вычислимую процедуру. Каждый из
- * пяти фокусирующих шагов Голдратта — функция, возвращающая ЧИСЛО, а не совет:
+ * Here that claim is turned from a slogan into a computable procedure. Each of
+ * Goldratt's five focusing steps is a function that returns a NUMBER, not advice:
  *
- *   1. identifyConstraint  — где цепь рвётся (и не путать станцию с рынком);
- *   2. exploitConstraint   — выжать ограничение без покупки мощности;
- *   3. subordinateRelease  — подчинить запуск темпу ограничения (rope);
- *   4. elevateConstraint   — расширить и увидеть, куда ограничение переехало;
- *   5. inertiaCheck        — цена того, что политика осталась у старого горлышка.
+ *   1. identifyConstraint  — where the chain breaks (and do not confuse a station with the market);
+ *   2. exploitConstraint   — exploit the constraint without buying capacity;
+ *   3. subordinateRelease  — subordinate release to the pace of the constraint (rope);
+ *   4. elevateConstraint   — elevate and see where the constraint migrated;
+ *   5. inertiaCheck        — the cost of the policy staying with the old bottleneck.
  *
- * ⚠ ГРАНИЦА МОДЕЛИ, названная вслух. Флюид-модель линии здесь ДЕТЕРМИНИРОВАННАЯ:
- * никакой вариабельности, никаких очередей по Кингману. Это осознанно — она отвечает
- * ровно на один вопрос («сколько система выдаёт и где копится НЗП»), и на него
- * отвечает точно. Второй вопрос — «сколько времени заявка проводит в системе» — к
- * ней не адресуется: при подчинении не-горлышка ровно под темп барабана его ρ→1,
- * и по Кингману время ожидания взрывается, хотя выпуск не меняется ни на единицу.
- * Именно поэтому `bufferProtection` считает защитную мощность отдельно: цепь без
- * защитной мощности выдаёт паспортный выход только до первого сбоя.
+ * MODEL BOUNDARY, stated out loud. The fluid model of the line here is
+ * DETERMINISTIC: no variability, no Kingman queues. That is deliberate — it
+ * answers exactly one question ("how much does the system output and where does
+ * WIP pile up"), and answers it exactly. The second question — "how long does a
+ * request spend in the system" — is not for this model: when a non-bottleneck is
+ * subordinated exactly to the drum pace its ρ→1, and by Kingman the waiting time
+ * explodes although output does not change by a single unit.
+ * That is why `bufferProtection` computes protective capacity separately: a chain
+ * without protective capacity delivers its rated output only until the first
+ * disruption.
  *
- * Инвариант проекта: числа считает analytic, а не LLM. ЛП-часть опирается на
- * готовое ядро `lp.ts` (симплекс с правилом Бланда + двойственность) — своего
- * решателя здесь нет.
+ * Project invariant: numbers are computed by analytic, not by an LLM. The LP part
+ * relies on the existing `lp.ts` core (simplex with Bland's rule + duality) —
+ * there is no solver of its own here.
  */
 
 import { simplexMax, type LpResult } from './lp.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 1. Система как цепь
+// 1. The system as a chain
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Станция последовательной линии. */
+/** A station of a serial line. */
 export interface TocStation {
   id: string;
-  /** число параллельных серверов c_i (≥ 1, не обязательно целое — это ёмкость) */
+  /** number of parallel servers c_i (≥ 1, not necessarily an integer — it is capacity) */
   servers: number;
-  /** темп ОДНОГО сервера μ_i, ед./ч */
+  /** rate of ONE server μ_i, units/h */
   rate: number;
   /**
-   * visit ratio v_i — сколько раз одна единица продукта проходит станцию.
-   * Rework и возвраты живут здесь. Ловушка №2 ToC: «самая медленная станция» —
-   * та, у кого мал μ; ОГРАНИЧЕНИЕ — та, у кого мала `c·μ/v`. Это разные станции.
+   * visit ratio v_i — how many times one unit of product passes through the station.
+   * Rework and returns live here. ToC trap #2: the "slowest station" is the one with
+   * a small μ; the CONSTRAINT is the one with a small `c·μ/v`. These are different
+   * stations.
    */
   visits?: number;
-  /** доля времени, когда станция реально доступна (переналадки, обеды, поломки) */
+  /** share of time the station is actually available (changeovers, lunches, breakdowns) */
   availability?: number;
-  /** доля годных на выходе станции; брак отсекается сразу за ней */
+  /** share of good units at the station output; scrap is cut off right after it */
   yield?: number;
 }
 
 export interface TocSystem {
-  /** станции в порядке потока: 0 → 1 → … → n−1 */
+  /** stations in flow order: 0 → 1 → … → n−1 */
   stations: readonly TocStation[];
   /**
-   * рыночный спрос, ед. годного выхода/ч. Это ПОЛНОЦЕННОЕ ограничение цепи:
-   * если он ниже мощности любой станции, покупка оборудования даёт ноль.
+   * market demand, units of good output/h. It is a FULL-FLEDGED constraint of the
+   * chain: if it is below the capacity of every station, buying equipment gives zero.
    */
   demand: number;
 }
@@ -87,20 +91,20 @@ export function checkSystem(sys: TocSystem): void {
 }
 
 /**
- * «Сырая» мощность станции — сколько единиц она способна ПРОПУСТИТЬ через себя
- * за час с учётом повторных визитов и доступности: `c·μ·A / v`.
- * Годность сюда не входит: часть пропущенного окажется браком.
+ * "Raw" capacity of a station — how many units it can PASS through itself per
+ * hour given repeat visits and availability: `c·μ·A / v`.
+ * Yield is not included: part of what passes will turn out to be scrap.
  */
 export function rawCapacity(st: TocStation): number {
   return (st.servers * st.rate * num(st.availability, 1)) / num(st.visits, 1);
 }
 
 /**
- * Мощность каждой станции В ЕДИНИЦАХ ГОДНОГО ВЫХОДА ВСЕЙ ЦЕПИ.
+ * Capacity of every station IN UNITS OF GOOD OUTPUT OF THE WHOLE CHAIN.
  *
- * Чтобы на выходе линии появилась одна годная единица, станция j должна пропустить
- * `1 / Π_{k≥j} y_k` единиц — брак ниже по потоку обесценивает её работу задним числом.
- * Отсюда `capacity_j = rawCapacity_j · Π_{k=j..n−1} y_k`.
+ * For one good unit to appear at the end of the line, station j must pass
+ * `1 / Π_{k≥j} y_k` units — downstream scrap devalues its work after the fact.
+ * Hence `capacity_j = rawCapacity_j · Π_{k=j..n−1} y_k`.
  */
 export function systemCapacities(stations: readonly TocStation[]): number[] {
   const n = stations.length;
@@ -113,38 +117,38 @@ export function systemCapacities(stations: readonly TocStation[]): number[] {
   return out;
 }
 
-/** Произведение всех yield — во столько раз запуск больше годного выхода. */
+/** Product of all yields — release exceeds good output by this factor. */
 export function totalYield(stations: readonly TocStation[]): number {
   return stations.reduce((acc, st) => acc * num(st.yield, 1), 1);
 }
 
 export interface ConstraintReport {
-  /** 'market' — мощности хватает, ограничивает спрос; 'station' — рвётся звено */
+  /** 'market' — capacity is sufficient, demand is the limit; 'station' — a link breaks */
   kind: 'market' | 'station';
-  /** самая слабая станция (всегда заполнена, даже когда ограничивает рынок) */
+  /** the weakest station (always filled, even when the market is the limit) */
   stationIndex: number;
   stationId: string;
-  /** максимально достижимый выход системы: `min(спрос, min_j capacity_j)` */
+  /** maximum achievable system output: `min(demand, min_j capacity_j)` */
   thMax: number;
-  /** мощности станций в единицах годного системного выхода */
+  /** station capacities in units of good system output */
   capacities: number[];
-  /** загрузка ρ_j = спрос / capacity_j; ρ > 1 — станция физически не тянет спрос */
+  /** load ρ_j = demand / capacity_j; ρ > 1 — the station physically cannot carry the demand */
   loads: number[];
-  /** отрыв ρ первого от ρ второго — анти-гейминг генератора задач (нужен ≥ 0.1) */
+  /** gap between the first and the second ρ — anti-gaming for the task generator (≥ 0.1 required) */
   gap: number;
-  /** станция, которая станет ограничением следующей */
+  /** the station that becomes the next constraint */
   nextStationIndex: number;
-  /** предел, в который упрётся система после расширения текущего ограничения */
+  /** the limit the system hits after the current constraint is elevated */
   nextLimit: number;
 }
 
 /**
- * ШАГ 1 — НАЙТИ ОГРАНИЧЕНИЕ.
+ * STEP 1 — IDENTIFY THE CONSTRAINT.
  *
- * Две ловушки, которые здесь закрыты числом:
- * · ограничением может быть РЫНОК — тогда `kind:'market'`, и любая покупка мощности
- *   даёт ровно нулевой прирост выхода (проверяется тестом);
- * · «самая медленная станция» ≠ горлышко: сравниваются `c·μ·A/v`, а не голые μ.
+ * Two traps closed here by a number:
+ * · the constraint may be the MARKET — then `kind:'market'`, and any capacity
+ *   purchase gives exactly zero output gain (checked by a test);
+ * · the "slowest station" ≠ the bottleneck: `c·μ·A/v` is compared, not bare μ.
  */
 export function identifyConstraint(sys: TocSystem): ConstraintReport {
   checkSystem(sys);
@@ -152,7 +156,7 @@ export function identifyConstraint(sys: TocSystem): ConstraintReport {
   let idx = 0;
   for (let j = 1; j < caps.length; j++) if (caps[j]! < caps[idx]!) idx = j;
 
-  // второй по слабости — то, во что упрёмся после расширения текущего
+  // the second weakest — what we hit after elevating the current one
   let nextIdx = -1;
   for (let j = 0; j < caps.length; j++) {
     if (j === idx) continue;
@@ -178,84 +182,86 @@ export function identifyConstraint(sys: TocSystem): ConstraintReport {
   };
 }
 
-/** Достижимый выход системы — то же `min(спрос, min мощность)`, коротко. */
+/** Achievable system output — the same `min(demand, min capacity)`, in short. */
 export function throughput(sys: TocSystem): number {
   checkSystem(sys);
   return Math.min(sys.demand, Math.min(...systemCapacities(sys.stations)));
 }
 
-/** Новая система с изменённой станцией (чистая функция, вход не мутируется). */
+/** A new system with a changed station (pure function, the input is not mutated). */
 export function withStation(sys: TocSystem, index: number, patch: Partial<TocStation>): TocSystem {
   if (index < 0 || index >= sys.stations.length) throw new Error(`toc: нет станции с индексом ${index}`);
   const stations = sys.stations.map((st, i) => (i === index ? { ...st, ...patch } : st));
   return { ...sys, stations };
 }
 
-/** Умножить мощность станции на коэффициент (покупка/снятие оборудования). */
+/** Multiply a station's capacity by a factor (buying/removing equipment). */
 export function scaleStation(sys: TocSystem, index: number, factor: number): TocSystem {
   if (!(factor > 0) || !Number.isFinite(factor)) throw new Error('toc: factor должен быть > 0 и конечен');
   return withStation(sys, index, { servers: sys.stations[index]!.servers * factor });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. Флюид-модель линии: что делает запуск
+// 2. Fluid model of the line: what release does
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface FluidStationFlow {
   id: string;
-  /** приходит на станцию, ед./ч */
+  /** arrives at the station, units/h */
   arrivalRate: number;
-  /** реально обрабатывается: `min(приход, rawCapacity)` */
+  /** actually processed: `min(arrival, rawCapacity)` */
   processRate: number;
-  /** уходит дальше годным: `processRate · yield` */
+  /** leaves as good: `processRate · yield` */
   goodOutRate: number;
-  /** скорость роста НЗП ПЕРЕД станцией, ед./ч (приход минус обработка) */
+  /** WIP growth rate IN FRONT of the station, units/h (arrival minus processing) */
   wipGrowthRate: number;
-  /** загрузка станции, `processRate / rawCapacity` */
+  /** station utilization, `processRate / rawCapacity` */
   utilization: number;
-  /** станция голодает — работы меньше, чем она способна съесть */
+  /** the station is starved — less work than it can consume */
   starved: boolean;
 }
 
 export interface FluidLineResult {
-  /** темп запуска СЫРЬЯ в линию, ед./ч */
+  /** release rate of RAW MATERIAL into the line, units/h */
   releaseRate: number;
-  /** годный выход системы, ед./ч */
+  /** good system output, units/h */
   outputRate: number;
   /**
-   * Суммарная скорость накопления запаса, ед./ч. Тождественно равна
-   * `releaseRate − outputRate` при yield = 1 — запущенное и не вышедшее не исчезает.
+   * Total inventory accumulation rate, units/h. Identically equal to
+   * `releaseRate − outputRate` at yield = 1 — what was released and did not come
+   * out does not vanish.
    */
   wipGrowthRate: number;
   /**
-   * Сырьё, которое даже не вошло в линию (копится ПЕРЕД первой станцией).
-   * Это ещё не НЗП цеха, но уже замороженные деньги.
+   * Raw material that has not even entered the line (piles up IN FRONT of the
+   * first station). Not shop-floor WIP yet, but already frozen money.
    */
   backlogGrowthRate: number;
   /**
-   * НЗП ВНУТРИ линии — то, что уже запущено и застряло между станциями.
-   * Именно эта величина растёт, когда разгоняют не-горлышко: материал переезжает
-   * со двора в цех, превращаясь из сырья в незавершённое производство, а выпуск
-   * не двигается ни на единицу. Суммарный запас при этом не меняется — поэтому
-   * мерить надо ЭТО число, а не «весь WIP».
+   * WIP INSIDE the line — what has been released and is stuck between stations.
+   * This is the quantity that grows when a non-bottleneck is sped up: material
+   * moves from the yard to the floor, turning from raw material into work in
+   * process, while output does not move by a single unit. Total inventory does not
+   * change — so THIS number must be measured, not "all WIP".
    */
   inProcessGrowthRate: number;
   horizon: number;
   totalOutput: number;
-  /** весь накопленный запас к концу горизонта (стартуем с пустой линии; рост линеен) */
+  /** all inventory accumulated by the end of the horizon (starting from an empty line; growth is linear) */
   wipAtHorizon: number;
-  /** из него — НЗП внутри линии */
+  /** of which — WIP inside the line */
   inProcessAtHorizon: number;
   perStation: FluidStationFlow[];
 }
 
 /**
- * Детерминированная флюид-модель последовательной линии.
+ * Deterministic fluid model of a serial line.
  *
- * Ровно эта рекурсия делает афоризм ToC вычислимым: поток срезается каждой
- * станцией по её мощности, а разница «пришло минус обработано» не исчезает —
- * она становится НЗП. Выход системы не может превысить самое узкое место,
- * сколько бы ни грузили вход; всё лишнее превращается в запас.
+ * This recursion is what makes the ToC aphorism computable: the flow is capped
+ * by every station at its capacity, and the difference "arrived minus processed"
+ * does not vanish — it becomes WIP. System output cannot exceed the narrowest
+ * place no matter how much is loaded at the input; all the excess turns into
+ * inventory.
  */
 export function fluidLine(sys: TocSystem, releaseRate: number, horizon = 1): FluidLineResult {
   checkSystem(sys);
@@ -304,27 +310,27 @@ export function fluidLine(sys: TocSystem, releaseRate: number, horizon = 1): Flu
 }
 
 /**
- * Темп запуска «верёвки»: ровно столько сырья, чтобы барабан не голодал и ни
- * одна единица не встала в очередь. С yield = 1 это просто `thMax`.
+ * The "rope" release rate: exactly enough raw material for the drum not to
+ * starve and for no unit to queue. With yield = 1 it is simply `thMax`.
  */
 export function ropeReleaseRate(sys: TocSystem): number {
   return throughput(sys) / totalYield(sys.stations);
 }
 
-/** Темп «толкающего» запуска: грузим всё, что просит рынок. */
+/** The "push" release rate: load everything the market asks for. */
 export function pushReleaseRate(sys: TocSystem): number {
   checkSystem(sys);
   return sys.demand / totalYield(sys.stations);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. Пять фокусирующих шагов — как функции
+// 3. The five focusing steps — as functions
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface ExploitResult {
-  /** станция, к которой применили выжимание */
+  /** the station the exploit was applied to */
   stationIndex: number;
-  /** совпала ли она с ограничением — если нет, прирост обязан быть нулевым */
+  /** whether it was the constraint — if not, the gain must be zero */
   wasConstraint: boolean;
   thBefore: number;
   thAfter: number;
@@ -333,12 +339,13 @@ export interface ExploitResult {
 }
 
 /**
- * ШАГ 2 — ВЫЖАТЬ ОГРАНИЧЕНИЕ (exploit): поднять доступность и годность там, где
- * рвётся цепь, НЕ покупая мощность. Убрать переналадку с горлышка, не обедать
- * одновременно, не пускать в него заведомый брак.
+ * STEP 2 — EXPLOIT THE CONSTRAINT: raise availability and yield where the chain
+ * breaks WITHOUT buying capacity. Remove changeovers from the bottleneck, do not
+ * all go to lunch at once, do not feed it known scrap.
  *
- * Проверяемое число: тот же самый выжим, применённый к не-горлышку, даёт `gain = 0`.
- * Это и есть «час, сэкономленный на не-горлышке, — мираж», в виде замера.
+ * The checkable number: the very same exploit applied to a non-bottleneck gives
+ * `gain = 0`. This is "an hour saved at a non-bottleneck is a mirage", as a
+ * measurement.
  */
 export function exploitConstraint(
   sys: TocSystem,
@@ -365,25 +372,25 @@ export function exploitConstraint(
 }
 
 export interface SubordinateResult {
-  /** барабан — темп ограничения */
+  /** the drum — the pace of the constraint */
   drumRate: number;
   push: FluidLineResult;
   rope: FluidLineResult;
-  /** сколько выпуска КУПИЛ неограниченный запуск (обязан быть 0) */
+  /** how much output unconstrained release BOUGHT (must be 0) */
   outputGain: number;
-  /** весь запас, накопленный толкающим запуском сверх верёвки, к концу горизонта */
+  /** all inventory accumulated by push release above the rope by the end of the horizon */
   wipPenalty: number;
-  /** из него — НЗП, реально стоящее между станциями цеха */
+  /** of which — WIP actually sitting between the stations on the floor */
   inProcessPenalty: number;
 }
 
 /**
- * ШАГ 3 — ПОДЧИНИТЬ (subordinate): темп запуска = темп барабана.
+ * STEP 3 — SUBORDINATE: release rate = drum rate.
  *
- * Замер, ради которого шаг существует: `outputGain = 0` при `wipPenalty > 0`.
- * Толкающий запуск не покупает ни одной лишней единицы выпуска — он покупает
- * незавершённое производство. Интуиция «загрузим все станции на полную» стоит
- * ровно `wipPenalty` и не даёт ничего.
+ * The measurement this step exists for: `outputGain = 0` with `wipPenalty > 0`.
+ * Push release does not buy a single extra unit of output — it buys work in
+ * process. The intuition "load every station to the full" costs exactly
+ * `wipPenalty` and yields nothing.
  */
 export function subordinateRelease(sys: TocSystem, horizon = 1, pushRate?: number): SubordinateResult {
   const drumRate = throughput(sys);
@@ -405,23 +412,24 @@ export interface ElevateResult {
   thBefore: number;
   thAfter: number;
   gain: number;
-  /** переехало ли ограничение на другую станцию (или на рынок) */
+  /** whether the constraint migrated to another station (or to the market) */
   migrated: boolean;
-  /** коэффициент, при котором ограничение переезжает: `nextLimit / capacity` */
+  /** the factor at which the constraint migrates: `nextLimit / capacity` */
   migrationFactor: number;
-  /** мощность, купленная СВЕРХ точки переезда и не давшая ничего, ед./ч */
+  /** capacity bought BEYOND the migration point that gave nothing, units/h */
   wastedCapacity: number;
   system: TocSystem;
   after: ConstraintReport;
 }
 
 /**
- * ШАГ 4 — РАСШИРИТЬ (elevate): купить мощность в ограничение.
+ * STEP 4 — ELEVATE: buy capacity for the constraint.
  *
- * Здесь же — граница шага: прирост выхода линеен ТОЛЬКО до `migrationFactor`,
- * дальше ограничение переезжает, и каждая следующая купленная единица мощности
- * попадает в `wastedCapacity`. Закрытая форма точки переезда — `nextLimit/capacity`,
- * и тест сверяет её с численно найденной точкой излома.
+ * The boundary of the step is here too: output gain is linear ONLY up to
+ * `migrationFactor`; beyond it the constraint migrates and every further unit of
+ * capacity bought goes into `wastedCapacity`. The closed form of the migration
+ * point is `nextLimit/capacity`, and a test checks it against the numerically
+ * found kink.
  */
 export function elevateConstraint(sys: TocSystem, factor: number, stationIndex?: number): ElevateResult {
   const before = identifyConstraint(sys);
@@ -447,25 +455,26 @@ export function elevateConstraint(sys: TocSystem, factor: number, stationIndex?:
 }
 
 export interface InertiaResult {
-  /** темп верёвки, оставшийся от СТАРОГО ограничения */
+  /** the rope rate left over from the OLD constraint */
   staleDrumRate: number;
-  /** что система способна выдать ПОСЛЕ расширения */
+  /** what the system can output AFTER elevation */
   achievable: number;
-  /** сколько выпуска съедает неизменённая политика */
+  /** how much output the unchanged policy eats */
   loss: number;
-  /** доля купленного прироста, потерянная из-за инерции (0..1) */
+  /** share of the bought gain lost to inertia (0..1) */
   lossShare: number;
-  /** НЗП, которое накопит старая политика (ноль: верёвка коротка) */
+  /** WIP the old policy will accumulate (zero: the rope is short) */
   wipUnderStalePolicy: number;
   elevate: ElevateResult;
 }
 
 /**
- * ШАГ 5 — НЕ ДАТЬ ИНЕРЦИИ СТАТЬ НОВЫМ ОГРАНИЧЕНИЕМ.
+ * STEP 5 — DO NOT LET INERTIA BECOME THE NEW CONSTRAINT.
  *
- * Самый недооценённый шаг: мощность куплена, а верёвка по-прежнему привязана к
- * старому барабану — и выпуск не двигается. `lossShare = 1` означает, что вся
- * покупка оплачена и не получена; ограничением стала политика, а не железо.
+ * The most underrated step: capacity is bought, but the rope is still tied to
+ * the old drum — and output does not move. `lossShare = 1` means the whole
+ * purchase was paid for and not received; the constraint is now the policy, not
+ * the hardware.
  */
 export function inertiaCheck(sys: TocSystem, factor: number, horizon = 1, stationIndex?: number): InertiaResult {
   const elevate = elevateConstraint(sys, factor, stationIndex);
@@ -483,9 +492,9 @@ export function inertiaCheck(sys: TocSystem, factor: number, horizon = 1, statio
 }
 
 export interface FocusingPlan {
-  /** шаг 2 */
+  /** step 2 */
   exploit?: { availability?: number; yield?: number };
-  /** шаг 4 */
+  /** step 4 */
   elevateFactor?: number;
   horizon?: number;
   pushRate?: number;
@@ -497,11 +506,11 @@ export interface FiveStepsTrace {
   subordinate: SubordinateResult;
   elevate: ElevateResult | null;
   inertia: InertiaResult | null;
-  /** итоговый выход после выполненных шагов */
+  /** final output after the executed steps */
   thFinal: number;
 }
 
-/** Пять шагов одним прогоном — то, что подключается к UI как единый маршрут. */
+/** The five steps in one run — what the UI plugs in as a single route. */
 export function fiveFocusingSteps(sys: TocSystem, plan: FocusingPlan = {}): FiveStepsTrace {
   const horizon = plan.horizon ?? 1;
   const identify = identifyConstraint(sys);
@@ -521,45 +530,46 @@ export function fiveFocusingSteps(sys: TocSystem, plan: FocusingPlan = {}): Five
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Drum-Buffer-Rope: чем платит буфер и почему нужна защитная мощность
+// 4. Drum-Buffer-Rope: what the buffer pays with and why protective capacity is needed
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeedUpEffect {
   stationIndex: number;
   factor: number;
   isConstraint: boolean;
-  /** станция стоит выше по потоку, чем ограничение */
+  /** the station is upstream of the constraint */
   upstream: boolean;
   thBefore: number;
   thAfter: number;
-  /** прирост ВЫПУСКА — для не-горлышка обязан быть 0 */
+  /** OUTPUT gain — must be 0 for a non-bottleneck */
   thGain: number;
   wipBefore: number;
   wipAfter: number;
   /**
-   * Прирост ВСЕГО запаса. При фиксированном темпе запуска он тождественно НУЛЕВОЙ:
-   * `запас = запуск − выпуск`, и раз выпуск не изменился, сумма тоже. Это не
-   * оправдание разгона, а причина мерить следующее поле.
+   * Gain in TOTAL inventory. At a fixed release rate it is identically ZERO:
+   * `inventory = release − output`, and since output did not change, neither did
+   * the sum. That is not a justification for the speed-up but the reason to measure
+   * the next field.
    */
   wipGain: number;
   inProcessBefore: number;
   inProcessAfter: number;
   /**
-   * Прирост НЗП ВНУТРИ линии — для не-горлышка ВЫШЕ по потоку обязан быть > 0:
-   * сырьё превращается в незавершённое производство перед горлышком, и ни во что
-   * больше. Для не-горлышка НИЖЕ по потоку равен 0 — там не меняется ничего.
+   * Gain in WIP INSIDE the line — must be > 0 for a non-bottleneck UPSTREAM:
+   * raw material turns into work in process in front of the bottleneck, and into
+   * nothing else. For a non-bottleneck DOWNSTREAM it is 0 — nothing changes there.
    */
   inProcessGain: number;
 }
 
 /**
- * Разгон одной станции при неизменном (толкающем) запуске.
+ * Speeding up one station under unchanged (push) release.
  *
- * Три исхода, и все три вычислимы:
- * · разогнали ограничение → выпуск растёт;
- * · разогнали не-горлышко ВЫШЕ ограничения → выпуск не меняется, НЗП копится быстрее;
- * · разогнали не-горлышко НИЖЕ ограничения → не меняется вообще ничего, оно просто
- *   сильнее голодает.
+ * Three outcomes, all computable:
+ * · the constraint was sped up → output grows;
+ * · a non-bottleneck UPSTREAM of the constraint → output does not change, WIP piles up faster;
+ * · a non-bottleneck DOWNSTREAM of the constraint → nothing changes at all, it just
+ *   starves more.
  */
 export function speedUpEffect(
   sys: TocSystem,
@@ -591,46 +601,46 @@ export function speedUpEffect(
 }
 
 export interface BufferParams {
-  /** темп барабана (ограничения), ед./ч */
+  /** drum (constraint) rate, units/h */
   drumRate: number;
-  /** буфер перед ограничением, ЕДИНИЦ работы */
+  /** buffer in front of the constraint, UNITS of work */
   bufferUnits: number;
-  /** мощность питающей части линии, ед./ч */
+  /** capacity of the feeding part of the line, units/h */
   upstreamCapacity: number;
-  /** длительность остановки выше по потоку, ч */
+  /** duration of the upstream stoppage, h */
   disruptionHours: number;
 }
 
 export interface BufferReport {
-  /** буфер, измеренный ВРЕМЕНЕМ: `bufferUnits / drumRate` — единственная честная мера */
+  /** buffer measured in TIME: `bufferUnits / drumRate` — the only honest measure */
   bufferHours: number;
-  /** сколько часов барабан простоит голодным */
+  /** how many hours the drum stays starved */
   starvationHours: number;
-  /** потерянный выпуск = потерянный выпуск ВСЕЙ системы, ед. */
+  /** lost output = lost output of the WHOLE system, units */
   lostOutput: number;
   protectedFully: boolean;
-  /** минимальный буфер, полностью закрывающий сбой */
+  /** minimum buffer that fully covers the disruption */
   minBufferUnits: number;
-  /** сколько буфера съедено */
+  /** how much of the buffer was consumed */
   consumedUnits: number;
-  /** защитная мощность `upstream − drum`: без неё буфер не восстановится НИКОГДА */
+  /** protective capacity `upstream − drum`: without it the buffer NEVER recovers */
   protectiveCapacity: number;
-  /** время восстановления буфера; Infinity, если защитной мощности нет */
+  /** buffer refill time; Infinity if there is no protective capacity */
   refillHours: number;
 }
 
 /**
- * Буфер защищает ограничение от голодания — но ТОЛЬКО во времени, и только при
- * наличии защитной мощности.
+ * The buffer protects the constraint from starvation — but ONLY in time, and
+ * only if there is protective capacity.
  *
- * Две половины урока, обе числом:
- * 1. буфер меряется часами барабана, а не штуками: `bufferHours = units/drumRate`;
- *    сбой длиннее — часть выпуска потеряна безвозвратно (час, потерянный на
- *    ограничении, — час, потерянный системой);
- * 2. если питающую часть «подчинили» ровно под темп барабана (`upstream = drum`),
- *    защитная мощность равна нулю и `refillHours = Infinity`: буфер, потраченный
- *    один раз, не восстановится, и следующий сбой встретит голое ограничение.
- *    Ровно поэтому подчинение — это НЕ «срезать всё лишнее под ноль».
+ * Two halves of the lesson, both as numbers:
+ * 1. the buffer is measured in drum hours, not pieces: `bufferHours = units/drumRate`;
+ *    a longer disruption means part of the output is lost for good (an hour lost
+ *    at the constraint is an hour lost by the system);
+ * 2. if the feeding part was "subordinated" exactly to the drum pace
+ *    (`upstream = drum`), protective capacity is zero and `refillHours = Infinity`:
+ *    a buffer spent once never recovers, and the next disruption meets a bare
+ *    constraint. This is exactly why subordination is NOT "cut all excess to zero".
  */
 export function bufferProtection(p: BufferParams): BufferReport {
   if (!(p.drumRate > 0) || !Number.isFinite(p.drumRate)) throw new Error('toc: drumRate должен быть > 0');
@@ -655,28 +665,28 @@ export function bufferProtection(p: BufferParams): BufferReport {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5. Продуктовый микс: где эвристика ToC ломается (М33.3)
+// 5. Product mix: where the ToC heuristic breaks
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface MixProduct {
   id: string;
-  /** throughput на единицу: цена − полностью переменные затраты (T) */
+  /** throughput per unit: price − totally variable costs (T) */
   throughputPerUnit: number;
-  /** потребление КАЖДОГО ресурса на единицу, в единицах мощности ресурса */
+  /** consumption of EACH resource per unit, in units of the resource's capacity */
   usage: readonly number[];
-  /** рыночный спрос, шт */
+  /** market demand, units */
   demand: number;
 }
 
 export interface MixResource {
   id: string;
-  /** доступная мощность за период */
+  /** available capacity per period */
   capacity: number;
 }
 
 export interface MixPlan {
   x: number[];
-  /** Σ T_j·x_j — операционные расходы НЕ вычтены (это throughput, не прибыль) */
+  /** Σ T_j·x_j — operating expense is NOT subtracted (this is throughput, not profit) */
   throughput: number;
   resourceUsed: number[];
   feasible: boolean;
@@ -698,9 +708,9 @@ function checkMix(products: readonly MixProduct[], resources: readonly MixResour
 }
 
 /**
- * Проверка плана на допустимость — анти-гейминг механики.
- * Нельзя «сбросить» невыгодный заказ ниже нуля и нельзя превысить ни мощность,
- * ни спрос: план, который этого не соблюдает, не план, а фикция.
+ * Plan feasibility check — anti-gaming for the mechanic.
+ * An unprofitable order cannot be "dumped" below zero and neither capacity nor
+ * demand may be exceeded: a plan that violates this is fiction, not a plan.
  */
 export function evaluateMix(
   products: readonly MixProduct[],
@@ -728,7 +738,7 @@ export function evaluateMix(
   };
 }
 
-/** Загрузка ресурса при ПОЛНОМ удовлетворении спроса: `Σ a_ij·d_j / b_i`. */
+/** Resource load at FULL demand satisfaction: `Σ a_ij·d_j / b_i`. */
 export function resourceLoads(products: readonly MixProduct[], resources: readonly MixResource[]): number[] {
   checkMix(products, resources);
   return resources.map((r, i) => {
@@ -738,34 +748,34 @@ export function resourceLoads(products: readonly MixProduct[], resources: readon
 }
 
 export interface HeuristicMix extends MixPlan {
-  /** ресурс, назначенный ОГРАНИЧЕНИЕМ (по максимальной загрузке или принудительно) */
+  /** the resource designated as the CONSTRAINT (by maximum load or forced) */
   constraintIndex: number;
   constraintForced: boolean;
   loads: number[];
-  /** T/CU по назначенному ограничению; Infinity для продуктов, его не потребляющих */
+  /** T/CU for the designated constraint; Infinity for products that do not consume it */
   ratios: number[];
-  /** порядок, в котором эвристика набирала продукты */
+  /** the order in which the heuristic picked products */
   order: number[];
 }
 
 /**
- * Классическое правило ToC: назначить ОДНО ограничение и набирать продукты по
- * убыванию «прохода на единицу времени ограничения» `T_j / a_{c,j}` (T/CU).
+ * The classic ToC rule: designate ONE constraint and pick products in descending
+ * order of "throughput per unit of constraint time" `T_j / a_{c,j}` (T/CU).
  *
- * Правило доказуемо ОПТИМАЛЬНО, когда связывающее ограничение ровно одно: это в
- * точности жадный алгоритм дробного рюкзака. Luebbe & Finch (IJPR 30(6):1471–1478,
- * 1992) показали совпадение ToC и ЛП НА СВОИХ ПРИМЕРАХ — это не общая теорема:
- * Discussion в IJPR 38(6) прямо говорит «these are not conclusions that can be
- * generalized». Ссылаться на них как на доказательство эквивалентности тоже
- * нельзя (правка по замечанию верификатора: первая версия завышала силу
- * источника, исправляя противоположный перекос). При двух и более связывающих ограничениях правило
- * субоптимально: об этом Plenert, EJOR 70(1):126–133, 1993 (статья не открывалась),
- * а внутри проекта это ЗАМЕР — `compareMix` сопоставляет `tocHeuristicMix` с
- * `simplexMax` и показывает разрыв. Ссылаться на Luebbe & Finch как на источник
- * субоптимальности НЕЛЬЗЯ (исправлено сверкой атрибуций Ф46: заодно 1478, не 1480).
+ * The rule is provably OPTIMAL when there is exactly one binding constraint: it
+ * is precisely the greedy algorithm for the fractional knapsack. Luebbe & Finch
+ * (IJPR 30(6):1471–1478, 1992) showed that ToC and LP coincide ON THEIR EXAMPLES —
+ * that is not a general theorem: the Discussion in IJPR 38(6) says outright
+ * "these are not conclusions that can be generalized". So they must not be cited
+ * as a proof of equivalence either. With two or more binding constraints the rule
+ * is suboptimal: see Plenert, EJOR 70(1):126–133, 1993 (paper not read
+ * first-hand), and inside the project it is a MEASUREMENT — `compareMix` sets
+ * `tocHeuristicMix` against `simplexMax` and shows the gap. Luebbe & Finch must
+ * NOT be cited as the source of suboptimality.
  *
- * Реализация не жульничает в свою пользу: план проверяется по ВСЕМ ресурсам, так что
- * эвристика всегда возвращает ДОПУСТИМЫЙ план — сравнение с ЛП честное.
+ * The implementation does not cheat in its own favour: the plan is checked
+ * against ALL resources, so the heuristic always returns a FEASIBLE plan — the
+ * comparison with LP is fair.
  */
 export function tocHeuristicMix(
   products: readonly MixProduct[],
@@ -788,7 +798,7 @@ export function tocHeuristicMix(
   const x = new Array<number>(products.length).fill(0);
   for (const j of order) {
     const p = products[j]!;
-    if (p.throughputPerUnit <= 0) continue; // убыточный продукт не берём вовсе
+    if (p.throughputPerUnit <= 0) continue; // an unprofitable product is not taken at all
     let qty = p.demand;
     for (let i = 0; i < resources.length; i++) {
       if (p.usage[i]! > 0) qty = Math.min(qty, remaining[i]! / p.usage[i]!);
@@ -802,20 +812,20 @@ export function tocHeuristicMix(
 }
 
 export interface BestSingleConstraintMix {
-  /** лучший результат среди ВСЕХ вариантов «назначить горлышком ресурс i» */
+  /** the best result among ALL "designate resource i as the bottleneck" options */
   best: HeuristicMix;
-  /** throughput по каждому варианту назначения — видно, что выбор не спасает */
+  /** throughput for each designation — shows that the choice does not save it */
   byConstraint: number[];
 }
 
 /**
- * Самая сильная версия эвристики ToC: перебрать ВСЕ ресурсы как кандидатов в
- * ограничение и взять лучший исход.
+ * The strongest version of the ToC heuristic: try ALL resources as candidate
+ * constraints and take the best outcome.
  *
- * Нужна, чтобы закрыть возражение «эвристика просто выбрала не то горлышко».
- * Если даже лучший выбор ОДНОГО ограничения проигрывает ЛП, дело не в выборе —
- * дело в том, что связывающих ограничений несколько, и одномерное правило
- * приоритета физически не способно это выразить.
+ * Needed to close the objection "the heuristic just picked the wrong bottleneck".
+ * If even the best choice of ONE constraint loses to LP, the choice is not the
+ * issue — there are several binding constraints, and a one-dimensional priority
+ * rule physically cannot express that.
  */
 export function bestSingleConstraintMix(
   products: readonly MixProduct[],
@@ -830,21 +840,22 @@ export function bestSingleConstraintMix(
 
 export interface LpMix extends MixPlan {
   lp: LpResult;
-  /** теневая цена каждого РЕСУРСА — цена расширения этого горлышка */
+  /** shadow price of each RESOURCE — the price of elevating that bottleneck */
   shadowPrices: number[];
-  /** теневая цена ограничения по СПРОСУ каждого продукта */
+  /** shadow price of the DEMAND constraint of each product */
   demandPrices: number[];
-  /** reduced cost продукта: почему он не вошёл в план */
+  /** reduced cost of a product: why it did not enter the plan */
   reducedCosts: number[];
 }
 
 /**
- * Тот же микс через ЛП. Модель: `max Σ T_j x_j` при `Σ a_ij x_j ≤ b_i` (ресурсы)
- * и `x_j ≤ d_j` (спрос), `x ≥ 0`.
+ * The same mix via LP. Model: `max Σ T_j x_j` subject to `Σ a_ij x_j ≤ b_i`
+ * (resources) and `x_j ≤ d_j` (demand), `x ≥ 0`.
  *
- * ⚠ Риск эталона назван честно: это ЛП-релаксация, ответ может быть дробным.
- * Механика обязана декларировать поток (ед./период), иначе целочисленный оптимум
- * отличается — при малой размерности его считают перебором, а не округлением.
+ * Reference risk, stated honestly: this is an LP relaxation, the answer may be
+ * fractional. The mechanic must declare a flow (units/period), otherwise the
+ * integer optimum differs — at small dimension it is found by enumeration, not
+ * by rounding.
  */
 export function lpMix(products: readonly MixProduct[], resources: readonly MixResource[]): LpMix {
   checkMix(products, resources);
@@ -876,22 +887,23 @@ export function lpMix(products: readonly MixProduct[], resources: readonly MixRe
 export interface MixComparison {
   heuristic: HeuristicMix;
   lp: LpMix;
-  /** сколько throughput эвристика оставила на столе; ≥ 0 всегда */
+  /** how much throughput the heuristic left on the table; always ≥ 0 */
   gap: number;
   gapPct: number;
   heuristicOptimal: boolean;
-  /** ресурсы, реально упирающиеся в оптимуме ЛП */
+  /** resources actually binding at the LP optimum */
   bindingResources: number[];
-  /** сколько ресурсов перегружено при полном спросе: 1 — эвристика верна, ≥2 — под вопросом */
+  /** how many resources are overloaded at full demand: 1 — the heuristic is right, ≥2 — in question */
   overloadedResources: number;
 }
 
 /**
- * Главная функция фазы: сделать расхождение эвристики и ЛП ВЫЧИСЛИМЫМ.
+ * The main function of this section: make the gap between the heuristic and LP
+ * COMPUTABLE.
  *
- * Не «ToC устарела» и не «ЛП сложнее» — а: вот два числа и вот разница между ними.
- * При одном перегруженном ресурсе она равна нулю, при двух — может достигать
- * десятков процентов.
+ * Not "ToC is outdated" and not "LP is harder" — but: here are two numbers and
+ * the difference between them. With one overloaded resource it is zero, with two
+ * it can reach tens of percent.
  */
 export function compareMix(
   products: readonly MixProduct[],
@@ -919,43 +931,44 @@ export function compareMix(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 6. Теневая цена как цена расширения горлышка + диапазон её действия
+// 6. Shadow price as the price of elevating the bottleneck + its validity range
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface RhsRange {
   constraint: number;
-  /** теневая цена y_i из двойственной задачи */
+  /** shadow price y_i from the dual problem */
   shadowPrice: number;
   z: number;
-  /** насколько можно поднять b_i, пока цена ещё действует (Infinity — без предела) */
+  /** how far b_i can be raised while the price still holds (Infinity — no limit) */
   allowableIncrease: number;
-  /** насколько можно опустить b_i (ограничено сверху самим b_i: класс требует b ≥ 0) */
+  /** how far b_i can be lowered (bounded above by b_i itself: the class requires b ≥ 0) */
   allowableDecrease: number;
   upper: number;
   lower: number;
-  /** предельная ставка сразу ЗА верхней границей — обязана быть строго меньше y_i */
+  /** marginal rate just BEYOND the upper bound — must be strictly less than y_i */
   rateAbove: number;
-  /** предельная ставка сразу ЗА нижней границей — обязана быть строго больше y_i */
+  /** marginal rate just BEYOND the lower bound — must be strictly greater than y_i */
   rateBelow: number;
-  /** излом не найден в пределах `maxDelta` — цена держится «до горизонта поиска» */
+  /** no kink found within `maxDelta` — the price holds "up to the search horizon" */
   increaseCapped: boolean;
-  /** поиск вниз упёрся в `b_i ≥ 0` (канонический класс), а не в настоящий излом */
+  /** the downward search hit `b_i ≥ 0` (canonical class), not a real kink */
   decreaseCapped: boolean;
 }
 
 /**
- * Диапазон, в котором теневая цена ДЕЙСТВУЕТ.
+ * The range in which the shadow price HOLDS.
  *
- * Теневая цена — производная оптимума по правой части, а не константа. `z(b_i)`
- * вогнута и кусочно-линейна: внутри диапазона каждая дополнительная единица
- * ресурса стоит ровно `y_i`, за границей — строго меньше (базис сменился, деньги
- * кончились). «Расширять горлышко, пока цена положительна» — неверный совет;
- * верный — «пока не кончился диапазон».
+ * A shadow price is the derivative of the optimum with respect to the right-hand
+ * side, not a constant. `z(b_i)` is concave and piecewise linear: inside the range
+ * every extra unit of resource is worth exactly `y_i`, beyond it — strictly less
+ * (the basis changed, the money ran out). "Elevate the bottleneck while the price
+ * is positive" is wrong advice; the right one is "until the range ends".
  *
- * Метод: отклонение `|z(b_i+δ) − (z₀ + y·δ)|` монотонно неубывающе по |δ| (следствие
- * вогнутости `z`), поэтому предикат «отклонение ≤ tol» монотонен и точка излома
- * ищется бисекцией. Симплекс используется как чёрный ящик — диапазон НЕ читается
- * из той же таблицы, из которой взята цена, и потому проверяет её независимо.
+ * Method: the deviation `|z(b_i+δ) − (z₀ + y·δ)|` is monotonically non-decreasing
+ * in |δ| (a consequence of the concavity of `z`), so the predicate
+ * "deviation ≤ tol" is monotone and the kink is found by bisection. Simplex is
+ * used as a black box — the range is NOT read from the same tableau the price
+ * came from, and therefore checks it independently.
  */
 export function rhsRange(
   c: readonly number[],
@@ -980,13 +993,13 @@ export function rhsRange(
     const r = simplexMax(c, A, bb);
     return r.status === 'optimal' ? r.z : Number.NaN;
   };
-  /** «предсказание теневой цены ещё держится» */
+  /** "the shadow-price prediction still holds" */
   const holds = (delta: number): boolean => {
     const z = zAt(delta);
     return Number.isFinite(z) && Math.abs(z - (z0 + y * delta)) <= thresh;
   };
 
-  // ── вверх
+  // ── up
   let incCapped = false;
   let inc: number;
   {
@@ -997,7 +1010,7 @@ export function rhsRange(
       lo = step;
       step *= 2;
     }
-    // step > maxDelta означает, что удвоение упёрлось в потолок поиска, а не в излом
+    // step > maxDelta means the doubling hit the search ceiling, not a kink
     if (step > maxDelta && holds(maxDelta)) {
       inc = Number.POSITIVE_INFINITY;
       incCapped = true;
@@ -1012,7 +1025,7 @@ export function rhsRange(
     }
   }
 
-  // ── вниз (b_i не может уйти ниже нуля: канонический класс требует b ≥ 0)
+  // ── down (b_i cannot go below zero: the canonical class requires b ≥ 0)
   const maxDown = Math.min(maxDelta, b[i]!);
   let decCapped = false;
   let dec: number;
@@ -1059,19 +1072,20 @@ export function rhsRange(
 
 export interface ElevationPrice extends RhsRange {
   resourceId: string;
-  /** сколько ещё мощности этого ресурса имеет смысл покупать */
+  /** how much more capacity of this resource is worth buying */
   worthBuying: number;
-  /** суммарный выигрыш от покупки всего осмысленного объёма */
+  /** total gain from buying the whole meaningful amount */
   maxGain: number;
 }
 
 /**
- * Цена расширения горлышка в задаче продуктового микса — то же `rhsRange`, но
- * названное по-человечески: «сколько стоит лишняя минута ограничения и до какого
- * объёма её вообще стоит покупать».
+ * The price of elevating the bottleneck in the product mix problem — the same
+ * `rhsRange`, but named in plain terms: "what an extra minute of the constraint
+ * is worth and up to what amount it is worth buying at all".
  *
- * Это и есть стык ToC с двойственностью: теневая цена ресурса равна T/CU того
- * продукта, который расширение позволит доделать МАРЖИНАЛЬНО, а не самого выгодного.
+ * This is where ToC meets duality: the shadow price of a resource equals the
+ * T/CU of the product that elevation lets you finish AT THE MARGIN, not of the
+ * most profitable one.
  */
 export function elevationPrice(
   products: readonly MixProduct[],
