@@ -2,22 +2,23 @@ import { mulberry32 } from '@ops/core';
 import { kingmanWqMultiServer, little } from '@ops/analytic';
 
 /**
- * ЦЕПОЧКА ПОСЛЕДСТВИЙ (междисциплинарная механика).
+ * CHAIN OF CONSEQUENCES (a cross-topic mechanic).
  *
- * Отличие от существующих задач: темы связаны НЕ последовательностью этапов
- * (как в капстоуне), а внутри ОДНОГО расчёта — выход шага k является входом
- * шага k+1. Четыре темы в одной задаче:
- *   1) поток и петли возврата → λ_eff = λ/(1−p)   [ToC / законы потока]
- *   2) загрузка              → ρ = λ_eff/(c·μ)    [Utilization]
- *   3) очередь               → Wq (Кингман)        [вариабельность]
- *   4) закон Литтла          → L = λ_eff·(Wq+1/μ)  [Литтл]
+ * Unlike the other tasks, the topics are linked NOT by a sequence of stages
+ * (as in the capstone) but inside ONE calculation — the output of step k is
+ * the input of step k+1. Four topics in one task:
+ *   1) flow and rework loops → λ_eff = λ/(1−p)   [ToC / flow laws]
+ *   2) utilisation           → ρ = λ_eff/(c·μ)    [Utilization]
+ *   3) queue                 → Wq (Kingman)        [variability]
+ *   4) Little's law          → L = λ_eff·(Wq+1/μ)  [Little]
  *
- * ГЛАВНОЕ, ЧЕМУ УЧИТ: ошибка РАСПРОСТРАНЯЕТСЯ. Забыл петлю на шаге 1 —
- * шаги 2–4 могут быть безупречны «по своему входу», а ответ всё равно неверен.
- * Поэтому вердикт различает «ошибся в формуле» и «формулы верны, но корень
- * ошибки выше по цепочке» — второе видно только при сквозной проверке.
+ * THE MAIN LESSON: an error PROPAGATES. Forget the loop at step 1 — steps 2–4
+ * may be flawless "given their input", yet the answer is still wrong. So the
+ * verdict distinguishes "wrong formula" from "formulas are right, but the root
+ * of the error is higher up the chain" — the latter is visible only with an
+ * end-to-end check.
  *
- * Истину везде считает движок (@ops/analytic), генерация детерминирована.
+ * The truth is always computed by the engine (@ops/analytic); generation is deterministic.
  */
 
 export const CHAIN_STEPS = ['lambdaEff', 'rho', 'wq', 'l'] as const;
@@ -39,23 +40,23 @@ export const CHAIN_HINT: Record<ChainStep, string> = {
 
 export interface ChainScenario {
   seed: number;
-  /** входной поток в станцию (заявок/ед. времени) */
+  /** arrival flow into the station (requests per time unit) */
   lambda: number;
-  /** доля возврата на ту же станцию (rework) */
+  /** share returning to the same station (rework) */
   p: number;
-  /** число серверов */
+  /** number of servers */
   c: number;
-  /** интенсивность обслуживания одного сервера */
+  /** service rate of one server */
   mu: number;
-  /** коэффициент вариации прихода и обслуживания */
+  /** coefficient of variation of arrivals and service */
   cv: number;
-  /** истина по шагам — считает движок */
+  /** truth per step — computed by the engine */
   truth: Record<ChainStep, number>;
 }
 
-/** Истина цепочки: каждый шаг — из движка, по эффективному потоку. */
+/** Truth of the chain: each step comes from the engine, using the effective flow. */
 function truthOf(lambda: number, p: number, c: number, mu: number, cv: number): Record<ChainStep, number> {
-  const lambdaEff = lambda / (1 - p); // геометрия визитов: 1 + p + p² + … = 1/(1−p)
+  const lambdaEff = lambda / (1 - p); // visit geometry: 1 + p + p² + … = 1/(1−p)
   const rho = lambdaEff / (c * mu);
   const wq = kingmanWqMultiScoped(rho, cv, mu, c);
   const w = wq + 1 / mu;
@@ -63,9 +64,10 @@ function truthOf(lambda: number, p: number, c: number, mu: number, cv: number): 
 }
 
 /**
- * Кингман с защитой: analytic БРОСАЕТ при ρ≥1, а сюда прилетают ЧИСЛА ИГРОКА —
- * он вправе ввести чепуху. Для проверки его цепочки исключение бесполезно,
- * нужен NaN, который честно не совпадёт ни с истиной, ни с его же входом.
+ * Guarded Kingman: analytic THROWS at ρ≥1, but this receives the PLAYER'S
+ * NUMBERS — they are free to enter nonsense. An exception is useless for
+ * checking their chain; we need a NaN that honestly matches neither the truth
+ * nor their own input.
  */
 function kingmanWqMultiScoped(rho: number, cv: number, mu: number, c: number): number {
   if (!Number.isFinite(rho) || rho <= 0 || rho >= 1) return NaN;
@@ -73,8 +75,8 @@ function kingmanWqMultiScoped(rho: number, cv: number, mu: number, c: number): n
 }
 
 /**
- * Генерирует сценарий с ГАРАНТИЕЙ осмысленности: ρ в рабочей зоне (0.55…0.9),
- * доля возврата заметная (иначе ловушка «забыл петлю» не различима численно).
+ * Generates a scenario GUARANTEED to be meaningful: ρ in the working zone (0.55…0.9)
+ * and a noticeable rework share (otherwise the "forgot the loop" trap is numerically indistinguishable).
  */
 export function generateChain(seed: number): ChainScenario {
   const rng = mulberry32(seed);
@@ -87,15 +89,15 @@ export function generateChain(seed: number): ChainScenario {
     const lambda = Number((pick([0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5] as const) * c).toFixed(3));
     const t = truthOf(lambda, p, c, mu, cv);
     if (!(t.rho > 0.55 && t.rho < 0.9)) continue;
-    // наивный ответ (без петли) обязан заметно отличаться — иначе ловушки нет
+    // the naive answer (without the loop) must differ noticeably — otherwise there is no trap
     const naiveRho = lambda / (c * mu);
-    // РЕВЬЮ cdc7009 (H3): прежний порог 0.06 был мёртвым — при ρ>0.55 и p≥0.1
-    // разница ρ·p ≥ 0.055 выполняется сама. Поднят до различимого невооружённым глазом.
+    // A threshold of 0.06 would be dead: at ρ>0.55 and p≥0.1 the difference
+    // ρ·p ≥ 0.055 holds by itself. 0.1 is distinguishable with the naked eye.
     if (t.rho - naiveRho < 0.1) continue;
     if (!Number.isFinite(t.wq) || !Number.isFinite(t.l)) continue;
     return { seed, lambda, p, c, mu, cv, truth: t };
   }
-  // детерминированный запасной сценарий (ρ≈0.83, различимая петля)
+  // deterministic fallback scenario (ρ≈0.83, a distinguishable loop)
   const fb = truthOf(1, 0.2, 1, 1.5, 1);
   return { seed, lambda: 1, p: 0.2, c: 1, mu: 1.5, cv: 1, truth: fb };
 }
@@ -103,37 +105,38 @@ export function generateChain(seed: number): ChainScenario {
 export type ChainOutcome =
   | { kind: 'pass' }
   /**
-   * Есть корень ошибки. `propagatedTo` — шаги, которые стали неверными ИЗ-ЗА него,
-   * хотя формулы там применены правильно (к неверному входу). Именно это и есть
-   * урок механики: одна неучтённая деталь портит всё, что ниже по цепочке.
+   * There is a root error. `propagatedTo` — the steps that became wrong BECAUSE of it,
+   * although the formulas there were applied correctly (to a wrong input). This is
+   * the lesson of the mechanic: one missed detail spoils everything downstream.
    */
   | { kind: 'error'; root: ChainStep; propagatedTo: ChainStep[] }
   /**
-   * Все формулы применены верно (каждый шаг согласован со своим входом), но
-   * накопленные округления вывели результат за допуск. Это НЕ ошибка метода.
+   * All formulas were applied correctly (each step is consistent with its input), but
+   * accumulated rounding pushed the result out of tolerance. This is NOT a method error.
    */
   | { kind: 'rounding'; firstOff: ChainStep };
 
 export interface ChainVerdict {
   outcome: ChainOutcome;
-  /** по каждому шагу: совпал ли с истиной и согласован ли с ВВОДОМ игрока */
+  /** per step: whether it matches the truth and whether it is consistent with the player's INPUT */
   perStep: Array<{ step: ChainStep; matchesTruth: boolean; consistentWithInput: boolean }>;
   message: string;
 }
 
-const REL_TOL = 0.1; // Прил. E: analytic ±10%
+const REL_TOL = 0.1; // analytic ±10%
 const close = (a: number, b: number): boolean =>
   Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= REL_TOL * Math.max(1e-9, Math.abs(b));
 
 /**
- * Проверяет цепочку СКВОЗНО. Ключевая идея: каждый шаг пересчитывается дважды —
- * от истины и от ЧИСЕЛ ИГРОКА. Если шаг согласован с собственным входом, но не
- * с истиной, значит формула верна, а ошибка пришла сверху: показываем корень.
+ * Checks the chain END TO END. The key idea: each step is recomputed twice — from
+ * the truth and from the PLAYER'S NUMBERS. If a step is consistent with its own
+ * input but not with the truth, the formula is right and the error came from
+ * above: we show the root.
  */
 export function checkChain(sc: ChainScenario, ans: Partial<Record<ChainStep, number>>): ChainVerdict {
   const a = (s: ChainStep): number => (ans[s] === undefined ? NaN : ans[s]!);
 
-  // что ДОЛЖНО получиться на каждом шаге, если считать по вводу игрока
+  // what each step SHOULD yield when computed from the player's input
   const fromInput: Record<ChainStep, number> = {
     lambdaEff: sc.lambda / (1 - sc.p),
     rho: a('lambdaEff') / (sc.c * sc.mu),
@@ -151,10 +154,10 @@ export function checkChain(sc: ChainScenario, ans: Partial<Record<ChainStep, num
     return { outcome: { kind: 'pass' }, perStep, message: '✅ Цепочка сошлась целиком — и по шагам, и по сквозной проверке.' };
   }
 
-  // РЕВЬЮ cdc7009 (B2): если КАЖДЫЙ шаг согласован с собственным входом, значит
-  // формулы применены верно везде, а расхождение с истиной накопилось из
-  // округлений (Кингман усиливает ошибку ρ через ρ/(1−ρ)). Обвинять игрока в
-  // поломке формулы здесь — ложь: его же per-step диагностика показывает ✅.
+  // If EVERY step is consistent with its own input, the formulas were applied
+  // correctly everywhere, and the gap from the truth accumulated from rounding
+  // (Kingman amplifies an error in ρ through ρ/(1−ρ)). Blaming the player for a
+  // broken formula here would be false: their own per-step diagnostics show ✅.
   const broken = perStep.find((s) => !s.consistentWithInput);
   if (!broken) {
     const firstOff = perStep.find((s) => !s.matchesTruth)!;
@@ -168,13 +171,13 @@ export function checkChain(sc: ChainScenario, ans: Partial<Record<ChainStep, num
     };
   }
 
-  // КОРЕНЬ — первый шаг, где число не следует из собственного входа игрока
-  // (для первого шага «вход» — это данные задачи, поэтому там корень = ошибка формулы).
+  // ROOT — the first step whose number does not follow from the player's own input
+  // (for the first step the "input" is the task data, so the root there = a formula error).
   const rootStep = broken.step;
   const rootIdx = CHAIN_STEPS.indexOf(rootStep);
 
-  // Что утащило за собой: шаги НИЖЕ корня, неверные по истине, но корректно
-  // посчитанные от собственного (неверного) входа.
+  // What it dragged along: steps BELOW the root that are wrong against the truth but
+  // correctly computed from their own (wrong) input.
   const propagatedTo = perStep
     .filter((s) => CHAIN_STEPS.indexOf(s.step) > rootIdx && !s.matchesTruth && s.consistentWithInput)
     .map((s) => s.step);
@@ -188,7 +191,7 @@ export function checkChain(sc: ChainScenario, ans: Partial<Record<ChainStep, num
   return { outcome: { kind: 'error', root: rootStep, propagatedTo }, perStep, message: base + tail };
 }
 
-/** Наивный ответ «забыл петлю» — для теста ловушки и для разбора. */
+/** The naive "forgot the loop" answer — for the trap test and for the debrief. */
 export function naiveNoLoop(sc: ChainScenario): Record<ChainStep, number> {
   const rho = sc.lambda / (sc.c * sc.mu);
   const wq = kingmanWqMultiScoped(rho, sc.cv, sc.mu, sc.c);

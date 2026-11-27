@@ -1,11 +1,12 @@
 /**
- * В3 (решение владельца 30.09): молча стёртый результат — главный класс ошибок проекта.
+ * A silently erased result is the main class of bugs this module guards against.
  *
- * Сеть Конструктора/Проектировщика заменяется чужой (схема задачи) в двух местах: «холодный вход»
- * Конструктора (ревью 18.09 — задача пережила перезагрузку, сеть — нет) и смена задачи в доке. Раньше
- * «трогали ли сеть» выводилось из пары признаков (происхождение, стек правок), и замена МОЛЧА стирала
- * прогон, челлендж с вердиктом, значения слоёв (ревью В3: H2, M1, M2). Теперь — один перечень того,
- * что ПОТЕРЯЕТСЯ при замене; холодный вход — только если терять нечего, док — подтверждение с перечнем.
+ * The Builder/Designer network is replaced by a foreign one (a task's scheme) in two places: the Builder's
+ * "cold entry" (the task survived a reload, the network did not) and switching the task in the dock. Inferring
+ * "was the network touched" from a pair of flags (origin, edit stack) let the replacement SILENTLY erase the
+ * run, a challenge with its verdict, and layer values. Instead there is one list of what WILL BE LOST on
+ * replacement; cold entry happens only if there is nothing to lose, and the dock asks for confirmation with
+ * the list.
  */
 import type { SandboxNet } from './sandbox.js';
 import { defaultSandboxNet, ensureEdgeKeys } from './sandbox.js';
@@ -13,7 +14,7 @@ import { DRAFT_SYSTEM } from './layers/system.js';
 import { valuesForSystem } from './layers/values.js';
 import type { LayerValues } from './layers/types.js';
 
-/** Минимальный срез состояния стора, от которого зависит потеря. */
+/** The minimal slice of store state that determines the loss. */
 export interface LossState {
   net: SandboxNet;
   origin: { modified?: boolean } | null;
@@ -37,22 +38,22 @@ export interface LossState {
 }
 
 /**
- * Ревью В3 (С3, С4, С2, Н3): что стирает КОНКРЕТНОЕ действие. Перечень — только правда: сеть, которую действие
- * кладёт в стек отката (↶), не «пропадает»; челлендж, который действие не закрывает, — тоже.
+ * What a SPECIFIC action erases. The list must be truthful: a network the action pushes onto the undo stack (↶)
+ * is not "lost"; neither is a challenge the action does not close.
  */
 export interface ReplaceScope {
-  /** прежняя сеть уходит в стек отката (↶ вернёт) */
+  /** the previous network goes onto the undo stack (↶ brings it back) */
   keepsUndo: boolean;
   closesChallenge: boolean;
-  /** сбрасывает сид, репликации, окно прогона и разовые цены */
+  /** resets the seed, replications, run window and one-off prices */
   resetsRun: boolean;
   resetsPositions: boolean;
-  /** снимает связь с задачей (SLO, бюджет), а ↶ её не возвращает */
+  /** drops the link to the task (SLO, budget), and ↶ does not restore it */
   dropsTaskLink: boolean;
 }
-/** Худший случай (холодный вход, неизвестное действие): стирается всё. */
+/** Worst case (cold entry, unknown action): everything is erased. */
 export const FULL_REPLACE: ReplaceScope = { keepsUndo: false, closesChallenge: true, resetsRun: true, resetsPositions: true, dropsTaskLink: true };
-/** Значения по умолчанию параметров прогона — сравнение для пункта «параметры прогона». */
+/** Default run parameters — the comparison baseline for the "run parameters" item. */
 export const RUN_DEFAULTS: { seed: number; replications: number; warmup: number; horizon: number } = { seed: 42, replications: 5, warmup: 1_000, horizon: 8_000 };
 
 let defaultNetJson: string | null = null;
@@ -61,11 +62,11 @@ const isDefaultNet = (net: SandboxNet): boolean => {
   return JSON.stringify(net) === defaultNetJson;
 };
 
-/** Что пропадёт, если заменить текущую сеть чужой. Пусто — терять нечего. */
+/** What will be lost if the current network is replaced by a foreign one. Empty — nothing to lose. */
 export function lossOnReplace(s: LossState, scope: ReplaceScope = FULL_REPLACE): string[] {
   const out: string[] = [];
-  // ревью-3 (В1): непустой ↶ — тоже теряется (и при сети из задачи); ревью-4: называем честно —
-  // правки сети или только история ↶ (прежние сети без правок текущей)
+  // a non-empty ↶ is lost too (also when the network came from a task); name it honestly —
+  // network edits, or only the ↶ history (previous networks, with no edits to the current one)
   const netEdited = s.origin !== null ? s.origin.modified === true : !isDefaultNet(s.net);
   if (!scope.keepsUndo && netEdited) out.push('правки сети');
   else if (!scope.keepsUndo && s.undoStack.length > 0) out.push('история ↶ (прежние сети)');
@@ -84,16 +85,16 @@ export function lossOnReplace(s: LossState, scope: ReplaceScope = FULL_REPLACE):
 }
 
 /**
- * Холодный вход Конструктора: схему задачи открываем сами, только если задача выбрана, сеть не открыта
- * из задачи/челленджа и терять нечего. Своя сохранённая система (не черновик) — не трогаем никогда.
+ * Builder cold entry: we open the task's scheme ourselves only if a task is selected, the network was not opened
+ * from a task/challenge and there is nothing to lose. The user's own saved system (not a draft) is never touched.
  */
 export function coldLoadAllowed(hasTask: boolean, s: LossState): boolean {
   return hasTask && s.origin === null && s.systemId === DRAFT_SYSTEM && lossOnReplace(s).length === 0;
 }
 
 /**
- * Текст подтверждения замены сети (`what` — чем заменяем); null — терять нечего, не спрашиваем.
- * Ревью: каталог переменных общий и на диске — замена сети его не теряет, в перечне его нет.
+ * Confirmation text for replacing the network (`what` — what we replace it with); null — nothing to lose, do not ask.
+ * The variable catalogue is shared and lives on disk — replacing the network does not lose it, so it is not listed.
  */
 export function replaceConfirmText(s: LossState, what: string, scope: ReplaceScope = FULL_REPLACE): string | null {
   const loss = lossOnReplace(s, scope);

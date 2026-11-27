@@ -1,15 +1,15 @@
 /**
- * Ф16+ — ВТОРОЙ curated-кейс капстоуна: «Клиника: приёмный поток».
- * Домен — сервисная операционка (не логистика): пуловые ресурсы (посты/ставки),
- * вероятностные маршруты (осмотр → {палата | выписка}), rework-петля (повторный
- * осмотр), сезонность эпид-волны. Числа НЕ копипаст первого кейса: другая λ (1.15),
- * другая структура (петля + сплит вместо линейной цепочки), другая ловушка
- * (дешёвый аутсорс с потолком ставок вместо «без ловушки»).
- * Истина ВЕЗДЕ — движок (DES @ops/core, солвер, analytic); LLM не считает.
- * Все константы откалиброваны реальными прогонами движка (см. capstone-clinic.test.ts):
+ * The SECOND curated capstone case: "Clinic: admissions flow".
+ * Domain — service operations (not logistics): pooled resources (posts/staff slots),
+ * probabilistic routes (examination → {ward | discharge}), a rework loop (repeat
+ * examination), epidemic-wave seasonality. The numbers are NOT a copy of the first case:
+ * a different λ (1.15), a different structure (loop + split instead of a linear chain),
+ * a different trap (cheap outsourcing with a staffing cap instead of "no trap").
+ * The truth is ALWAYS the engine (DES @ops/core, solver, analytic); the LLM computes nothing.
+ * All constants are calibrated with real engine runs (see capstone-clinic.test.ts):
  *   design-p95: {1,1,1}≈20625, {1,3,1}≈1546, {2,2,1}≈24.8, {2,3,1}≈13.6 → SLO 16;
- *   forensics: delayContribution OSMOTR≈59550 ≫ WARD≈11897 (жалобы на палаты — ложь);
- *   m5: needed=[5,6,9,6] при SLO 1.8 → потолок аутсорса 8 < 9 (пик) — ловушка.
+ *   forensics: delayContribution OSMOTR≈59550 ≫ WARD≈11897 (the complaints about wards are false);
+ *   m5: needed=[5,6,9,6] at SLO 1.8 → outsourcing cap 8 < 9 (peak) — the trap.
  */
 import { replicate, acrossReps, type NetworkCfg } from '@ops/core';
 import type { M3Task } from './m3.js';
@@ -32,14 +32,14 @@ export const CLINIC_STAGES: CapStageDef[] = [
     brief: 'Ревью: в расчётной ведомости аналитика один шаг сломан — найди его. Затем — устоит ли твой план найма, если пик эпид-волны окажется на 30% выше прогноза.' },
 ];
 
-// ── истинная сеть клиники (движок держит; игрок видит только лог/сводку) ──────
+// ── the true clinic network (held by the engine; the player sees only the log/summary) ──────
 const EXP = (mean: number) => ({ kind: 'exponential' as const, mean });
 
-/** Приёмный поток: триаж → осмотр → {палата 28% | повторный осмотр 12% | выписка 60%}.
- *  Rework-петля раздувает λ осмотра до 1.15/0.88≈1.31 (μ=1/1.35 → нужно 3 поста);
- *  триаж быстрый (τ=0.9), но видит ВЕСЬ поток → при 1 посте ρ>1 (нужно 2);
- *  палата — самый долгий сервис (τ=1.8), но туда доходит лишь ~32% → 1 пост держит.
- *  Так «жалобы на палаты» — ложь, а узкое место — осмотр. */
+/** Admissions flow: triage → examination → {ward 28% | repeat examination 12% | discharge 60%}.
+ *  The rework loop inflates the examination λ to 1.15/0.88≈1.31 (μ=1/1.35 → 3 posts needed);
+ *  triage is fast (τ=0.9) but sees the WHOLE flow → with 1 post ρ>1 (2 needed);
+ *  the ward has the longest service (τ=1.8), but only ~32% get there → 1 post copes.
+ *  So "the complaints about wards" are false, and the bottleneck is the examination. */
 function clinicNet(triage: number, osmotr: number, ward: number): NetworkCfg {
   return {
     nodes: [
@@ -54,63 +54,64 @@ function clinicNet(triage: number, osmotr: number, ward: number): NetworkCfg {
   };
 }
 
-/** Истинная сеть для m3-этапа (серверы 1/1/1 — решение игрока их переопределяет). */
+/** The true network for the m3 stage (servers 1/1/1 — the player's decision overrides them). */
 export const CLINIC_TRUE_NET: NetworkCfg = clinicNet(1, 1, 1);
-/** Сеть «как была неделя» для forensics-этапа (текущая расстановка ставок 2/2/1). */
+/** The "week as it was" network for the forensics stage (current staffing 2/2/1). */
 export const CLINIC_WEEK_NET: NetworkCfg = clinicNet(2, 2, 1);
 
-// ── 1. forensics: сводка недели → узкое место по данным ───────────────────────
+// ── 1. forensics: weekly summary → the bottleneck from data ───────────────────────
 export interface ClinicWeekRow {
   id: string;
-  /** ставок на посту (наблюдаемо) */
+  /** staff slots at the post (observable) */
   servers: number;
-  /** принято пациентов за окно (наблюдаемо) */
+  /** patients admitted within the window (observable) */
   served: number;
-  /** наблюдённый средний сервис τ̂ (из busy-времени) */
+  /** observed mean service τ̂ (from busy time) */
   meanServiceHat: number;
 }
 export interface ClinicWeek {
   windowLen: number;
-  /** наблюдённый выпуск системы (пациентов/ед.времени) */
+  /** observed system throughput (patients per time unit) */
   throughputHat: number;
   rows: ClinicWeekRow[];
-  /** ИСТИНА движка (скрыта до сдачи): пост с max суммарным ожиданием (delayContribution) */
+  /** ENGINE TRUTH (hidden until submission): the post with the max total wait (delayContribution) */
   bottleneck: string;
 }
 
 const WEEK_OPTS = { seed: 424_242, R: 10, warmup: 500, horizon: 10_500 } as const;
 
 /**
- * РАССТАНОВКИ СТАВОК, КОТОРЫМИ СМЕНЯЮТСЯ СЦЕНЫ ЭТАПА (ревью 15.09).
+ * STAFFING LAYOUTS THAT THE STAGE'S SCENES ROTATE THROUGH.
  *
- * У этапа три варианта ответа, сцена была ОДНА и вшитая — перебор закрывал его
- * за ≤3 клика. Здесь каждая попытка берёт СВОЮ расстановку, и узкое место в них
- * РАЗНОЕ: заучить «это всегда осмотр» нельзя, надо считать ρ по показанным
- * строкам. Замерено DES (R=10, warmup 500, horizon 10 500, сид 424 242) —
- * узкое место по max delayContribution и argmax ρ̂ по ПОКАЗАННЫМ строкам
- * совпадают во всех шести (см. capstone-clinic.test.ts):
- *   [2,2,1] → OSMOTR (delay 59 550 против WARD 11 897) — исходная сцена кейса;
- *   [1,3,1] → TRIAGE (1 843 281: один пост на весь поток, ρ̂=0.998);
- *   [2,3,1] → WARD   (12 073 против OSMOTR 4 781 — «жалобы» вдруг правда);
+ * The stage has three answer options; with ONE hard-coded scene, brute force
+ * solved it in ≤3 clicks. Here every attempt gets ITS OWN layout, and the
+ * bottleneck DIFFERS between them: "it is always the examination" cannot be
+ * memorised; ρ has to be computed from the rows shown. Measured by DES (R=10,
+ * warmup 500, horizon 10 500, seed 424 242) — the bottleneck by max
+ * delayContribution and the argmax of ρ̂ over the SHOWN rows coincide in all
+ * six (see capstone-clinic.test.ts):
+ *   [2,2,1] → OSMOTR (delay 59 550 against WARD 11 897) — the original case scene;
+ *   [1,3,1] → TRIAGE (1 843 281: one post for the whole flow, ρ̂=0.998);
+ *   [2,3,1] → WARD   (12 073 against OSMOTR 4 781 — the "complaints" are suddenly true);
  *   [3,2,1] → OSMOTR (59 660);
  *   [3,3,1] → WARD   (12 077);
  *   [1,2,2] → TRIAGE (1 843 281).
- * Ответы по кругу: OSMOTR, TRIAGE, WARD, OSMOTR, WARD, TRIAGE — ни один не
- * повторяется на соседних сценах достаточно, чтобы «тыкать одно и то же».
+ * Answers in rotation: OSMOTR, TRIAGE, WARD, OSMOTR, WARD, TRIAGE — none repeats
+ * on adjacent scenes, so "click the same thing again" does not work.
  */
 export const CLINIC_WEEK_VARIANTS: ReadonlyArray<readonly [number, number, number]> = [
   [2, 2, 1], [1, 3, 1], [2, 3, 1], [3, 2, 1], [3, 3, 1], [1, 2, 2],
 ] as const;
 
-/** Сеть недели для сцены №variant (по кругу). Сцена 0 — исходная 2/2/1. */
+/** Weekly network for scene #variant (cyclic). Scene 0 is the original 2/2/1. */
 export function clinicWeekNet(variant = 0): NetworkCfg {
   const n = CLINIC_WEEK_VARIANTS.length;
   const [t, o, w] = CLINIC_WEEK_VARIANTS[((variant % n) + n) % n]!;
   return clinicNet(t, o, w);
 }
 
-/** Неделя приёмного отделения: DES на расстановке сцены; истина = движок
- *  (max delayContribution). Детерминировано: сцена ⇒ расстановка ⇒ числа. */
+/** A week of the admissions department: DES on the scene's layout; truth = the engine
+ *  (max delayContribution). Deterministic: scene ⇒ layout ⇒ numbers. */
 export function generateClinicWeek(variant = 0): ClinicWeek {
   const net = clinicWeekNet(variant);
   const rs = replicate(net, WEEK_OPTS);
@@ -125,7 +126,7 @@ export function generateClinicWeek(variant = 0): ClinicWeek {
     const served = acrossReps(rs, (r) => r.stations.find((s) => s.id === id)?.served ?? 0).mean;
     const rho = acrossReps(rs, (r) => r.stations.find((s) => s.id === id)?.rho ?? 0).mean;
     const delay = acrossReps(rs, (r) => r.stations.find((s) => s.id === id)?.delayContribution ?? 0).mean;
-    // τ̂ из наблюдаемого busy-времени: rho·c·T / served (не из скрытого cfg)
+    // τ̂ from observed busy time: rho·c·T / served (not from the hidden cfg)
     const meanServiceHat = served > 0 ? (rho * servers * windowLen) / served : 0;
     rows.push({ id, servers, served: Math.round(served), meanServiceHat });
     if (delay > maxDelay) { maxDelay = delay; bottleneck = id; }
@@ -134,12 +135,12 @@ export function generateClinicWeek(variant = 0): ClinicWeek {
   return { windowLen, throughputHat, rows, bottleneck };
 }
 
-/** Тривиальный путь «самый долгий сервис = узкое место» (для теста FAIL — это WARD). */
+/** The trivial path "longest service = bottleneck" (for the FAIL test — that is WARD). */
 export function naiveLongestService(week: ClinicWeek): string {
   return week.rows.reduce((a, b) => (b.meanServiceHat > a.meanServiceHat ? b : a)).id;
 }
 
-/** Достижимый путь игрока: ρ̂ = served·τ̂/(c·T) из ПОКАЗАННЫХ строк → argmax. */
+/** The path available to the player: ρ̂ = served·τ̂/(c·T) from the SHOWN rows → argmax. */
 export function rhoHatFromWeek(week: ClinicWeek): Array<{ id: string; rhoHat: number }> {
   return week.rows.map((r) => ({ id: r.id, rhoHat: (r.served * r.meanServiceHat) / (r.servers * week.windowLen) }));
 }
@@ -149,20 +150,21 @@ export function gradeClinicForensics(week: ClinicWeek, picked: string): ClinicFo
   return { correct: picked === week.bottleneck, bottleneck: week.bottleneck, picked };
 }
 
-// ── 2. m3: восстановить модель потока по логу ────────────────────────────────
+// ── 2. m3: reconstruct the flow model from the log ────────────────────────────────
 /**
- * СЦЕНЫ ЭТАПА (ревью 15.09, второй круг). Тот же лечебный приём, что у соседей:
- * попытка сжигает сцену, а сцена — это ДРУГИЕ ДАННЫЕ (средний сервис постов),
- * поэтому правильная расстановка ставок гуляет. Бюджет 6 ставок закрывает второй
- * лаз: без него «всем по девять» держало SLO без единого расчёта.
- * Замер (scoreM3Design, R=40, сид 8 675 309, λ=1.15, SLO 16), три расстановки
- * бюджета 6 — на каждой сцене проходит РОВНО ОДНА, и это разные:
+ * STAGE SCENES. Same remedy as in the neighbouring stages: an attempt burns the
+ * scene, and a scene means DIFFERENT DATA (mean service per post), so the right
+ * staffing layout moves around. The budget of 6 slots closes a second loophole:
+ * without it "nine for everyone" met the SLO without a single calculation.
+ * Measured (scoreM3Design, R=40, seed 8 675 309, λ=1.15, SLO 16), three layouts
+ * of budget 6 — on each scene EXACTLY ONE passes, and they differ:
  *   [0.9 / 1.35 / 1.8] {2,3,1}=13.56✅ {3,2,1}=24.47 {2,2,2}=22.02
  *   [1.6 / 0.9  / 1.8] {2,3,1}=33.58  {3,2,1}=14.23✅ {2,2,2}=31.91
  *   [0.9 / 0.9  / 3.0] {2,3,1}=3 791  {3,2,1}=3 791  {2,2,2}=11.21✅
- * ⚠ ЧЕГО ЭТОТ ЗАМЕР НЕ ДОКАЗЫВАЕТ: минимальность бюджета 6 перебрана не по всем
- * двадцати расстановкам ≤6 (у трёх постов их втрое больше, чем у коридора) —
- * заперты только три ротируемых ответа. Для коридора перебор ПОЛНЫЙ.
+ * ⚠ WHAT THIS MEASUREMENT DOES NOT PROVE: minimality of budget 6 was not checked
+ * over all twenty layouts ≤6 (three posts have three times as many as the
+ * corridor case) — only the three rotated answers are locked. For the corridor
+ * case the enumeration is COMPLETE.
  */
 export const CLINIC_M3_SCENES = [
   { service: { TRIAGE: 0.9, OSMOTR: 1.35, WARD: 1.8 }, maxServers: 6 },
@@ -170,7 +172,7 @@ export const CLINIC_M3_SCENES = [
   { service: { TRIAGE: 0.9, OSMOTR: 0.9, WARD: 3.0 }, maxServers: 6 },
 ] as const;
 
-/** Правильная расстановка по сценам (замер выше) — для замков и бота. */
+/** The correct layout per scene (measured above) — for tests and the bot. */
 export const CLINIC_M3_ANSWERS: ReadonlyArray<Record<string, number>> = [
   { TRIAGE: 2, OSMOTR: 3, WARD: 1 },
   { TRIAGE: 3, OSMOTR: 2, WARD: 1 },
@@ -190,7 +192,7 @@ export const CLINIC_M3_TASK: M3Task = {
   redHerring: 'Жалобы «узкое место — палаты»: у палаты самый долгий сервис (τ=1.8), но туда доходит лишь ~32% потока — 1 поста хватает. Узкое место — осмотр (rework-петля раздувает его λ до ~1.31).',
 };
 
-// ── 3. forecast: эпид-волна против наивного бейслайна ────────────────────────
+// ── 3. forecast: an epidemic wave against a naive baseline ────────────────────────
 export const CLINIC_F_TASK: FTask = {
   id: 'cl-f-clinic',
   title: 'Клиника: обращения под эпид-волной',
@@ -198,20 +200,21 @@ export const CLINIC_F_TASK: FTask = {
   spec: {
     kind: 'spec', trend: { base: 55, slope: 0.15 },
     seasonal: { weekly: [1.05, 1.0, 0.95, 0.95, 1.0, 1.2, 1.25] },
-    // trainLen=35 → горизонт idx 1 = 2-й день (at=36), idx 2 = 3-й день (at=37)
+    // trainLen=35 → horizon idx 1 = day 2 (at=36), idx 2 = day 3 (at=37)
     spikes: [{ at: 36, magnitude: 50, label: 'пик эпид-волны' }, { at: 37, magnitude: 30, label: 'хвост волны' }],
     cv: 1,
   },
   trainLen: 35, horizon: 7, period: 7, seed: 7777,
 };
 
-// ── 4. m5: найм медсестёр с лагом + необратимая ловушка аутсорса ─────────────
+// ── 4. m5: hiring nurses with a lag + the irreversible outsourcing trap ─────────────
 /**
- * СЦЕНЫ ЭТАПА: профиль эпид-волны. Пик переезжает — переезжает и момент найма,
- * а ВМЕСТЕ С ПИКОМ переезжает и ответ на вопрос о технологии: замер солвера
- * (стоимости 196 / 108 / 108 / 208; нужная мощность на пике 9 / 8 / 8 / 9) —
- * на сценах 1 и 2 аутсорс с потолком 8 ловушкой быть перестаёт и становится
- * ВЫГОДНЫМ. «Всегда свой штат» на них выходит за бюджет: считать надо каждый раз.
+ * STAGE SCENES: the epidemic-wave profile. The peak moves — so does the hiring
+ * moment, and TOGETHER WITH THE PEAK the answer to the technology question
+ * moves: solver measurements (costs 196 / 108 / 108 / 208; capacity needed at
+ * the peak 9 / 8 / 8 / 9) — on scenes 1 and 2 outsourcing with a cap of 8 stops
+ * being a trap and becomes PROFITABLE. "Always in-house staff" goes over budget
+ * there: it has to be computed every time.
  */
 export const CLINIC_M5_SCENES: readonly (readonly number[])[] = [
   [5.5, 8.5, 12.5, 7.0],
@@ -229,7 +232,7 @@ export const CLINIC_M5_TASK: M5Task = {
   stages: [
     { lambda: 5.5, slo: 1.8 },
     { lambda: 8.5, slo: 1.8 },
-    { lambda: 12.5, slo: 1.8 }, // пик: нужно 9 ставок > потолок аутсорса 8 → ловушка
+    { lambda: 12.5, slo: 1.8 }, // peak: 9 slots needed > outsourcing cap 8 → the trap
     { lambda: 7.0, slo: 1.8 },
   ],
   serviceMean: 0.5,
@@ -241,15 +244,15 @@ export const CLINIC_M5_TASK: M5Task = {
   cheap: { costPerStage: 3, maxCapacity: 8 },
 };
 
-// ── 5. defense: hidden-шок (пик эпид-волны выше прогноза) ────────────────────
+// ── 5. defense: a hidden shock (the epidemic peak is above the forecast) ────────────────────
 /**
- * 🔴 Шок клиники был ОДНОЙ вшитой парой (этап 2, ×1.3) на неизменной задаче —
- * булев ответ не менялся никогда. Теперь он ротируется вместе со сценой, и
- * исходы ЧЕРЕДУЮТСЯ (замер runTrajectory на плане солвера без шока):
- *   сцена 0 · λ=[5.5,8.5,12.5,7] · этап 3 ×1.3  → СОРВАН
- *   сцена 1 · λ=[5,9,12,8]       · этап 1 ×1.2  → УСТОЯЛ
- *   сцена 2 · λ=[6,8,11.5,9.5]   · этап 3 ×1.2  → СОРВАН
- *   сцена 3 · λ=[6.5,7.5,10.5,12.5] · этап 3 ×1.15 → УСТОЯЛ
+ * 🔴 The clinic shock used to be ONE hard-coded pair (stage 2, ×1.3) on a fixed
+ * task — the boolean answer never changed. Now it rotates with the scene, and
+ * the outcomes ALTERNATE (measured with runTrajectory on the solver's no-shock plan):
+ *   scene 0 · λ=[5.5,8.5,12.5,7] · stage 3 ×1.3  → FAILED
+ *   scene 1 · λ=[5,9,12,8]       · stage 1 ×1.2  → HELD
+ *   scene 2 · λ=[6,8,11.5,9.5]   · stage 3 ×1.2  → FAILED
+ *   scene 3 · λ=[6.5,7.5,10.5,12.5] · stage 3 ×1.15 → HELD
  */
 export const CLINIC_SHOCKS: readonly CapShock[] = [
   { stageIdx: 2, factor: 1.3 },

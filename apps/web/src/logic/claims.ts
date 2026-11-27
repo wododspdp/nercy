@@ -1,12 +1,13 @@
 /**
- * А2 (ввод в моменте, вариант 1 — живая лента): УТВЕРЖДЕНИЕ — сырая запись того, что сказали или увидели:
- * фраза + к какому шагу (и, если названо, к какому числу и само число) + кто (вид источника и роль) + когда.
+ * Input in the moment (a live feed): a CLAIM is a raw record of what someone said or saw:
+ * a phrase + which step it concerns (and, if named, which number and the number itself) + who (source kind and
+ * role) + when.
  *
- * Утверждение — не модель. Число в модели меняется только когда человек «принимает» утверждение (`acceptClaim`
- * → `enterNumber` А1: метка, источник, уверенность). Поэтому утверждения не лезут в движок и в хэш сценария,
- * а противоречащие друг другу утверждения могут жить рядом (А3 сведёт их в вилку и покажет конфликт).
+ * A claim is not the model. A number in the model changes only when a person "accepts" the claim (`acceptClaim`
+ * → `enterNumber`: mark, source, confidence). So claims do not touch the engine or the scenario hash, and
+ * contradicting claims can live side by side (`claimSpreads` turns them into a range and shows the conflict).
  *
- * Сырое не теряется: шаг удалили — утверждение остаётся в ленте с пометкой «шага нет».
+ * Raw input is never lost: if the step is deleted, the claim stays in the feed with a "step is gone" note.
  */
 import type { SandboxNet } from './sandbox.js';
 import type { SourceKind, SourceTag } from './vars/types.js';
@@ -15,31 +16,31 @@ import { sourcesDisagree } from './vars/values.js';
 import { enterNumber, sourceEnterFields, stationEnterFields, type EnterResult } from './enter-number.js';
 
 export const CLAIM_TEXT_MAX = 200;
-/** больше записей в файле — отказ хвоста с предупреждением (лента — не склад) */
+/** more records in a file — the tail is refused with a warning (the feed is not a warehouse) */
 export const CLAIMS_MAX = 5000;
-/** время записи — ISO с датой и временем (лента сортируется сравнением строк) */
+/** record time — ISO with date and time (the feed is sorted by string comparison) */
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-/** форма пути числа у шага / входа (без сети — для файла) */
+/** shape of a number path for a step / the entry (without a network — for a file) */
 const pathShape = (about: string, path: string): boolean => (about === 'source'
   ? /^source\.(lambda|cv)$/.test(path)
   : path.startsWith(`${about}.`) && /^(serviceMean|serviceCv|servers|to\.[^.]+)$/.test(path.slice(about.length + 1)));
 
 export interface Claim {
-  /** «c1», «c2»… — порядок записи */
+  /** "c1", "c2"… — order of recording */
   id: string;
-  /** фраза как сказали: «приёмка занимает минут двадцать, если без повреждений» */
+  /** the phrase as said, e.g. "приёмка занимает минут двадцать, если без повреждений" */
   text: string;
-  /** к чему относится: id шага или «source» (вход) */
+  /** what it concerns: a step id or "source" (the entry) */
   about: string;
-  /** к какому числу (путь метки, «S1.serviceMean», «S1.to.S2», «source.lambda»); нет — фраза без числа */
+  /** which number (mark path, "S1.serviceMean", "S1.to.S2", "source.lambda"); absent — a phrase without a number */
   path?: string;
-  /** число из фразы; только вместе с `path` */
+  /** the number from the phrase; only together with `path` */
   value?: number;
   kind: SourceKind;
   role?: string;
-  /** когда сказали (ГГГГ-ММ-ДД); нет — не названо */
+  /** when it was said (YYYY-MM-DD); absent — not stated */
   date?: string;
-  /** когда записали (ISO) — порядок ленты */
+  /** when it was recorded (ISO) — the feed order */
   at: string;
 }
 
@@ -53,24 +54,25 @@ export interface ClaimInput {
   date?: string | undefined;
 }
 
-/** Есть ли в сети то, к чему относится утверждение (шаг или вход). */
+/** Whether the thing the claim concerns (a step or the entry) exists in the network. */
 export function claimAboutLive(net: SandboxNet, about: string): boolean {
   return about === 'source' || net.stations.some((s) => s.id === about);
 }
 
-/** Источник утверждения в формате меток (для уверенности и для принятия в модель). */
+/** The claim's source in mark format (for confidence and for accepting into the model). */
 export function claimSource(c: Pick<Claim, 'kind' | 'role' | 'date' | 'text'>): SourceTag {
   return { kind: c.kind, note: c.text, ...(c.role !== undefined ? { role: c.role } : {}), ...(c.date !== undefined ? { date: c.date } : {}) };
 }
 
 /**
- * Почему утверждение не записать (null — можно). Проверки — как у источника числа (вид, роль или заметка, дата,
- * похожее на ключ) плюс: фраза с буквой, путь — число этого шага, число годится для пути.
+ * Why the claim cannot be recorded (null — it can). The checks are those of a number's source (kind, role or note,
+ * date, key-like text) plus: the phrase contains a letter, the path is a number of this step, the number is valid
+ * for the path.
  */
 export function claimProblem(net: SandboxNet | null, c: ClaimInput): string | null {
   const text = c.text.trim();
   if (!/\p{L}/u.test(text)) return 'впиши фразу — что сказали или увидели';
-  // длина (200), похожее на ключ и «журнал руками» — правила источника: фраза идёт в него заметкой
+  // length (200), key-like text and "hand-written log" — the source rules apply: the phrase goes into it as a note
   const why = handSourceProblem({ kind: c.kind, note: text, ...(c.role?.trim() ? { role: c.role.trim() } : {}), ...(c.date ? { date: c.date } : {}) });
   if (why !== null) return why;
   if (c.about.trim() === '') return 'к какому шагу относится — не названо';
@@ -78,7 +80,7 @@ export function claimProblem(net: SandboxNet | null, c: ClaimInput): string | nu
   if (c.path !== undefined) {
     const owner = c.about === 'source' ? 'source.' : `${c.about}.`;
     if (!c.path.startsWith(owner)) return `число «${c.path}» не этого ${c.about === 'source' ? 'входа' : 'шага'}`;
-    // ревью a69554e (LOW): в файле — только пути чисел (время, разброс, люди, доля; у входа λ и cv)
+    // in a file — only number paths (time, spread, people, share; for the entry — λ and cv)
     if (!pathShape(c.about, c.path)) return `«${c.path}» — не число шага (время, разброс, люди, доля) и не λ/cv входа`;
     if (c.value !== undefined) {
       if (!Number.isFinite(c.value)) return 'число — не число';
@@ -86,16 +88,16 @@ export function claimProblem(net: SandboxNet | null, c: ClaimInput): string | nu
       if (bad !== null) return bad;
     }
   }
-  // при записи руками (net задан) шаг обязан быть; в файле (null) — утверждение об удалённом шаге сохраняется
+  // when recording by hand (net is given) the step must exist; in a file (null) a claim about a deleted step is kept
   if (net !== null) {
     if (!claimAboutLive(net, c.about)) return `шага «${c.about}» нет`;
     if (c.path !== undefined && paramValue(net, c.path) === undefined) return `числа «${c.path}» в модели нет`;
-    // ревью a69554e (LOW): число, которое модель не читает или не даст принять (единственный выход, пул, профиль),
-    // — то же правило, что у формы ввода: утверждение о нём записывается без числа
+    // a number the model does not read or will not let you accept (single exit, pool, profile) —
+    // same rule as the input form: a claim about it is recorded without the number
     if (c.path !== undefined && !(c.about === 'source' ? sourceEnterFields(net) : stationEnterFields(net, c.about)).some((f) => f.path === c.path)) {
       return `это число здесь не вводится (единственный выход, люди из пула или поток по профилю) — запиши фразу без числа`;
     }
-    // браузер 11.11: двойное нажатие писало ту же запись второй раз — дубль не пишем, говорим почему
+    // a double click used to write the same record twice — a duplicate is not written, and we say why
     const same = (x: Claim): boolean => x.text === text && x.about === c.about && x.path === c.path && x.value === c.value
       && x.kind === c.kind && (x.role ?? '') === (c.role?.trim() ?? '') && (x.date ?? '') === (c.date ?? '');
     if ((net.claims ?? []).some(same)) return 'такое утверждение уже записано';
@@ -109,7 +111,7 @@ function nextId(claims: readonly Claim[]): string {
   return `c${n + 1}`;
 }
 
-/** Записать утверждение в ленту. Отказ — Error с причиной; сеть не меняется. */
+/** Records a claim in the feed. Refusal — an Error with the reason; the network is unchanged. */
 export function addClaim(net: SandboxNet, input: ClaimInput, now: Date = new Date()): SandboxNet {
   const why = claimProblem(net, input);
   if (why !== null) throw new Error(why);
@@ -129,7 +131,7 @@ export function addClaim(net: SandboxNet, input: ClaimInput, now: Date = new Dat
   return { ...net, claims: [...claims, claim] };
 }
 
-/** Убрать утверждение (ошибся при записи). Нет такого — сеть та же. */
+/** Removes a claim (recorded by mistake). No such claim — the same network. */
 export function removeClaim(net: SandboxNet, id: string): SandboxNet {
   const claims = (net.claims ?? []).filter((c) => c.id !== id);
   if (claims.length === (net.claims ?? []).length) return net;
@@ -138,8 +140,9 @@ export function removeClaim(net: SandboxNet, id: string): SandboxNet {
 }
 
 /**
- * Принять утверждение в модель: его число становится числом модели с этим источником (`enterNumber` — метка из вида,
- * то же число — источник добавляется). Утверждение остаётся в ленте. Без числа — нечего принимать.
+ * Accepts a claim into the model: its number becomes the model's number with this source (`enterNumber` — the mark
+ * derives from the kind; if the number is the same, the source is added). The claim stays in the feed. Without a
+ * number there is nothing to accept.
  */
 export function acceptClaim(net: SandboxNet, id: string): EnterResult {
   const c = (net.claims ?? []).find((x) => x.id === id);
@@ -149,45 +152,46 @@ export function acceptClaim(net: SandboxNet, id: string): EnterResult {
     return enterNumber(net, c.path, { value: c.value, kind: c.kind, role: c.role, date: c.date, note: c.text });
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    // ревью a69554e (M2): у утверждения нет полей вилки — скажем, где её поправить
+    // a claim has no range fields — tell the user where to fix the range
     if (/вне вилки/.test(why)) throw new Error(`${why.replace(/ \(часть вилки.*\)$/, '')} — поправь вилку в «Происхождении чисел» или введи число с новой вилкой в «Ввести число»`);
     throw e;
   }
 }
 
 /**
- * А3: порог расхождения — утверждения об одном числе расходятся больше чем на 20 % от большего (правило
- * `sourcesDisagree` паспорта переменных). Допущение инструмента, видно в интерфейсе.
+ * Divergence threshold — claims about one number differ by more than 20 % of the larger (the `sourcesDisagree`
+ * rule of the variable passport). A tool assumption, visible in the UI.
  */
 export const CLAIM_CONFLICT_SHARE = 0.2;
 /**
- * Ревью d8de4bb (M3): у долей (0…1) относительный разброс у нуля бессмыслен (0 и 0.1 — «100 %») — для долей
- * порог абсолютный: расходятся больше чем на 10 процентных пунктов.
+ * For shares (0…1) a relative spread near zero is meaningless (0 and 0.1 would be "100 %") — so for shares the
+ * threshold is absolute: they differ by more than 10 percentage points.
  */
 export const CLAIM_CONFLICT_SHARE_PP = 0.1;
 
 export interface ClaimSpread {
   path: string;
   about: string;
-  /** утверждения с числом об этом пути (по порядку записи) */
+  /** claims with a number about this path (in recording order) */
   claims: Claim[];
   min: number;
   max: number;
   /** (max − min) / max(|max|, |min|) */
   spread: number;
-  /** расхождение больше порога и говорили хотя бы двое — конфликт */
+  /** the divergence exceeds the threshold and at least two people spoke — a conflict */
   conflict: boolean;
-  /** доля перехода — порог абсолютный (п.п.), иначе относительный */
+  /** a transition share — the threshold is absolute (p.p.), otherwise relative */
   share: boolean;
-  /** сколько разных говоривших (роль без регистра/ё/пробелов; без роли — каждый отдельно) */
+  /** number of distinct speakers (role normalised for case/ё/spaces; without a role — each counts separately) */
   speakers: number;
-  /** число модели сейчас */
+  /** the model's current number */
   model: number;
 }
 
 /**
- * А3: вилка из утверждений — по каждому числу, о котором два и больше утверждения с числом (шаг и число в модели
- * есть). Расхождение больше порога — конфликт: кто-то из говоривших ошибается или говорит о разных случаях.
+ * Range from claims — for every number with two or more numeric claims (the step and the number exist in the
+ * model). A divergence above the threshold is a conflict: one of the speakers is wrong or they talk about
+ * different cases.
  */
 export function claimSpreads(net: SandboxNet, about?: string): ClaimSpread[] {
   const by = new Map<string, Claim[]>();
@@ -202,7 +206,7 @@ export function claimSpreads(net: SandboxNet, about?: string): ClaimSpread[] {
     if (cs.length < 2) continue;
     const d = sourcesDisagree(cs.map((c) => ({ source: claimSource(c), value: { kind: 'number' as const, value: c.value! } })), CLAIM_CONFLICT_SHARE);
     const share = edgePathOf(path) !== null;
-    // ревью d8de4bb (L1): один человек, сказавший два числа, — не «кто-то ошибается»: вилка есть, конфликта нет
+    // one person stating two numbers is not "somebody is wrong": there is a range but no conflict
     const norm = (r: string | undefined): string | null => { const x = r?.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' '); return x ? x : null; };
     const speakers = new Set(cs.map((c, i) => norm(c.role) ?? `#${i}`)).size;
     const wide = share ? d.max - d.min > CLAIM_CONFLICT_SHARE_PP + 1e-12 : d.disagree;
@@ -212,9 +216,10 @@ export function claimSpreads(net: SandboxNet, about?: string): ClaimSpread[] {
 }
 
 /**
- * А3: взять вилку из утверждений в метку числа (мин–макс = крайние утверждения). Прочее в метке не меняется; меток
- * не было — «из интервью»/«условно» не придумываем: метка «условно» (вилка — разброс слов, не замер).
- * Число модели вне этой вилки — отказ: сначала прими одно из утверждений (иначе вилка не о числе модели).
+ * Takes the range from claims into the number's mark (min–max = the extreme claims). Nothing else in the mark
+ * changes; if there was no mark, we do not invent "from interview": the mark is "assumed" (the range is a
+ * spread of words, not a measurement). If the model's number is outside this range — refusal: accept one of the
+ * claims first (otherwise the range is not about the model's number).
  */
 export function takeClaimRange(net: SandboxNet, path: string): SandboxNet {
   const sp = claimSpreads(net).find((x) => x.path === path);
@@ -222,25 +227,25 @@ export function takeClaimRange(net: SandboxNet, path: string): SandboxNet {
   if (sp.model < sp.min || sp.model > sp.max) {
     throw new Error(`число модели ${sp.model} вне вилки утверждений ${sp.min}–${sp.max} — сначала прими одно из утверждений («в модель»)`);
   }
-  // ревью d8de4bb (M1): утверждения сходятся в одно число — вилки нет (иначе прежняя неопределённость исчезла бы молча)
+  // the claims agree on one number — there is no range (otherwise the previous uncertainty would vanish silently)
   if (sp.min === sp.max) throw new Error(`утверждения сходятся в одно число ${sp.min} — вилки нет; прими его «в модель»`);
   const old: ParamMark | undefined = net.params?.[path];
-  // ревью d8de4bb (H1): вилка замера — из измерений; слова её не заменяют (иначе слова стояли бы под «замером»)
+  // a measurement's range comes from measurements; words do not replace it (otherwise words would stand under "measured")
   if (old?.tag === 'measured' && !markStale(net, path, old)) {
     throw new Error('у числа метка «замер» — вилку замера словами не заменяю; если замер устарел, смени метку в «Происхождении чисел»');
   }
-  // устаревшая метка (число правили после замера) — о прежнем числе: не основа (как в enterNumber)
+  // a stale mark (the number was edited after the measurement) describes the old number: not a basis (as in enterNumber)
   const base: ParamMark = old !== undefined && old.tag !== 'gap' && !markStale(net, path, old) ? old : { tag: 'assumed' };
   return setMark(net, path, { ...base, lo: sp.min, hi: sp.max });
 }
 
-/** Лента: новые сверху. С `about` — только утверждения этого шага. */
+/** The feed: newest first. With `about` — only this step's claims. */
 export function claimFeed(net: SandboxNet, about?: string): Claim[] {
   const xs = (net.claims ?? []).filter((c) => about === undefined || c.about === about);
   return [...xs].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id.localeCompare(a.id, 'en', { numeric: true })));
 }
 
-/** Утверждения из файла: годные — остаются (и об удалённом шаге), битые — называются и отбрасываются. */
+/** Claims from a file: valid ones are kept (including those about a deleted step), broken ones are named and dropped. */
 export function parseClaims(raw: unknown, warnings: string[]): Claim[] | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) { warnings.push('net.claims: ожидался список утверждений — отброшено'); return undefined; }

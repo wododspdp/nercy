@@ -1,8 +1,9 @@
 /**
- * UX-аудит 06.11: сравнение вариантов заканчивалось таблицей (30.8201 / −23.0388) и строкой «порог поднят поправкой
- * на 1 сравнение (критический множитель 2.78·SE)» — фаундер не мог пересказать результат. Здесь — вывод одной
- * фразой на вариант: было → стало, во сколько раз, словами вердикта. Вердикт — тот же, что в таблице (статистика
- * не меняется), числа — из отчёта сравнения.
+ * A variant comparison used to end with a table (30.8201 / −23.0388) and a line like "the threshold was raised by
+ * a correction for 1 comparison (critical multiplier 2.78·SE)" — a founder could not retell the result. This
+ * module produces the conclusion as one sentence per variant: was → now, by what factor, and the verdict in
+ * words. The verdict is the same as in the table (the statistics do not change); the numbers come from the
+ * comparison report.
  */
 export interface CompareRow { id: string; label: string; mean: number; verdict: string; replicationsNeeded?: number | null }
 
@@ -16,7 +17,7 @@ export function compareHeadline(
 ): Array<{ id: string; tone: 'good' | 'bad' | 'neutral'; text: string }> {
   const base = rows.find((r) => r.id === baselineId);
   if (base === undefined || !Number.isFinite(base.mean)) return [];
-  // Д2: деньги — деньгами («$41 041 → $52 300»), разница — «на $11 259»; «в N раз» у прибыли не считается
+  // money is shown as money ("$41 041 → $52 300"), the difference as "by $11 259"; "N times" is not computed for profit
   const n = metric.format ?? num;
   return rows.filter((r) => r.id !== baselineId).map((r) => {
     if (!Number.isFinite(r.mean)) return { id: r.id, tone: 'neutral' as const, text: `${r.label}: ${metric.label} не измерено` };
