@@ -1,92 +1,137 @@
-# Импорт сырых данных клиента: `ops import` (U2-П5)
+# Importing a client's raw data: `ops import`
 
-Код: `apps/web/src/logic/import-adapters.ts` (маппинг, правила, отчёт), `logic/import-rentprog.ts` (адаптер RentProg),
-`cli/ops-import.ts` (команда). Тесты: `cli/ops-import.test.ts`, фикстуры — `cli/__fixtures__/import/` (синтетика).
+Code: `apps/web/src/logic/import-adapters.ts` (mapping, rules, report), `logic/import-rentprog.ts` (the RentProg
+adapter), `cli/ops-import.ts` (the command). Tests: `cli/ops-import.test.ts`; fixtures (synthetic) are in
+`cli/__fixtures__/import/`.
 
 ```
-ops import <выгрузка> --adapter rentprog|csv [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report <отчёт.json>|-]
-ops discover <журнал.csv> --out <черновик.json> --holdout
+ops import <export> --adapter rentprog|csv|bot [--map <mapping.json>] [--tz zone] --out <journal.csv> [--report <report.json>|-]
+ops discover <journal.csv> --out <draft.json> --holdout
 ```
 
-Результат — общий журнал событий (`event-journal.ts`). Его читают `ops discover`, `log`, `backtest` и
-`calibrate-journal`. Отчёт о качестве приходит конвертом (`result.report`). Если импорт отказан, журнал не пишется,
-и уже лежащий на диске журнал не затирается.
+The result is the common event journal (`event-journal.ts`). `ops discover`, `log`, `backtest` and
+`calibrate-journal` read it. The data-quality report comes in the envelope (`result.report`). If the import is
+refused, no journal is written, and a journal already on disk is not overwritten.
 
-## Маппинг (JSON)
+Adapters: `csv` (a CSV or JSON export, described by `--map`), `rentprog` (RentProg bookings, see below), `bot` (the
+shift-bot journal in JSONL; it needs no `--map`, because the bot's task kind already is the journal step).
 
-| ключ | что значит |
+## The journal it writes
+
+One row is one visit of a request to a step. The column names are Russian and are read by code, so they are
+identifiers, not text to translate:
+
+| Column | Meaning |
 |---|---|
-| `case` | поле номера заявки (обязательно) |
-| `cls` | поле типа заявки |
-| `step`, `arrival`, `start?`, `end?`, `by?` | вид «строка = событие»: поле имени шага, поля поступления / взято / завершено / исполнителя |
-| `steps: [{name, arrival, start?, end?, by?}]` | вид «строка = заявка»: у каждого шага свои поля. Шаг без единого времени заявка не проходила |
-| `outcome` + `outcomeMap: {значение: "done"\|"not-done"}` | исход. Без словаря будет отказ: слова исхода не угадываются |
-| `time.format` | `iso` · `number` (+ `unit`: sec/min/hour/ms) · шаблон из `YYYY MM DD HH H mm ss`; части вплотную (`YYYYMMDDHHmm`) — по две цифры, `H` вплотную — отказ. Можно дать список форматов |
-| `time.tz` | пояс для времён без пояса: `UTC`, `+04:00`, имя IANA (`Europe/Moscow`). Флаг `--tz` его перекрывает |
-| `domain: {поле: [значения]}` | допустимые значения. Иное значение — строка отброшена |
-| `exclude: [{all: [{field, in}], reason}]` | намеренное исключение (например, отмена); проверяется раньше `domain`. Не ошибка: остальные шаги заявки остаются |
-| `when.end: [{field, in}]` | «завершено» считается фактом только при этих условиях, иначе визит не закончен |
-| `planned: [arrival\|start\|end]` | плановые времена. В журнал идут с пометкой «восстановлено», калибровка их не берёт |
-| `dropPartialCases` | по умолчанию `true`: заявка, у которой шаг отброшен по ошибке данных, отбрасывается целиком |
+| `заявка` | request id |
+| `класс` | request type (class) |
+| `этап` | step |
+| `исполнитель` | performer |
+| `поступление` | arrived at the step |
+| `взято в работу` | work started ("taken") |
+| `завершено` | finished |
+| `длительность` | work without pauses, seconds, if the source knows the pauses; empty means finished − taken |
+| `исход` | outcome: empty, `выполнено` or `done` means the work was done; anything else means the visit ended without work (the wait counts, the work does not) |
+| `восстановлено` | which times are not a measurement (entered after the fact, a manual mark): `поступление`, `взято`, `завершено` comma-separated, or `да` for all of them |
 
-Неизвестный ключ маппинга даёт отказ, чтобы опечатка не выключила правило молча.
+Without a "taken" time (`start` in the mapping) the work and the wait at a step cannot be told apart: the import
+warns, and `ops discover` puts a placeholder for the work time.
 
-## Отказ целиком
+## Mapping (JSON)
 
-Импорт отказывается целиком в таких случаях:
-
-- маппинг не годен;
-- поля маппинга нет в заголовке CSV или ни в одной записи JSON;
-- колонка с нужным именем в заголовке встречается дважды;
-- есть время без пояса, а пояс не задан;
-- не получилось ни одного события.
-
-## Строка отброшена
-
-Отброшенная строка попадает в отчёт: код причины, номер строки файла (или номер записи JSON) и текст.
-
-| код | причина |
+| Key | Meaning |
 |---|---|
-| `format` | строку не дал прочитать формат: незакрытая кавычка, сдвиг колонок, запись не объект. Чья это заявка, не определить — отчёт громко предупреждает |
-| `no-case` / `no-step` / `no-arrival` / `no-steps` | нет номера заявки, шага, поступления; ни один шаг не заполнен |
-| `bad-time` | время не читается ни одним форматом, включая несуществующую дату (31-02) |
-| `ambiguous-time` | форматы читают одно значение по-разному (03.04: ДД.ММ или ММ.ДД) |
-| `dst-gap` / `dst-overlap` | местного времени нет из-за перевода часов, или оно было дважды |
-| `start-before-arrival` / `end-before-start` / `end-before-arrival` | время идёт назад |
-| `out-of-domain` | значения нет в `domain`, исход не описан в `outcomeMap` |
-| `conflict-duplicate` | строки противоречат: «строка = событие» — тот же шаг с тем же поступлением, разное содержимое; «строка = заявка» — тот же шаг заявки в разных строках (другое поступление тоже). Отбрасываются все такие строки и их полные дубли |
-| `partial-case` | другой шаг этой заявки отброшен |
+| `case` | the request id field (required) |
+| `cls` | the request type field |
+| `step`, `arrival`, `start?`, `end?`, `by?` | "row = event" layout: the field with the step name, and the fields for arrived / taken / finished / performer |
+| `steps: [{name, arrival, start?, end?, by?}]` | "row = request" layout: each step has its own fields. A step with no time at all was not visited by the request |
+| `outcome` + `outcomeMap: {value: "done"\|"not-done"}` | the outcome. Without the map the import is refused: outcome words are never guessed |
+| `time.format` | `iso` · `number` (+ `unit`: sec/min/hour/ms) · a pattern built from `YYYY MM DD HH H mm ss`; parts written together (`YYYYMMDDHHmm`) take two digits each, and `H` written together is refused. A list of formats is allowed |
+| `time.tz` | the time zone for times that carry none: `UTC`, `+04:00`, an IANA name (`Europe/Moscow`). The `--tz` flag overrides it |
+| `domain: {field: [values]}` | allowed values. Any other value drops the row |
+| `exclude: [{all: [{field, in}], reason}]` | an intentional exclusion (for example, a cancellation); checked before `domain`. Not an error: the request's other steps stay |
+| `when.end: [{field, in}]` | "finished" counts as a fact only under these conditions; otherwise the visit is not finished |
+| `planned: [arrival\|start\|end]` | planned times. They go into the journal marked "restored", and calibration does not use them |
+| `dropPartialCases` | default `true`: a request with a step dropped for a data error is dropped as a whole |
 
-Строка, все события которой уже есть с тем же содержимым, — полный дубль: остаётся одна, в отчёте есть счёт дублей. Подсказка `next` в конверте даёт `ops discover … --tz N` для пояса с целым сдвигом (журнал в UTC). Строки всегда сходятся:
-`rows.total = used + rejected + excluded`. Отчёт также содержит:
+An unknown mapping key refuses the import, so that a typo cannot silently switch a rule off.
 
-- пропуски значений: взято, завершено, исполнитель, тип, «не факт по when.end»;
-- пояс: какой применён, сколько времён было переведено, сколько несли свой пояс;
-- период;
-- неиспользованные колонки;
-- допущения и вопросы адаптера.
+Example (synthetic clinic system export, one row per visit to a step; the field names are the export's own column
+headers, here in Russian): [`apps/web/src/cli/__fixtures__/import/clinic-visits.map.json`](../../apps/web/src/cli/__fixtures__/import/clinic-visits.map.json)
+
+```json
+{
+  "case": "Номер визита",
+  "cls": "Тип",
+  "step": "Этап",
+  "arrival": "Пришёл",
+  "start": "Начало",
+  "end": "Конец",
+  "by": "Врач",
+  "outcome": "Статус",
+  "outcomeMap": { "Принят": "done", "Ушёл без приёма": "not-done" },
+  "exclude": [{ "all": [{ "field": "Статус", "in": ["Отменён"] }], "reason": "визит отменён" }],
+  "time": { "format": "DD.MM.YYYY HH:mm", "tz": "Europe/Moscow" }
+}
+```
+
+## Refused as a whole
+
+The import is refused as a whole when:
+
+- the mapping is not valid;
+- a mapping field is missing from the CSV header, or from every JSON record;
+- a column name occurs twice in the header;
+- a time carries no zone and no zone is given;
+- not a single event came out.
+
+## Dropped rows
+
+A dropped row goes into the report with a reason code, the file line number (or the JSON record number) and a text.
+
+| Code | Reason |
+|---|---|
+| `format` | the format did not let the row be read: an unclosed quote, shifted columns, a record that is not an object. Whose request it is cannot be told, so the report warns loudly |
+| `no-case` / `no-step` / `no-arrival` / `no-steps` | no request id, step or arrival; no step filled in |
+| `bad-time` | no format reads the time, including a date that does not exist (31-02) |
+| `ambiguous-time` | the formats read one value differently (03.04: DD.MM or MM.DD) |
+| `dst-gap` / `dst-overlap` | the local time does not exist because of a clock change, or it happened twice |
+| `start-before-arrival` / `end-before-start` / `end-before-arrival` | time runs backwards |
+| `out-of-domain` | the value is not in `domain`, or the outcome is not in `outcomeMap` |
+| `conflict-duplicate` | rows contradict each other: in "row = event", the same step with the same arrival and different content; in "row = request", the same step of a request in different rows (a different arrival too). All such rows and their exact duplicates are dropped |
+| `partial-case` | another step of this request was dropped |
+
+A row whose events are all already present with the same content is an exact duplicate: one copy stays, and the
+report counts the duplicates. The `next` hint in the envelope gives `ops discover … --tz N` for a zone with a whole-hour
+offset (the journal is in UTC). The rows always add up: `rows.total = used + rejected + excluded`. The report also
+holds:
+
+- missing values: taken, finished, performer, type, "not a fact by `when.end`";
+- the zone: which one was applied, how many times were converted, how many carried their own zone;
+- the period covered;
+- unused columns;
+- the adapter's assumptions and questions.
 
 ## RentProg
 
-Формат взят из клиента публичного API RentProg (OpenAPI v1.4.0).
-`all_bookings` отдаёт массив броней: `id`, `state`, `active/in_rent/ride`, `start_date/end_date` в виде
-`DD-MM-YYYY H:mm`, без пояса. Персональные данные клиента в журнал не попадают: из записи берутся только поля
-маппинга.
+The format is taken from the client of the public RentProg API (OpenAPI v1.4.0). `all_bookings` returns an array of
+bookings: `id`, `state`, `active/in_rent/ride`, `start_date/end_date` as `DD-MM-YYYY H:mm`, without a zone. The
+customer's personal data does not reach the journal: only the mapping fields are taken from a record.
 
-Маппинг по умолчанию — `RENTPROG_MAPPING`:
+The default mapping is `RENTPROG_MAPPING`:
 
-- бронь — это заявка;
-- шаг один, «аренда», от `start_date` до `end_date`;
-- отмена (`state` «Отмена» или «Отказ клиента») исключается;
-- бронь, которая не выдана (`in_rent` и `ride` ложны), исключается;
-- «завершено» ставится только при `ride = true`;
-- все времена плановые.
+- a booking is a request;
+- there is one step, "rental", from `start_date` to `end_date`;
+- a cancellation (`state` «Отмена» or «Отказ клиента») is excluded;
+- a booking that was not handed over (`in_rent` and `ride` are both false) is excluded;
+- "finished" is set only when `ride = true`;
+- all times are planned.
 
-`--tz` обязателен. Своя схема задаётся через `--map`, она заменяет маппинг по умолчанию целиком.
+`--tz` is required. Your own layout goes in `--map`; it replaces the default mapping as a whole.
 
-⚠ **Живой выгрузки не было, формат проверен только по документации и коду клиента.** Открыты три вопроса, они
-выводятся в отчёте:
+⚠ **No live export has been seen; the format is checked only against the documentation and the client code.** Three
+questions are open, and the report prints them:
 
-1. В каком поясе даты.
-2. Даты — это план брони или факт выдачи и приёмки.
-3. Есть ли в выгрузке время создания брони.
+1. Which time zone the dates are in.
+2. Whether the dates are the booking plan or the actual hand-over and return.
+3. Whether the export holds the time the booking was created.
