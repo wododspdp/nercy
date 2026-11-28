@@ -37,7 +37,7 @@ import { calibrate, type CalReport } from '../logic/calibration.js';
 import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type OptReport } from '../logic/optimize.js';
 import { backtest, type BacktestReport } from '../logic/backtest.js';
 import { discoverNet } from '../logic/discover.js';
-import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, type LogSplit } from '../logic/holdout.js';
+import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, HOLDOUT_MIN, HOLDOUT_MAX, type LogSplit } from '../logic/holdout.js';
 import { splitMark, guardSplit } from '../logic/log-split.js';
 import { stepFits, fitLines, fitsSvg, type StepFitRow } from '../logic/step-fits.js';
 import { arrivalTests, arrivalLine, type ArrivalTest } from '../logic/heterogeneity.js';
@@ -108,7 +108,7 @@ export const OPS_USAGE =
   + '       ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]   (П7: B2B-воронка)\n'
   + '       ops staff-dynamics <staff.json> [--out f] [--seed n] [--runs n]   (П7: люди в динамике)\n'
   + '       ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report f|-]   (U2-П5: сырые данные клиента → журнал событий + отчёт о качестве)\n'
-  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n'
+  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] [--spans] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n'
   + '       ops lab <модель.json> --knob вид[:цель]=v1,v2,…[|Подпись] (1–5 раз: people|hours:<отдел|человек>, flow, share:<тип>, servers:<шаг>) --out <страница.html> [--json f] [--title «…»] [--date …] [--budget n|all] [--R n] [--seed n] [--warmup t] [--horizon t]   (U3-П11: лаборатория для клиента — только таблица результатов, без модели)\n'
   + '       ops ask "<реплика>" --model <модель.json> [--file f]… [--answer «…»]… [--yes] [--plan-only] [--work <папка>] [--out f] [--provider claude|stub] [--stub <записи.json>]   (U3-П10: вопрос словами → команды ops, показ, запуск по подтверждению, пересказ; числа — только из реплики/модели/вывода)\n'
   + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n'
@@ -1283,13 +1283,21 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
   if (windowLen < MIN_OBSERVED_WINDOW) {
     // the run window must be at least MIN_OBSERVED_WINDOW model hours; a shorter check part cannot be run at its own
-    // length. Suggest the hold-out share that would give that window (from the whole journal span) when it is allowed.
-    let lo = Infinity; let hi = -Infinity;
-    for (const r of parsed.records) { lo = Math.min(lo, r.arrival); hi = Math.max(hi, r.end ?? r.arrival); }
-    const share = Math.ceil(MIN_OBSERVED_WINDOW / ((hi - lo) / unitSec) * 100) / 100;
-    const part = sp !== undefined || guard.kind === 'net-cut' ? 'проверяемая (отложенная) часть журнала' : 'журнал';
-    const hint = sp !== undefined || guard.kind === 'net-cut'
-      ? (share <= 0.5 ? `; возьмите долю отложенной части ≈ ${share} (--holdout ${share} у discover / draft и backtest) или журнал длиннее` : '; журнал короток даже для доли 0.5 — нужен журнал длиннее')
+    // length. Suggest the smallest hold-out share whose check part (by the same time split) reaches that window.
+    const split = sp !== undefined || guard.kind === 'net-cut';
+    let share: number | null = null;
+    if (split) {
+      for (let k = Math.round(HOLDOUT_MIN * 100); k <= Math.round(HOLDOUT_MAX * 100) && share === null; k++) {
+        let t: LogRecord[];
+        try { t = splitLogByTime(parsed.records, k / 100).test; } catch { continue; }
+        let lo = Infinity; let hi = -Infinity;
+        for (const r of t) { lo = Math.min(lo, r.arrival); hi = Math.max(hi, r.end ?? r.arrival); }
+        if (Math.round((hi - lo) / unitSec) >= MIN_OBSERVED_WINDOW) share = k / 100;
+      }
+    }
+    const part = split ? 'проверяемая (отложенная) часть журнала' : 'журнал';
+    const hint = split
+      ? (share !== null ? `; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее` : `; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`)
       : '; нужен журнал длиннее';
     return { code: 1, error: `${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
   }
