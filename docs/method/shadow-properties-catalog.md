@@ -2,7 +2,7 @@
 
 *By Dmitry Nercy. Part of [the Nercy Method](README.md). Status: research notes turned into a reference. Not tested on a live process.*
 
-Twenty-eight kuse in six families. This is the third and deepest level of the search for asobi (step 4 of the order of work in [README.md](README.md)). The first two levels (six families for a founder, and the lead kuse an agent checks by default) are in [shadow-properties.md](shadow-properties.md). Open this file when the stakes of a substitution are high: an irreversible step, a legal or financial responsibility, a safety function, or a performer the whole process leans on.
+Twenty-eight kuse in six families. This is the third and deepest level of the search for asobi (step 3 of the protocol in [README.md](README.md)). The first two levels (six families for a founder, and the lead kuse an agent checks by default) are in [shadow-properties.md](shadow-properties.md). Open this file when the stakes of a substitution are high: an irreversible step, a legal or financial responsibility, a safety function, or a performer the whole process leans on.
 
 The catalog was built by looking for kuse that work as asobi in fields far from business processes: ecology and evolution, law and courts, education, religion and ritual, finance and markets, music and theatre, the city, post and paperwork, family and kinship, death and the change of generations. The cases were picked because they were interesting. Nothing here says what share of mechanisms works this way.
 

@@ -27,7 +27,9 @@ Field names follow [contract/recipes.md](../../contract/recipes.md) and [contrac
 | How often does step X send work back because something was missing? | an edge back with `prob` (returns) |
 | Who fixes a bad input quietly instead of sending it back? | silent repair: `journal.md`, candidate for the exception flow |
 
-## 2. Exceptions: one visible flow
+## 2. Map of work, with its exceptions
+
+### 2a. Exceptions: one visible flow
 
 | Ask | Maps to |
 |---|---|
@@ -39,7 +41,9 @@ Field names follow [contract/recipes.md](../../contract/recipes.md) and [contrac
 | What does it bring you? What would you lose if you said no to it? | `costs`, revenue per class; question for `ops agent-fit --exception <class>` |
 | Where do people work around the process because the official way is too slow? | `informalPaths[]`; do not forbid it, make it visible |
 
-## 3. Map of work
+### 2b. Map of work
+
+Go round 2a ⇄ 2b until the price of the exceptions stops changing.
 
 | Ask | Maps to |
 |---|---|
@@ -55,13 +59,24 @@ Field names follow [contract/recipes.md](../../contract/recipes.md) and [contrac
 | What does an hour of each role cost? What does one item bring? | `resources[].rate`, `costs`, `costs.currency` |
 | Do you have an export from your CRM, POS, booking system or a log? | ask for the file in `data/`; then `ops import` / `ops draft` |
 
-## 4. Finding asobi
+## 3. Finding asobi
 
-Ask for each step that might change its performer (a rule, a script, a bot, an agent, a new person). People do not name their asobi; ask about absences, delays and awkwardness, with an example from the last month.
+Ask for each step that might change its performer (a rule, a script, a bot, an agent, a new person). People do not name their asobi; ask about absences, delays and awkwardness, with an example from the last month. Before you ask a person about their own work, follow [docs/method/people.md](../../docs/method/people.md): tell them what is recorded, that findings never punish, and that the place is replaceable, not the person.
+
+### 3a. Collect candidates, without judging
 
 | Ask | Maps to |
 |---|---|
-| What happens when the person on step X is ill, on holiday, or has left? | asobi: tacit knowledge; `journal.md` |
+| Who would be the first to notice if this person stopped doing it? | circular question; candidate asobi |
+| If everyone worked strictly by the instruction, what would stop first? | candidate asobi |
+| Where does work go past the system: a call, a chat, a favour? | channel past the system; `informalPaths[]` |
+| Which rule did not work, or worked the opposite way? | candidate asobi or workaround |
+| Do two people in the same role get different results? Who does better, and how? | positive deviance; candidate asobi |
+| Who may say "no" here, and does? | decision right as a candidate asobi |
+
+| Ask | Maps to |
+|---|---|
+| What happens when the person on step X is ill, on holiday, or has left? Do you have the dates, and a similar period to compare with? | absence; strong only with a comparable period and reliable presence data; `journal.md` |
 | What stops being done towards the end of a shift? What happens to it the next morning? | fatigue as a limit |
 | Who finds other people's mistakes, and when? | fresh look, background presence |
 | Which step is never done by two at once? Why? | non-copyability; a resource of capacity 1 |
@@ -72,22 +87,40 @@ Ask for each step that might change its performer (a rule, a script, a bot, an a
 
 The full list of kuse behind these questions, and the working table: [docs/method/shadow-properties.md](../../docs/method/shadow-properties.md).
 
-## 5. For each asobi: a person, a mod, or the risk
+### 3b–3e. Understand, confirm, test, sort
+
+| Ask (yourself, or the founder) | Maps to |
+|---|---|
+| From their side, why does this make sense? Do they not know, judge wrongly, gain something we missed, or see something we do not? | knowledge hole / asobi / workaround |
+| Is anybody at this place when it is needed? | structural hole |
+| Did we look for the effect and see none, or did we not measure it? | habit vs. untested candidate |
+| If the model says it matters: does the verdict hold when the driving assumption is varied across its range? | medium only if it holds; otherwise weak |
+| If we pass the knowledge on, does the benefit stay with the other person? | the opening test: knowledge, record it in the system |
+| Does this workaround pay the person more than it serves the process, or hide other work? | abuse point: a restriction may be right; otherwise make it visible |
+
+Write one [asobi card](../../docs/method/templates/asobi-card.md) per candidate in the workspace. "No asobi found" is a valid result at standard or full depth, recorded as a forecast.
+
+## 4. Placement
+
+### 4a. For each asobi: transfer, a mod, or keep the person
+
+The decision table and tie-breaks: [docs/method/decisions.md](../../docs/method/decisions.md).
 
 | Ask | Maps to |
 |---|---|
-| Does this need a person, or only what a person happened to do here? | "hand it to another person" vs. a mod; `journal.md` |
+| Does this need a person, or only what a person happened to do here? Does it rest on shame, a name, a witness, consent? | keep the person vs. a mod; `journal.md` |
+| Is the carrier leaving? Is there someone who can work alongside them now? | transfer, while the carrier is near |
 | Could a simple rule give it back: a second signature, a question always asked? | a mod: rule without code |
 | Could we hide something instead of adding something, so the work has to go through the record? | a mod: restriction ("ignorance as a design tool") |
 | Could a script or a bot refuse to go on until the thing is there? | a mod: script; a check at the step's entry |
 | Is there something a hard rule cannot catch, that someone or something should look at? | a mod: agent, or a person |
 | Would moving a thing, changing a form or adding a stop do it? | a mod: physical change |
 | Who would own it, and how would we see that it works? | owner and outcome; no owner → the step is not ready |
-| If we accept the loss: who decides, and what would tell us it matters? | `assumptions[]`, `journal.md` |
+| If nothing else is possible and we accept the loss: who decides, and what would tell us it matters? | the last tie-break; `assumptions[]`, `journal.md`, a forecast |
 
-For every asobi, record in `journal.md`: the kuse, every function it performed, the decision (another person / mod / risk accepted / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it.
+For every asobi, record on its card: every function it performed, the decision (transfer / mod / keep the person / loss accepted as the last tie-break / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it. Then state the asobi-risk of each role with its components ([role sheet](../../docs/method/templates/role-sheet.md)).
 
-## 6. Placement by matching
+### 4b. Matching
 
 | Ask | Maps to |
 |---|---|
@@ -98,7 +131,15 @@ For every asobi, record in `journal.md`: the kuse, every function it performed, 
 | Who would approve what the bot produces, and how many per day can they take? | the approver's capacity; the overproduction check in `ops agent-fit` |
 | Who checks the bot's work, and is it a different kind of checker? | origin of the checker; `journal.md` |
 
-## 7. Control without attention
+## 5. Forecast and control
+
+| Ask | Maps to |
+|---|---|
+| Before we change it: what do we expect to break or stall, and what will the transfer or the mod give back? | a [forecast record](../../docs/method/templates/forecast-record.md); `ops forecast record` |
+| Which number will show it, where does it come from, and what is it now? | metric, source, baseline |
+| When do we check? (2–4 weeks after, a comparable period) | check date; `ops forecast check` |
+
+### Control without attention
 
 | Ask | Maps to |
 |---|---|

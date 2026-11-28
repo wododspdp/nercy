@@ -26,12 +26,11 @@ No shell? Use the MCP server in `apps/mcp` (setup per client: [apps/mcp/README.m
 
 1. **Interview** one method step at a time, in this order — questions in [interview.md](interview.md):
    1. boundaries (inputs and outputs of each step);
-   2. exceptions (one visible flow, each with a reason and an owner);
-   3. map of work (who, when, how long, where it waits, who approves);
-   4. find the asobi: for each step that may change its performer, which kuse of the current performer (tiring, getting embarrassed, being the only one, walking past…) is useful to the work although no instruction mentions it;
-   5. for each asobi decide: hand it to another person, build it into the process as a mod (a rule, a restriction, a script, an agent, a physical change), or accept the risk knowingly;
-   6. placement by matching (what the step needs vs. what each performer has; then the most verifiable; price last). Where a script is enough, a script; where there is no order, order first;
-   7. control without attention.
+   2. map of work with its exceptions (who, when, how long, where it waits, who approves; each exception visible, with a reason, an owner and a price; repeat until the price stops changing);
+   3. find the asobi: collect candidates (what the current performer does, holds or decides that is useful although no instruction mentions it: tiring, getting embarrassed, being the only one, walking past…), understand each from the inside, confirm (strong / medium / weak), apply the four-question test, sort into hole / asobi / workaround. "No asobi, the place is replaceable" is a valid result;
+   4. placement: match what each step needs with what each performer has, then the most verifiable, price last; for each asobi: transfer, a mod (a rule, a restriction, a script, an agent, a physical change) or keep the person ([decisions.md](../../docs/method/decisions.md)). Where a script is enough, a script; where there is no order, order first;
+   5. forecast before the re-placement, check after; control without attention.
+   Say the depth (express / standard / full) and claim only what it allows. Follow [people.md](../../docs/method/people.md): an asobi is a merit, findings never punish, the place is replaceable, not the person.
    Tasks move to an agent; asobi does not. Often the best mod is a restriction: let the path to needed information run through the system that records the work (ignorance as a design tool).
 2. **Write** `model.json` using [contract/recipes.md](../../contract/recipes.md); label every number in `parameters` with its source; `value` is an object (`{"kind": "point", "value": x}` or `{"kind": "range", "min": a, "likely": b, "max": c}`), never a bare number; unknown = `value: null`, `status: "gap"`. Copy the shapes from [contract/examples/valid/labelled-numbers.json](../../contract/examples/valid/labelled-numbers.json). Milestone-only exports ("received / replied / done"): time between marks includes waiting; never present it as pure work time. Log the round in `journal.md`, each number in `sources.md`.
 3. **Check**: `pnpm -s ops validate $W/model.json` until `ok`.
