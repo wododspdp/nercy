@@ -24,14 +24,16 @@ pnpm install
 pnpm ops validate contract/examples/valid/minimal.json   # smoke test: exit code 0, status "ok"
 ```
 
-Every command prints one JSON envelope `{status, code, meta, errors[], warnings[], result}` (`contract/output.schema.json`); `--out -` sends it to stdout, `--json` where a command offers it. Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable file, `3` result not written. The human-readable CLI text is currently in Russian; read the JSON, and speak to the founder in the founder's language.
+Every command prints one JSON envelope `{status, code, meta, errors[], warnings[], result}` (`contract/output.schema.json`); `--out -` sends it to stdout (`ops validate` without `--out` does too), `--json` where a command offers it. Use `pnpm -s ops …` (silent) when you read that JSON from stdout, so pnpm's own banner does not get mixed in; the `ops:` progress lines go to stderr. Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable file, `3` result not written. The human-readable CLI text is currently in Russian; read the JSON, and speak to the founder in the founder's language.
 
-**Chat apps without a shell** (Claude Desktop, ChatGPT and similar): use the MCP server in `apps/mcp` (stdio). Its tools mirror the commands below and return the same envelopes: `nercy_start`, `nercy_next`, `nercy_validate`, `nercy_explain`, `nercy_readiness`, `nercy_agent_fit`, `nercy_compare`, `nercy_view`. The same rules apply.
+### Using it over MCP
+
+Chat apps without a shell (Claude Desktop and similar), and any client you would rather wire over MCP (Claude Code, Cursor), use the MCP server in `apps/mcp` (stdio; `pnpm mcp` starts it from a terminal). Its tools mirror the commands below and return the same envelopes: `nercy_start`, `nercy_next`, `nercy_validate`, `nercy_explain`, `nercy_readiness`, `nercy_agent_fit`, `nercy_compare`, `nercy_view`. Setup for each client, the path policy and `NERCY_MCP_ROOT`: [apps/mcp/README.md](apps/mcp/README.md). Pass absolute paths there: desktop clients start the server in an arbitrary directory. The same rules apply.
 
 ## The loop
 
 ```
-ops start <dir>            create the founder's workspace (once)
+ops start <dir>            create the founder's workspace (once), outside this repository
   ↓
 interview (one method step at a time)  →  write model.json, sources.md, journal.md
   ↓
@@ -45,13 +47,16 @@ act on the quests / ask the founder the top missing item  →  back to the inter
 ### 1. Start the workspace
 
 ```bash
-pnpm ops start founder-ops
+pnpm ops start ../acme-ops            # next to the clone, not inside it
+# or an absolute path: pnpm ops start /home/me/acme-ops
 ```
+
+**The workspace lives outside the repository clone.** The founder's notes and exports must never end up in a clone you might commit from or update (hard rule 8). `pnpm ops …` always runs from the repository root, so a bare name like `acme-ops` would land inside the clone; use `../<name>-ops` or an absolute path. Every relative path you pass to a command, and every path the commands print in their hints, is relative to the repository root, the directory `pnpm` runs `ops` in. That is why the hints spell the workspace out (`ops next ../acme-ops --log ../acme-ops/data/events.csv`). Files inside the workspace that refer to each other, such as `nercy.json` → `model.json`, are relative to the workspace. Below, `$W` stands for your workspace path (`../acme-ops`).
 
 This creates (and never overwrites an existing workspace):
 
 ```
-founder-ops/
+acme-ops/
   nercy.json      workspace marker
   model.json      the model package — starts minimal and valid
   sources.md      where each number came from, in the founder's words
@@ -81,13 +86,18 @@ Translate the answers using [contract/recipes.md](contract/recipes.md): every re
 - a number nobody knows is a **gap**: `value: null`, `status: "gap"`, `question`, `askWhom`. Do not fill it with a plausible value;
 - append one line to `sources.md` in the founder's own words ("Anna, front desk, 3 Nov: about 40 calls a day, more on Mondays").
 
-When the founder drops a file into `data/`, prefer data to words: `ops import`, `ops draft`, `ops discover`, `ops calibrate-journal` (see the README command table).
+The label is an object, and `value` is an object too, never a bare number: `{"kind": "point", "value": 2}` or `{"kind": "range", "min": 0.1, "likely": 0.15, "max": 0.25}`. The point value (or `likely`) must equal the number in `model`. The top-level `source` has its own vocabulary (`log`, `measurement`, `interview`, `document`, `expert`, `assumed`, `unset`, …) and no `system`: a number from a CRM export is `source: "log"` with `sources: [{"kind": "system"}]`. A gap still needs an engine placeholder in `model`; list it in `assumptions[]` as a placeholder and never quote it. Copy the shapes from the worked example in [contract/recipes.md](contract/recipes.md#sources-of-numbers-and-confidence-источники-чисел-и-уверенность) or from the valid package [contract/examples/valid/labelled-numbers.json](contract/examples/valid/labelled-numbers.json).
+
+When the founder drops a file into `data/`, prefer data to words: `ops import`, `ops draft`, `ops discover`, `ops calibrate-journal` (see the README command table). The column mapping for `ops import` is in [docs/reference/import-adapters.md](docs/reference/import-adapters.md).
+
+**An export with milestone times only.** Many systems record only when an item reached each mark ("received", "replied", "approved", "done") and not when someone started working on it. The time between two marks then includes the waiting before the work, not only the work. Tell the founder so, and never present between-mark durations as pure work time or as a step's service time; label them "time between marks, waiting included".
 
 ### 4. Validate, then ask where we are
 
 ```bash
-pnpm ops validate founder-ops/model.json
-pnpm ops next founder-ops --json
+W=../acme-ops
+pnpm -s ops validate $W/model.json
+pnpm -s ops next $W --json
 ```
 
 `ops validate` must be `ok` before anything else; fix by each finding's `hint`. `ops next` returns:
@@ -114,7 +124,7 @@ Do the quests. When the top missing item is `ask`, ask the founder that one ques
 ### 6. When the founder is lost
 
 ```bash
-pnpm ops view founder-ops
+pnpm ops view $W
 ```
 
 Opens the local UI in picture mode: the process map, each step coloured by evidence (measured / assumed / gap), what sticks out, the source behind each number on click, and the same completeness and quests as `ops next`. Use it whenever the founder says "I don't follow" or wants to see the whole thing at once.
@@ -140,10 +150,6 @@ Make it feel like a game, not an audit:
 - celebrate measured numbers; treat gaps as the next level, not as failures.
 
 Tone: supportive and plain. Nobody is scolded — not the founder, not their staff, not other agents. A failure is a placement problem, not a character flaw. No jargon (no "lambda", "cv", "DES" in conversation); say "about 40 orders a day, more on Mondays".
-
-## If `ops start` / `ops next` are missing
-
-These commands arrive with v0.2. If `pnpm ops --help` does not list them, your checkout is older: create the workspace folders by hand, copy `contract/examples/valid/minimal.json` to `model.json`, and use `ops validate`, `ops readiness --voi` and `ops agent-fit` in place of `ops next`.
 
 ## Further reading
 
