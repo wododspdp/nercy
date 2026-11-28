@@ -458,8 +458,14 @@ role:
 
 ## Sources of numbers and confidence (Источники чисел и уверенность)
 
-Every number of the model has a label in `parameters[path]`: `value`, the main kind `source`, `sources[]` and
-`confidence`.
+Every number of the model has a label in `parameters[path]`: `value`, the main kind `source`, `sources[]`, `status`
+and `confidence` (`value`, `source`, `status` and `confidence` are required). The path is the number's place in `model`:
+`source.lambda`, `<step>.serviceMean`, `<step>.servers`, `<step>.to.<next>`.
+
+**Two fields, two vocabularies.** `sources[].kind` says where each piece of evidence came from (table below). The
+top-level `source` is the label's main kind and has its own enum: `measurement`, `log`, `interview`, `document`,
+`expert`, `assumed`, `vendor_promise`, `reconstructed`, `unset`. There is no `source: "system"`: a number from a
+business-system export is `sources: [{"kind": "system", …}]` with `source: "log"`.
 
 | `sources[].kind` | When |
 |---|---|
@@ -473,8 +479,48 @@ Every number of the model has a label in `parameters[path]`: `value`, the main k
 **Confirmed** (`confidence: confirmed`) — if there is a `log` **or** two sources of **different kinds** not from the same
 role (`role`). One source is a draft. `ops readiness` is confident when the flow and the time of each step are confirmed
 (`R001_NOT_CONFIDENT` names the number that lacks a second source). The main kind `source` is the strongest of
-`sources[]`: `log` (log or system) > `measurement` (observation) > `document` > `expert` (`analytics`) > `interview`;
-without sources — `assumed`.
+`sources[]`, mapped kind → `source`: `log` or `system` → `log` > `observation` → `measurement` > `document` → `document`
+> `analytics` → `expert` > `interview` → `interview`; without sources — `assumed`; a gap — `unset`.
+
+**A labelled package, ready to copy.** [contract/examples/valid/labelled-numbers.json](examples/valid/labelled-numbers.json)
+is a valid synthetic package (`ops validate` → `ok`, three `L012_PARAM_GAP` warnings for its gaps) with one label of
+each kind. The shapes, in short — `value` is always an object, never a bare number:
+
+```json
+"parameters": {
+  "source.lambda": {
+    "value": { "kind": "point", "value": 2 },
+    "source": "log", "sources": [{ "kind": "log", "note": "ops import of the order export, data/events.csv" }],
+    "status": "confirmed", "confidence": "confirmed", "claimType": "seen_in_data"
+  },
+  "source.cv": {
+    "value": { "kind": "point", "value": 1.2 },
+    "source": "log", "sources": [{ "kind": "system", "note": "CRM order list, counted by hour" }],
+    "status": "confirmed", "confidence": "draft", "claimType": "seen_in_data"
+  },
+  "intake.serviceMean": {
+    "value": { "kind": "range", "min": 0.1, "likely": 0.15, "max": 0.25 },
+    "source": "interview", "sources": [{ "kind": "interview", "role": "front desk", "date": "2026-11-28" }],
+    "status": "assumed", "confidence": "draft", "claimType": "said"
+  },
+  "repair.serviceMean": {
+    "value": null, "source": "unset", "status": "gap", "confidence": "draft",
+    "question": "How long does the repair itself take for one order?", "askWhom": "workshop lead"
+  }
+},
+"assumptions": [
+  { "id": "placeholders", "text": "repair.serviceMean is an engine placeholder, not a fact: the label says gap.",
+    "paths": ["repair.serviceMean"], "origin": "agent" }
+]
+```
+
+- The point `value` (or the range's `likely`) must equal the number in `model` (`L013_PARAM_MISMATCH`); a range may
+  leave out one of `min` / `max`.
+- A gap has `value: null`, but `model` still needs a number for the engine. Keep the placeholder (the `ops start`
+  starter does the same), list its path in an `assumptions[]` entry that says it is a placeholder, and never quote it
+  to the founder. `ops readiness` and `ops next` treat a `gap` label as unknown; a run still uses the placeholder, so
+  any output that rests on it is not a finding (check its list of unmeasured numbers).
+- `claimType`: `said`, `seen_in_data`, `measured`, `document`.
 
 **Which `status` to set.** `confirmed` — the number is confirmed by sources (measurement, system, log); `assumed` —
 accepted without a check (then the report says "assumed", even if the source is a measurement); `gap` — there is no
