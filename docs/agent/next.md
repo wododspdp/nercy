@@ -100,7 +100,8 @@ levers). A claim whose needs are all met is simply absent.
 
 `quests` — at most three, in this order of priority: fix lint errors; interview the founder about structure; get the
 numbers (with the `ops import … → ops next --log` command when an export is the way); compare with the past; translate
-into money.
+into money. Paths in a quest's `command` are relative to the directory `ops` runs in (the repository root) and spell
+the workspace out, e.g. `ops next ../acme-ops --log ../acme-ops/data/events.csv`.
 
 `gaps` passes through the package's parameter marks (`path, status, source, confidence, question?, askWhom?`).
 
