@@ -59,7 +59,10 @@
               "DOC"
             ]
           }
-        ]
+        ],
+        "agentFit": {
+          "physical": false
+        }
       },
       {
         "id": "ANSWER",
@@ -79,7 +82,10 @@
             "prob": 0.03,
             "tag": "messenger"
           }
-        ]
+        ],
+        "agentFit": {
+          "physical": false
+        }
       },
       {
         "id": "APPROVE",
@@ -98,7 +104,10 @@
             "to": "ANSWER",
             "prob": 0.05
           }
-        ]
+        ],
+        "agentFit": {
+          "physical": false
+        }
       },
       {
         "id": "CLAIM",
@@ -129,7 +138,10 @@
             "prob": 0.06,
             "tag": "no_ticket"
           }
-        ]
+        ],
+        "agentFit": {
+          "physical": false
+        }
       },
       {
         "id": "DOCS",
@@ -148,7 +160,10 @@
             "prob": 0.03,
             "tag": "verbal"
           }
-        ]
+        ],
+        "agentFit": {
+          "physical": false
+        }
       }
     ],
     "transits": [

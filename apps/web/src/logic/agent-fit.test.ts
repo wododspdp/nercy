@@ -29,7 +29,8 @@ import {
 const RAW = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../contract/agent-fit.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
 const CFG = parseAgentFitConfig(RAW) as AgentFitConfig;
 
-const st = (id: string, mean: number, cv: number, out: SandboxStation['out'], extra: Partial<SandboxStation> = {}): SandboxStation => ({ id, serviceMean: mean, serviceCv: cv, shape: 'gamma', servers: 1, out, ...extra });
+// the test steps are information work (agentFit.physical: false): without it agent-fit names no candidate — tested separately below
+const st = (id: string, mean: number, cv: number, out: SandboxStation['out'], extra: Partial<SandboxStation> = {}): SandboxStation => ({ id, serviceMean: mean, serviceCv: cv, shape: 'gamma', servers: 1, out, agentFit: { physical: false }, ...extra });
 const netOf = (lambda: number, stations: SandboxStation[], extra: Partial<SandboxNet> = {}): SandboxNet => ({ source: { lambda, cv: 1, shape: 'gamma' }, stations, ...extra });
 const ok = (n: SandboxNet): SandboxNet => { expect(validateSandbox(n, { horizon: 1000, replications: 2, eventBudget: Infinity }).filter((i) => i.severity === 'error')).toEqual([]); return n; };
 const fit = (n: SandboxNet, o: { R?: number; warmup?: number; horizon: number; seed?: number; config?: AgentFitConfig }): AgentFitReport => {
@@ -630,4 +631,66 @@ describe('U4-A: гейт — доли выходов на развилке вх�
     for (const p of ['A.to.B', `A.to.${SANDBOX_SINK}`]) n = setMark(n, p, { tag: 'measured' });
     expect(step(fit(n, { horizon: 3500, R: 4 }), 'A').hypothesis).toBe(false);
   }, 120_000);
+});
+
+describe('agent-fit: a physical step, a verdict on a placeholder, money without prices (e2e friction F3/F4/F11)', () => {
+  const sink = [{ to: SANDBOX_SINK, prob: 1 }];
+  const all = (r: AgentFitReport): string => r.text.join('\n');
+
+  it('agentFit.physical: true — the constraint step is "physical", never a candidate; no agent variants are run', () => {
+    // the same M/M/1 as the candidate test above (λ 0.8, τ 1): the step holds the outcome, the volume is enough
+    const r = fit(netOf(0.8, [st('X', 1, 1, sink, { agentFit: { physical: true } })]), { horizon: 6000, R: 4 });
+    const x = step(r, 'X');
+    expect(x.class).toBe('physical');
+    expect(x.constraint.now).toBe(true);
+    expect(x.agent).toBeUndefined();
+    expect(x.action.kind).toBe('none');
+    expect(all(r)).toMatch(/ФИЗИЧЕСКИЙ ШАГ — НЕ ДЛЯ ПРОГРАММНОГО АГЕНТА/);
+    expect(all(r)).not.toMatch(/КАНДИДАТ НА АГЕНТА/);
+  }, 240_000);
+
+  it('nothing said about the kind of work (no physical, no inputKind) — not a candidate: "cannot say yet", needs nature:X', () => {
+    const bare: SandboxStation = { id: 'X', serviceMean: 1, serviceCv: 1, shape: 'gamma', servers: 1, out: sink };
+    const r = fit(netOf(0.8, [bare]), { horizon: 6000, R: 4 });
+    const x = step(r, 'X');
+    expect(x.class).toBe('undetermined');
+    expect(x.needs!.map((n) => n.key)).toEqual(['nature:X']);
+    expect(x.agent).toBeUndefined();
+    expect(all(r)).toMatch(/ПОКА НЕЛЬЗЯ СКАЗАТЬ \(нужно: nature:X\)/);
+    expect(all(r)).not.toMatch(/КАНДИДАТ НА АГЕНТА/);
+    // the input kind alone says it is work on an input: the candidate is back
+    expect(step(fit(netOf(0.8, [{ ...bare, agentFit: { inputKind: 'digital' } }]), { horizon: 6000, R: 4 }), 'X').class).toBe('agent-candidate');
+  }, 240_000);
+
+  it('a gap mark on the step time: "the agent will not pay off" (workload λ·τ = 0,4 < 0,5) is not stated — needs X.serviceMean', () => {
+    const n = netOf(0.4, [st('X', 1, 1, sink)]);
+    const set = fit(n, { horizon: 6000, R: 4 });
+    expect(step(set, 'X').class).toBe('no-gain');
+    expect(step(set, 'X').signals.workload).toBeCloseTo(0.4, 12);
+    const gapped = fit(setMark(n, 'X.serviceMean', { tag: 'gap' }), { horizon: 6000, R: 4 });
+    const x = step(gapped, 'X');
+    expect(x.class).toBe('undetermined');
+    expect(x.needs).toEqual([{ key: 'X.serviceMean', what: expect.stringMatching(/время работы на шаге/) }]);
+    expect(x.action.gain).toBeNull();
+    expect(all(gapped)).toMatch(/ПОКА НЕЛЬЗЯ СКАЗАТЬ \(нужно: X\.serviceMean\)/);
+    expect(all(gapped)).not.toMatch(/НЕ ОКУПИТСЯ|не окупит/);
+    // a gap on a number the verdict does not rest on (the entry cv) keeps the class
+    expect(step(fit(setMark(n, 'source.cv', { tag: 'gap' }), { horizon: 6000, R: 4 }), 'X').class).toBe('no-gain');
+  }, 240_000);
+
+  it('a would-be candidate with a gap spread: needs X.serviceCv (the judgment band rests on it)', () => {
+    const r = fit(setMark(netOf(0.8, [st('X', 1, 1, sink)]), 'X.serviceCv', { tag: 'gap' }), { horizon: 6000, R: 4 });
+    expect(step(r, 'X')).toMatchObject({ class: 'undetermined', needs: [{ key: 'X.serviceCv' }] });
+  }, 240_000);
+
+  it('money: costs with only the week length — no profit at training prices; an own price — profit labelled with the training rest', () => {
+    const base = netOf(0.4, [st('X', 1, 1, sink)]);
+    const none = fit({ ...base, costs: { unitsPerWeek: 168 } }, { horizon: 3000, R: 3 });
+    expect(none.base.profit).toBeNull();
+    expect(all(none)).not.toMatch(/прибыль|убыточна/);
+    const own = fit({ ...base, costs: { unitsPerWeek: 168, revenuePerUnit: 50 } }, { horizon: 3000, R: 3 });
+    expect(own.base.profit).not.toBeNull();
+    expect(own.notes.join(' ')).toMatch(/прибыль — с учебными ценами \(в модели не заданы: цена прибора, .*цена потери; ставок людей тоже нет\)/);
+    expect(own.notes.join(' ')).not.toMatch(/выручка с заявки/);
+  }, 240_000);
 });
