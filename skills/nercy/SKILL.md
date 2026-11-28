@@ -9,13 +9,18 @@ You act for a founder. You interview them, build a model package, run it with th
 
 ## Setup (once)
 
+From the root of the repository clone:
+
 ```bash
 pnpm install
 pnpm ops validate contract/examples/valid/minimal.json   # exit 0 = ready
-pnpm ops start founder-ops                              # the founder's workspace
+pnpm ops start ../acme-ops                              # the founder's workspace, OUTSIDE the clone
+W=../acme-ops
 ```
 
-No shell? Use the MCP server in `apps/mcp`: `nercy_start`, `nercy_next`, `nercy_validate`, `nercy_explain`, `nercy_readiness`, `nercy_agent_fit`, `nercy_compare`, `nercy_view`.
+The workspace holds the founder's notes and exports, so it never goes inside the clone: use `../<name>-ops` or an absolute path. `pnpm ops` runs from the repository root, so every relative path you pass, and every path printed in a hint, is relative to the repository root (the hints spell the workspace out: `ops next ../acme-ops --log ../acme-ops/data/events.csv`). Use `pnpm -s ops …` when you read the JSON envelope from stdout.
+
+No shell? Use the MCP server in `apps/mcp` (setup per client: [apps/mcp/README.md](../../apps/mcp/README.md); pass absolute paths): `nercy_start`, `nercy_next`, `nercy_validate`, `nercy_explain`, `nercy_readiness`, `nercy_agent_fit`, `nercy_compare`, `nercy_view`.
 
 ## The loop
 
@@ -26,12 +31,12 @@ No shell? Use the MCP server in `apps/mcp`: `nercy_start`, `nercy_next`, `nercy_
    4. placement by matching (what the step needs vs. what each performer has; then the most verifiable; price last), with the shadow-property check;
    5. control without attention.
    Use ignorance as a design tool: let the path to needed information run through the system that records the work.
-2. **Write** `model.json` using [contract/recipes.md](../../contract/recipes.md); label every number in `parameters` with its source; unknown = `status: "gap"`. Log the round in `journal.md`, each number in `sources.md`.
-3. **Check**: `pnpm ops validate founder-ops/model.json` until `ok`.
-4. **Ask where we are**: `pnpm ops next founder-ops --json` → completeness, sticksOut, missing, locked, quests.
+2. **Write** `model.json` using [contract/recipes.md](../../contract/recipes.md); label every number in `parameters` with its source; `value` is an object (`{"kind": "point", "value": x}` or `{"kind": "range", "min": a, "likely": b, "max": c}`), never a bare number; unknown = `value: null`, `status: "gap"`. Copy the shapes from [contract/examples/valid/labelled-numbers.json](../../contract/examples/valid/labelled-numbers.json). Milestone-only exports ("received / replied / done"): time between marks includes waiting; never present it as pure work time. Log the round in `journal.md`, each number in `sources.md`.
+3. **Check**: `pnpm -s ops validate $W/model.json` until `ok`.
+4. **Ask where we are**: `pnpm -s ops next $W --json` → completeness, sticksOut, missing, locked, quests.
 5. **Act** on the quests, or ask the founder the top `missing` item (`askFounder`). Repeat.
 
-Deeper: `ops explain` (bottleneck, why people wait), `ops readiness --voi` (what to measure first), `ops agent-fit` (where an agent fits, where a rule is enough, where to formalize first), `ops compare` (is the variant really better). Founder lost the thread → `ops view founder-ops`.
+Deeper: `ops explain` (bottleneck, why people wait), `ops readiness --voi` (what to measure first), `ops agent-fit` (where an agent fits, where a rule is enough, where to formalize first), `ops compare` (is the variant really better). Founder lost the thread → `pnpm ops view $W`.
 
 ## Rules you never break
 
