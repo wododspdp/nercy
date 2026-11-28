@@ -13,7 +13,8 @@
     "test:full": "tsx scripts/test-full.ts",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
-    "ops": "tsx scripts/ops-run.ts"
+    "ops": "tsx scripts/ops-run.ts",
+    "mcp": "tsx apps/mcp/src/server.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
