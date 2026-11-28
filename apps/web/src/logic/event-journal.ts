@@ -44,6 +44,14 @@ const DONE_WORDS = new Set(['', 'done', 'выполнено', 'выполнен�
 /** is the outcome "work done"? */
 export const isDone = (e: Pick<JEvent, 'outcome'>): boolean => e.outcome === undefined || DONE_WORDS.has(e.outcome.trim().toLowerCase());
 
+/**
+ * A visit from a milestone journal (`ops import --spans`): its "taken" time is restored and equals the arrival, so
+ * end − start is the time between two marks, waiting included — not service time.
+ */
+export function isSpanRecord(r: Pick<LogRecord, 'arrival' | 'start' | 'restored'>): boolean {
+  return r.start !== undefined && r.start === r.arrival && r.restored !== undefined && parseRestored(r.restored).fields.includes('start');
+}
+
 /** "restored" from the file → fields; an unknown word — the whole row (honestly: we do not know which part is not a measurement) */
 export function parseRestored(cell: string): { fields: TimeField[]; unknown?: string } {
   const out = new Set<TimeField>();

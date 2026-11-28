@@ -5,7 +5,7 @@ adapter), `cli/ops-import.ts` (the command). Tests: `cli/ops-import.test.ts`; fi
 `cli/__fixtures__/import/`.
 
 ```
-ops import <export> --adapter rentprog|csv|bot [--map <mapping.json>] [--tz zone] --out <journal.csv> [--report <report.json>|-]
+ops import <export> --adapter rentprog|csv|bot [--map <mapping.json>] [--tz zone] [--spans] --out <journal.csv> [--report <report.json>|-]
 ops discover <journal.csv> --out <draft.json> --holdout
 ```
 
@@ -53,6 +53,7 @@ warns, and `ops discover` puts a placeholder for the work time.
 | `when.end: [{field, in}]` | "finished" counts as a fact only under these conditions; otherwise the visit is not finished |
 | `planned: [arrival\|start\|end]` | planned times. They go into the journal marked "restored", and calibration does not use them |
 | `dropPartialCases` | default `true`: a request with a step dropped for a data error is dropped as a whole |
+| `spans` | milestone mode (same as `--spans`), only with `steps`: see "Milestone exports" below |
 
 An unknown mapping key refuses the import, so that a typo cannot silently switch a rule off.
 
@@ -110,7 +111,40 @@ holds:
 - the zone: which one was applied, how many times were converted, how many carried their own zone;
 - the period covered;
 - unused columns;
-- the adapter's assumptions and questions.
+- the adapter's assumptions and questions;
+- `daily`: jobs per day and per weekday (see "Jobs per day" below).
+
+## Milestone exports: `spans` / `--spans`
+
+Many small-business exports (CRM, shop systems) hold only **milestone timestamps** per job: received, first reply,
+approved, assembled, delivered. There is no "taken into work" time, so work and waiting cannot be separated. Without
+`start`, `ops import` warns and `ops discover` leaves every step time as a gap.
+
+With `"spans": true` in the mapping (or `--spans` on the command line) and the wide layout (`steps`):
+
+- every step **without** its own `start` gets start := its `arrival`. Point each step's `arrival` at the previous
+  step's `end` column (the previous milestone of the same job); if it does not, the report warns;
+- the start is written as restored (`восстановлено: взято` in the journal). The step time is therefore the **time
+  between marks, waiting included** — an upper bound on work, never pure service time. `calibrate-journal` does not
+  take it as a measurement; `ops discover` marks such a step's `serviceMean`/`serviceCv`/`servers` as `assumed` with
+  the wording "время между отметками, ожидание включено (не чистая работа)", flags the step `between: true` and prints
+  the same wording in its text;
+- **zero-length rule**: a step whose mark equals the previous mark (`end = arrival`, e.g. a standard order with
+  `approved_at = first_reply_at` because it needs no approval) is **not visited**: no event is written, so it creates
+  no edge. The job's **first** recorded step is the exception: it is kept as a visit shorter than the marks'
+  resolution, because dropping it would invent a second entry. The report gives the counts
+  (`report.spans.skipped` per step, `report.spans.entryZero`);
+- steps that do have a `start` column keep it and stay measured.
+
+Without `spans`, the "no `start`" warning names this option and counts the zero-length marks per step.
+
+## Jobs per day
+
+`report.daily` (and two text lines) count jobs from the data only: a job is counted once, on the **local day of its
+earliest arrival**, in the zone applied to the export (`tz.applied`; none — UTC). Every day from the first to the last
+job day is listed; a day without jobs inside the period is `0`. Per weekday: number of such days, total, min, max and
+mean per day. This lets an agent check a founder's "20–30 a day, 40 on Fridays" against the export instead of
+estimating it.
 
 ## RentProg
 

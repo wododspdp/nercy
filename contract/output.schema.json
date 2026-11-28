@@ -494,6 +494,17 @@
         "quests": { "type": "array", "maxItems": 3, "items": { "type": "object", "required": ["title", "steps"], "additionalProperties": false, "properties": { "title": { "type": "string" }, "steps": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "command": { "type": "string" } } } },
         "gaps": { "type": "array", "items": { "type": "object", "required": ["path", "status", "source", "confidence"], "additionalProperties": false, "properties": { "path": { "type": "string" }, "status": { "type": "string" }, "source": { "type": "string" }, "confidence": { "type": "string" }, "question": { "type": "string" }, "askWhom": { "type": "string" } } } },
         "inputs": { "type": "object", "required": ["validate", "readiness", "agentFit", "explain", "voi", "backtest"], "additionalProperties": { "type": "string" } },
+        "backtest": { "description": "только с --log: строки сверки как у ops backtest (что совпало и что нет) или отказ", "type": "object", "required": ["log"],
+          "oneOf": [{ "required": ["refused"] }, { "required": ["verdict", "matched", "total", "tolPct", "rows", "notes"] }],
+          "properties": {
+            "log": { "type": "string" }, "refused": { "type": "string" },
+            "verdict": { "enum": ["похоже", "частично", "не похоже", "нечего сверять"] },
+            "matched": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 }, "tolPct": { "type": "number" },
+            "rows": { "type": "array", "items": { "type": "object", "required": ["metric", "label", "log", "n", "model", "lo", "hi", "diffPct", "match"], "properties": {
+              "metric": { "type": "string" }, "label": { "type": "string" }, "lowN": { "type": "boolean" }, "match": { "type": "boolean" },
+              "log": { "$ref": "#/$defs/num" }, "n": { "type": "integer", "minimum": 0 }, "model": { "$ref": "#/$defs/num" }, "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" }, "diffPct": { "$ref": "#/$defs/num" } } } },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          } },
         "text": { "type": "array", "items": { "type": "string" } }
       }
     },

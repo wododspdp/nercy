@@ -18,6 +18,7 @@ import { confidenceIntervalT, quantileUnsorted } from '@ops/analytic';
 import type { RunResult } from '@ops/core';
 import type { LogRecord } from './import-log.js';
 import type { SandboxNet } from './sandbox.js';
+import { isSpanRecord } from './event-journal.js';
 
 export interface BacktestRow {
   metric: string;
@@ -128,9 +129,22 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
   // 2. steps: wait and work
   const ids = new Set(net.stations.map((s) => s.id));
   const steps = [...new Set(records.map((r) => r.node))];
+  const spanSteps: string[] = [];
   for (const s of steps) {
     if (!ids.has(s)) { notes.push(`этап «${s}» есть в журнале, но нет на схеме — не сравнивается`); continue; }
-    const rs = records.filter((r) => r.node === s && r.start !== undefined);
+    const all0 = records.filter((r) => r.node === s && r.start !== undefined);
+    // milestone visits (ops import --spans): the log has no wait/work split, only the time between marks — compared
+    // with the model's time on the step (wait + work), never as "work"
+    const spans = all0.filter(isSpanRecord);
+    if (spans.length > 0) {
+      const xs = spans.filter((r) => r.end !== undefined).map((r) => (r.end! - r.arrival) / u);
+      const st = net.stations.find((x) => x.id === s)!;
+      push(`${s}.span`, `время между отметками на шаге «${s}» (ожидание + работа), среднее`, xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN, xs.length,
+        reps.map((r) => (r.stations.find((x) => x.id === s)?.Wq ?? NaN) + st.serviceMean));
+      spanSteps.push(s);
+    }
+    const rs = all0.filter((r) => !isSpanRecord(r));
+    if (rs.length === 0) continue;
     const waits = rs.map((r) => (r.start! - r.arrival) / u).filter((x) => x >= 0);
     push(`${s}.wq`, `ожидание на шаге «${s}», среднее`, waits.length > 0 ? waits.reduce((a, b) => a + b, 0) / waits.length : NaN, waits.length,
       reps.map((r) => r.stations.find((x) => x.id === s)?.Wq ?? NaN));
@@ -144,6 +158,8 @@ export function backtest(net: SandboxNet, records: readonly LogRecord[], reps: r
     // work time in the model is a configured parameter (the same in every replication): no CI, compared by tolerance
     push(`${s}.service`, `работа на шаге «${s}», среднее`, work.length > 0 ? work.reduce((a, b) => a + b, 0) / work.length : NaN, work.length, reps.map(() => st.serviceMean));
   }
+
+  if (spanSteps.length > 0) notes.push(`журнал отметок (--spans) на шагах ${spanSteps.map((x) => `«${x}»`).join(', ')}: ожидание и работа порознь не видны — сверено время между отметками против ожидания + работы модели`);
 
   // 3. throughput: completed requests per week
   const span = (Math.max(...records.map((r) => r.end ?? r.arrival)) - Math.min(...records.map((r) => r.arrival))) / u;

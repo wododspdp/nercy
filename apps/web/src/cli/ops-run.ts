@@ -21,7 +21,7 @@ import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.j
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, type AppointmentMetrics } from '@ops/core';
-import { useSandboxStore, SANDBOX_DEFAULTS, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
+import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
 import { hasDepartments, primeDepartmentsRun, clearDepartmentsRun, type RepLogs } from '../logic/departments.js';
@@ -31,13 +31,13 @@ import { tagOf } from '../logic/origin.js';
 import { parseSceneSet, expandScenes } from '../logic/scenes.js';
 import { mainWaitCause } from '../logic/layers/lens.js';
 import { parseLog, type LogRecord } from '../logic/import-log.js';
-import { parseRestored } from '../logic/event-journal.js';
+import { isSpanRecord, parseRestored } from '../logic/event-journal.js';
 import { applyLogToNet, presenceFromLog, type PresenceResult } from '../logic/log-profile.js';
 import { calibrate, type CalReport } from '../logic/calibration.js';
 import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type OptReport } from '../logic/optimize.js';
 import { backtest, type BacktestReport } from '../logic/backtest.js';
 import { discoverNet } from '../logic/discover.js';
-import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, type LogSplit } from '../logic/holdout.js';
+import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, HOLDOUT_MIN, HOLDOUT_MAX, type LogSplit } from '../logic/holdout.js';
 import { splitMark, guardSplit } from '../logic/log-split.js';
 import { stepFits, fitLines, fitsSvg, type StepFitRow } from '../logic/step-fits.js';
 import { arrivalTests, arrivalLine, type ArrivalTest } from '../logic/heterogeneity.js';
@@ -64,7 +64,7 @@ export const OPS_USAGE =
   + '       ops calibrate <net.json> --log <события.csv> --out <report.json> [--holdout д | --windows k [--test-windows i,j]] [--share человек@шаг,шаг[;…]] [--unit sec|min|hour|ms] …   (Б-53: цели из журнала)\n'
   + '         [--fit-weight шаг@человек=мин:макс[;…]]   (Б-502: подгонять вес распределения работы; цель — share.<человек>@<шаг>)\n'
   + '       ops optimize <net.json> --out <table.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--slo-within t --slo-share p] [--recheck k [--recheck-R n]]\n'
-  + '       ops backtest <net.json> --log <журнал.csv> --out <отчёт.json> [--unit sec|min|hour|ms] [--R n] [--seed n] [--warmup t] [--holdout [доля]]\n'
+  + '       ops backtest <net.json|пакет model.json> --log <журнал.csv> --out <отчёт.json> [--unit sec|min|hour|ms] [--R n] [--seed n] [--warmup t] [--holdout [доля]]\n'
   + '       ops discover <журнал.csv> --out <черновик.json> [--unit sec|min|hour|ms] [--tz часы_от_UTC] [--holdout [доля]] [--fit-out <формы.json>] [--plot <формы.svg>]\n'
   + '       ops apply-fit <модель.json> --fits <формы.json> --out <модель-с-формой.json> [--shape auto|best|quantiles] [--steps A,B]   (Б-51/Б-507: форма работы из discover --fit-out в схему)\n'
   + '         [--performers speed|speed+cv [--to-pool]] [--shape none]   (U2-П2/Б-505: скорость по исполнителю из журнала — только если люди различимы)\n'
@@ -108,7 +108,7 @@ export const OPS_USAGE =
   + '       ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]   (П7: B2B-воронка)\n'
   + '       ops staff-dynamics <staff.json> [--out f] [--seed n] [--runs n]   (П7: люди в динамике)\n'
   + '       ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz пояс] --out <журнал.csv> [--report f|-]   (U2-П5: сырые данные клиента → журнал событий + отчёт о качестве)\n'
-  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n'
+  + '       ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] [--spans] --dir <каталог> [--holdout д] [--R n] [--seed n] [--no-voi]   (U3-П5: import → discover → apply-fit → validate → backtest → readiness --voi одной командой; время стадий, отчёт, gaps.json)\n'
   + '       ops lab <модель.json> --knob вид[:цель]=v1,v2,…[|Подпись] (1–5 раз: people|hours:<отдел|человек>, flow, share:<тип>, servers:<шаг>) --out <страница.html> [--json f] [--title «…»] [--date …] [--budget n|all] [--R n] [--seed n] [--warmup t] [--horizon t]   (U3-П11: лаборатория для клиента — только таблица результатов, без модели)\n'
   + '       ops ask "<реплика>" --model <модель.json> [--file f]… [--answer «…»]… [--yes] [--plan-only] [--work <папка>] [--out f] [--provider claude|stub] [--stub <записи.json>]   (U3-П10: вопрос словами → команды ops, показ, запуск по подтверждению, пересказ; числа — только из реплики/модели/вывода)\n'
   + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n'
@@ -1123,6 +1123,8 @@ export function restoredCount(records: readonly LogRecord[]): RestoredCount | un
   const by: RestoredCount['bySteps'] = {};
   let n = 0;
   for (const r of records) {
+    // milestone visits (--spans) are not "planned or entered after the fact" — discover reports them separately
+    if (isSpanRecord(r)) continue;
     const b = (by[r.node] ??= { n: 0, of: 0, fields: [] });
     b.of++;
     const f = r.restored !== undefined ? parseRestored(r.restored).fields : [];
@@ -1178,7 +1180,7 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
   // restored times (planned, entered after the fact) are not measurements; the draft is built on them too — say so
   const restored = restoredCount(records);
   if (restored !== undefined) report.push(restoredLine(restored));
-  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, работа ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
+  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
   for (const e of r.edges) report.push(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`);
   if (r.rare.length > 0) report.push(`⚠ редкие переходы не в схеме: ${r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ')}${r.rare.length > 6 ? '…' : ''}`);
   for (const c of r.changes) report.push(`✓ ${c}`);
@@ -1247,10 +1249,15 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
 /**
  * Run window = journal length (in model units, hours): the model looks at the same span as the past.
  * An explicit --horizon for backtest is not silently accepted — the journal sets the window.
+ * The input may be a 1.0 model package (as for ops next --log) or a 0.x designer file.
+ * A checked window shorter than the engine's minimum observed window (MIN_OBSERVED_WINDOW, model hours) is refused
+ * with `windowShort` (the store would silently stretch the horizon and the run would not match the journal span).
  */
-export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number } }> {
+export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number }; windowShort?: { hours: number; need: number } }> {
   let imp: ReturnType<typeof importSandbox>;
-  try { imp = importSandbox(netText); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
+  const t = packageAsSandboxText(netText);
+  if ('error' in t) return { code: 1, error: `пакет модели не годен: ${t.error}` };
+  try { imp = importSandbox(t.text); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
   let parsed;
   try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: `журнал не разобран: ${e instanceof Error ? e.message : String(e)}` }; }
   if (parsed.records.length === 0) return { code: 1, error: 'в журнале нет ни одной распознанной строки — сверять не с чем' };
@@ -1274,6 +1281,26 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   // the store accepts an integer horizon — the window is rounded to a whole model unit (hour)
   const windowLen = Math.round((to - from) / unitSec);
   if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
+  if (windowLen < MIN_OBSERVED_WINDOW) {
+    // the run window must be at least MIN_OBSERVED_WINDOW model hours; a shorter check part cannot be run at its own
+    // length. Suggest the smallest hold-out share whose check part (by the same time split) reaches that window.
+    const split = sp !== undefined || guard.kind === 'net-cut';
+    let share: number | null = null;
+    if (split) {
+      for (let k = Math.round(HOLDOUT_MIN * 100); k <= Math.round(HOLDOUT_MAX * 100) && share === null; k++) {
+        let t: LogRecord[];
+        try { t = splitLogByTime(parsed.records, k / 100).test; } catch { continue; }
+        let lo = Infinity; let hi = -Infinity;
+        for (const r of t) { lo = Math.min(lo, r.arrival); hi = Math.max(hi, r.end ?? r.arrival); }
+        if (Math.round((hi - lo) / unitSec) >= MIN_OBSERVED_WINDOW) share = k / 100;
+      }
+    }
+    const part = split ? 'проверяемая (отложенная) часть журнала' : 'журнал';
+    const hint = split
+      ? (share !== null ? `; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее` : `; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`)
+      : '; нужен журнал длиннее';
+    return { code: 1, error: `${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
+  }
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const { code, doc } = await opsRunScene(exportSandbox(imp.net, imp.positions), 'backtest.json', { ...a, full: true, warmup, horizon: warmup + windowLen });
   if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: `прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}` };
@@ -1311,7 +1338,7 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   // any backtest refusal is about the input (network, journal, window, model run): invalid
   const doc = r.report !== undefined
     ? envelope('ok', opsMeta('backtest', meta), [], r.report.notes.map((n) => warnIssue('E_BACKTEST', n)), { summary, ...r.report })
-    : envelope('invalid', opsMeta('backtest', meta), [issue('E_BACKTEST', r.error ?? '')]);
+    : envelope('invalid', opsMeta('backtest', meta), [issue(r.windowShort !== undefined ? 'E_BACKTEST_WINDOW' : 'E_BACKTEST', r.error ?? '')]);
   const c = emitEnvelope(doc, a.out, log, stdout, summary === undefined ? undefined : `ops: ${summary}`);
   if (c === 3 || r.report === undefined) return c;
   const rep = r.report;

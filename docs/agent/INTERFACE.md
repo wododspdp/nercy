@@ -71,6 +71,7 @@ no numbers of its own. `result` (`$defs/next` in `contract/output.schema.json`):
 | `locked` | claims that cannot be made yet, `{claimId, claim, needs[]}` |
 | `quests` | the next 1–3 actions, `{title, steps[], command?}` |
 | `gaps` | the package's parameter labels passed through (`path, status, source, confidence, question?, askWhom?`) |
+| `backtest` | only with `--log`: the check against the past as `ops backtest` gives it, `{log, verdict, matched, total, tolPct, rows[], notes}` or `{log, refused}`; each row is one metric with log value, model interval and `match`. The text mode lists every row with ✓/✗ |
 | `inputs` | which underlying command ran or refused; a refusal is a `W_NEXT_INPUT` warning, not a crash |
 
 In a workspace the envelope is also written to `<dir>/out/next.json`, which `ops view` reads. The completeness formula,

@@ -2,15 +2,19 @@
  * `ops import` — raw client export → generic event journal (CSV, read by ops discover / log / backtest /
  * calibrate-journal) + a quality report as an envelope.
  *
- *   ops import <export> --adapter rentprog|csv [--map <mapping.json>] [--tz zone] --out <journal.csv> [--report <report.json>|-]
+ *   ops import <export> --adapter rentprog|csv [--map <mapping.json>] [--tz zone] [--spans] --out <journal.csv> [--report <report.json>|-]
  *
  * csv — generic CSV with a mapping from a config (clinic, car service, warehouse…; `--map` is required); rentprog —
  * JSON of an all_bookings response, default mapping `RENTPROG_MAPPING` (`--map` replaces it entirely). On refusal
  * (complete ambiguity, not a single event) the journal is NOT written and the envelope is `refused`.
+ *
+ * `--spans` (= `"spans": true` in the mapping) — milestone mode for exports with only stage timestamps: the step time
+ * is the time between marks, waiting included (see `ImportMapping.spans`). The report also carries jobs per day and
+ * per weekday (`report.daily`), counted from the data.
  */
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { csvTable, importEvents, ImportRefusal, validateMapping, type ImportMapping, type ImportReport, type SourceTable } from '../logic/import-adapters.js';
+import { csvTable, dailyCounts, importEvents, ImportRefusal, validateMapping, type DailyCounts, type ImportMapping, type ImportReport, type SourceTable } from '../logic/import-adapters.js';
 import { rentprogTable, RENTPROG_MAPPING } from '../logic/import-rentprog.js';
 import { MAX_INPUT_BYTES } from '../logic/import-log.js';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc } from './envelope.js';
@@ -18,19 +22,21 @@ import { outPathError, writeAtomic } from './ops-run.js';
 import { emitDoc, samePath, verifyBotJournal, lifecycles, botEvents } from './ops-calibrate-journal.js';
 import { eventsCsv, type JEvent } from '../logic/event-journal.js';
 
-export const IMPORT_USAGE = 'usage: ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz UTC|+04:00|Europe/Moscow] --out <журнал.csv> [--report <отчёт.json>|-]';
+export const IMPORT_USAGE = 'usage: ops import <выгрузка> --adapter rentprog|csv|bot [--map <маппинг.json>] [--tz UTC|+04:00|Europe/Moscow] [--spans] --out <журнал.csv> [--report <отчёт.json>|-]';
 export const ADAPTERS = ['rentprog', 'csv', 'bot'] as const; // bot — the shift-bot journal (JSONL)
 export type AdapterId = typeof ADAPTERS[number];
 
-interface ImportArgs { source: string; adapter: AdapterId; map?: string; tz?: string; out: string; report: string }
+interface ImportArgs { source: string; adapter: AdapterId; map?: string; tz?: string; spans?: boolean; out: string; report: string }
 
 export function parseImportArgs(argv: readonly string[]): { ok: true; a: ImportArgs } | { ok: false; error: string } {
   const pos: string[] = [];
   const seen = new Set<string>();
   const v: Record<string, string> = {};
+  let spans = false;
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i]!;
     if (!a.startsWith('--')) { pos.push(a); continue; }
+    if (a === '--spans') { if (spans) return { ok: false, error: 'флаг --spans повторён' }; spans = true; continue; }
     if (!['--adapter', '--map', '--tz', '--out', '--report'].includes(a)) return { ok: false, error: `неизвестный флаг ${a}` };
     if (seen.has(a)) return { ok: false, error: `флаг ${a} повторён` };
     seen.add(a);
@@ -44,6 +50,7 @@ export function parseImportArgs(argv: readonly string[]): { ok: true; a: ImportA
   if (!(ADAPTERS as readonly string[]).includes(adapter)) return { ok: false, error: `--adapter: ${ADAPTERS.join(' | ')}, получено «${adapter}»` };
   if (adapter === 'bot' && v['--map'] !== undefined) return { ok: false, error: '--adapter bot: --map не нужен — вид задачи бота и есть этап журнала' };
   if (adapter === 'bot' && v['--tz'] !== undefined) return { ok: false, error: '--adapter bot: --tz не нужен — метки бота уже абсолютные (секунды эпохи)' };
+  if (spans && adapter === 'bot') return { ok: false, error: '--adapter bot: --spans не нужен — у бота есть время взятия' };
   if (adapter === 'csv' && v['--map'] === undefined) return { ok: false, error: '--adapter csv: нужен --map <маппинг.json> — какое поле что значит, не угадывается' };
   const out = v['--out'];
   if (out === undefined || out === '-') return { ok: false, error: 'нужен --out <журнал.csv> (файл; отчёт — конвертом в stdout или --report)' };
@@ -54,13 +61,13 @@ export function parseImportArgs(argv: readonly string[]): { ok: true; a: ImportA
     if (v['--map'] !== undefined && samePath(p, v['--map'])) return { ok: false, error: `${name} совпадает с маппингом` };
   }
   if (v['--report'] !== undefined && v['--report'] !== '-' && samePath(v['--report'], out)) return { ok: false, error: '--report совпадает с --out' };
-  return { ok: true, a: { source: src, adapter: adapter as AdapterId, ...(v['--map'] !== undefined ? { map: v['--map'] } : {}), ...(v['--tz'] !== undefined ? { tz: v['--tz'] } : {}), out, report: v['--report'] ?? '-' } };
+  return { ok: true, a: { source: src, adapter: adapter as AdapterId, ...(v['--map'] !== undefined ? { map: v['--map'] } : {}), ...(v['--tz'] !== undefined ? { tz: v['--tz'] } : {}), ...(spans ? { spans } : {}), out, report: v['--report'] ?? '-' } };
 }
 
 export interface ImportResultDoc { report: ImportReport; journal: string; next: string }
 
 /** Pure part: texts → envelope and journal (no files). */
-export function importApply(sourceText: string, mapText: string | undefined, a: { adapter: AdapterId; tz?: string; journalName: string }): { doc: OpsDoc<ImportResultDoc>; csv?: string } {
+export function importApply(sourceText: string, mapText: string | undefined, a: { adapter: AdapterId; tz?: string; spans?: boolean; journalName: string }): { doc: OpsDoc<ImportResultDoc>; csv?: string } {
   const meta = opsMeta('import', { adapter: a.adapter });
   if (a.adapter === 'bot') return botImport(sourceText, a.journalName, meta);
   try {
@@ -71,7 +78,7 @@ export function importApply(sourceText: string, mapText: string | undefined, a: 
       mapping = validateMapping(raw);
     } else mapping = RENTPROG_MAPPING;
     const table: SourceTable = a.adapter === 'rentprog' ? rentprogTable(sourceText) : csvTable(sourceText);
-    const r = importEvents(table, mapping, { adapter: a.adapter, ...(a.tz !== undefined ? { tz: a.tz } : {}) });
+    const r = importEvents(table, mapping, { adapter: a.adapter, ...(a.tz !== undefined ? { tz: a.tz } : {}), ...(a.spans === true ? { spans: true } : {}) });
     const rep = r.report;
     const warns = [
       ...rep.warnings.map((w) => warnIssue('E_IMPORT', w)),
@@ -114,6 +121,7 @@ export function botImport(text: string, journalName: string, meta: ReturnType<ty
     tz: { applied: 'UTC', ownOffset: 0, converted: 0 },
     ...(t0 <= t1 ? { period: { from: iso(t0), to: iso(t1) } } : {}),
     unusedColumns: [],
+    ...((): { daily?: DailyCounts } => { const d = dailyCounts(events, 'UTC'); return d !== undefined ? { daily: d } : {}; })(),
     assumptions: [
       'журнал бота: этап — вид задачи, поступление — рождение цикла, взято — первая traveling/started, завершено — закрытие; работа — за вычетом пауз',
       ...(restored.arrival + restored.start > 0 ? [`восстановлено (не замер): поступление у ${restored.arrival}, взятие у ${restored.start} визитов — рождение или взятие не видно в журнале; помечено в колонке «восстановлено»`] : []),
@@ -140,6 +148,14 @@ export function discoverTz(tz: string | null): string {
   return h === 0 ? '' : ` --tz ${h}`;
 }
 
+/** jobs per weekday (and per day) for the text output — the numbers are those of `report.daily` */
+export function dailyLines(d: DailyCounts): string[] {
+  return [
+    `заявок по дням недели (${d.tz}; ${d.basis}): ${d.weekdays.map((w) => `${w.weekday} ${w.min === w.max ? w.min : `${w.min}–${w.max}`} (дней ${w.days}, в среднем ${w.mean})`).join('; ')}`,
+    `заявок по дням: ${d.days.map((x) => `${x.date.slice(5)} ${x.weekday} ${x.n}`).join(', ')}`,
+  ];
+}
+
 const say = (r: ImportReport): string[] => {
   const out = [
     `строк источника ${r.rows.total}: взято ${r.rows.used}, отброшено ${r.rows.rejected}, исключено правилами ${r.rows.excluded}`,
@@ -149,6 +165,11 @@ const say = (r: ImportReport): string[] => {
   ];
   for (const x of r.rejected) out.push(`⚠ отброшено ${x.n} — ${x.code}: ${x.examples.map((e) => `стр. ${e.line}: ${e.text}`).join('; ')}`);
   for (const x of r.excluded) out.push(`исключено ${x.n}: ${x.reason}`);
+  if (r.spans !== undefined) {
+    const sk = Object.entries(r.spans.skipped);
+    out.push(`режим отметок: время шагов ${r.spans.steps.map((x) => `«${x}»`).join(', ')} — между отметками, ожидание включено (не чистая работа); шаг нулевой длины не пройден: ${sk.length > 0 ? sk.map(([k, n]) => `«${k}» ${n}`).join(', ') : 'нет'}; нулевой первый шаг оставлен: ${r.spans.entryZero}`);
+  }
+  if (r.daily !== undefined) out.push(...dailyLines(r.daily));
   if (r.unusedColumns.length > 0) out.push(`колонки не использованы: ${r.unusedColumns.map((c) => `«${c}»`).join(', ')}`);
   for (const x of r.assumptions) out.push(`допущение: ${x}`);
   for (const x of r.warnings) out.push(`⚠ ${x}`);
@@ -176,8 +197,8 @@ export function opsImportMain(argv: readonly string[], log: (s: string) => void,
       return emitDoc(envelope('error', opsMeta('import', { file: basename(f) }), [issue('E_READ', `файл «${basename(f)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`)]), a.report, log, stdout);
     }
   }
-  const r = importApply(texts[0]!, texts[1], { adapter: a.adapter, ...(a.tz !== undefined ? { tz: a.tz } : {}), journalName: basename(a.out) });
-  r.doc.meta = { ...r.doc.meta, file: basename(a.source), ...(a.map !== undefined ? { map: basename(a.map) } : {}) };
+  const r = importApply(texts[0]!, texts[1], { adapter: a.adapter, ...(a.tz !== undefined ? { tz: a.tz } : {}), ...(a.spans === true ? { spans: true } : {}), journalName: basename(a.out) });
+  r.doc.meta = { ...r.doc.meta, file: basename(a.source), ...(a.map !== undefined ? { map: basename(a.map) } : {}), ...(a.spans === true ? { spans: true } : {}) };
   if (r.doc.result !== undefined) for (const l of say(r.doc.result.report)) log(`ops: ${l}`);
   if (r.csv !== undefined) {
     try { writeAtomic(a.out, r.csv); } catch (e) { log(`ops: журнал не записан: ${e instanceof Error ? e.message : String(e)}`); return 3; }

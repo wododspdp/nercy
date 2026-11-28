@@ -92,6 +92,10 @@ When the founder drops a file into `data/`, prefer data to words: `ops import`, 
 
 **An export with milestone times only.** Many systems record only when an item reached each mark ("received", "replied", "approved", "done") and not when someone started working on it. The time between two marks then includes the waiting before the work, not only the work. Tell the founder so, and never present between-mark durations as pure work time or as a step's service time; label them "time between marks, waiting included".
 
+- **Only milestone timestamps** (received, replied, approved, delivered — no "taken into work" time): add `--spans` to `ops import` / `ops draft`. Step times then mean "time between marks, waiting included" — an upper bound on work; say it that way to the founder. A stage whose mark equals the previous one counts as skipped.
+- **Per-day volume**: the `ops import` report has jobs per day and per weekday (`report.daily`) — use it to check "about 25 a day, 40 on Fridays" instead of counting yourself.
+- **Draft → workspace model**: `ops draft` writes `model-package.json` (a 1.0 package) next to its report. Copy it to the workspace `model.json` when the model is new, or move its steps and numbers into the existing one; then `ops validate` and `ops next <dir> --log <journal>`. `ops backtest` reads the package directly.
+
 ### 4. Validate, then ask where we are
 
 ```bash

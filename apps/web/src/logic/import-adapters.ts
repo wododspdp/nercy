@@ -63,13 +63,25 @@ export interface ImportMapping {
   dropPartialCases?: boolean;
   /** the adapter's assumptions and questions — copied to the report as is */
   notes?: { assumptions?: string[]; questions?: string[] };
+  /**
+   * MILESTONE MODE (wide layout only). An export that holds only milestone timestamps (received, replied, approved,
+   * assembled, delivered) has no "taken into work" time, so work and waiting cannot be separated. With `spans: true`
+   * every step WITHOUT its own `start` gets start := its `arrival` (the previous milestone of the same job; the
+   * mapping should point each step's `arrival` at the previous step's `end`), and the start is written as
+   * restored ("взято" in the «восстановлено» column): the step time is the TIME BETWEEN MARKS, waiting included —
+   * an upper bound on work, never pure service time. Calibration does not take it; discover labels it as such.
+   * Zero-length rule: a step whose mark equals the previous mark (end = arrival) is NOT VISITED (stage skipped, e.g.
+   * a standard order that needs no approval) and writes no event — except the job's first recorded step, which is
+   * kept as a visit shorter than the marks' resolution (dropping it would invent a second entry). Same as `--spans`.
+   */
+  spans?: boolean;
 }
 
 export class ImportRefusal extends Error {
   constructor(readonly reasons: string[]) { super(reasons.join('; ')); }
 }
 
-const TOP_KEYS = new Set(['case', 'cls', 'step', 'arrival', 'start', 'end', 'by', 'steps', 'outcome', 'outcomeMap', 'time', 'domain', 'exclude', 'when', 'planned', 'dropPartialCases', 'notes', '$comment']);
+const TOP_KEYS = new Set(['case', 'cls', 'step', 'arrival', 'start', 'end', 'by', 'steps', 'outcome', 'outcomeMap', 'time', 'domain', 'exclude', 'when', 'planned', 'dropPartialCases', 'notes', 'spans', '$comment']);
 const STEP_KEYS = new Set(['name', 'arrival', 'start', 'end', 'by']);
 const TIME_KEYS = new Set(['format', 'tz', 'unit']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -149,6 +161,8 @@ export function validateMapping(raw: unknown): ImportMapping {
   if (raw.planned !== undefined && (!Array.isArray(raw.planned) || !raw.planned.every((x) => x === 'arrival' || x === 'start' || x === 'end'))) bad.push('«planned» — список из arrival / start / end');
   if (raw.dropPartialCases !== undefined && typeof raw.dropPartialCases !== 'boolean') bad.push('«dropPartialCases» — true | false');
   if (raw.notes !== undefined && !isObj(raw.notes)) bad.push('«notes» — объект {assumptions?, questions?}');
+  if (raw.spans !== undefined && typeof raw.spans !== 'boolean') bad.push('«spans» — true | false');
+  if (raw.spans === true && raw.steps === undefined) bad.push('«spans» (режим отметок) — только со «steps» (строка = заявка): начало шага берётся из отметки предыдущего шага той же заявки');
   if (bad.length > 0) throw new ImportRefusal(bad);
   return raw as unknown as ImportMapping;
 }
@@ -355,9 +369,63 @@ export interface ImportReport {
   period?: { from: string; to: string };
   /** source fields not used by the mapping (CSV) */
   unusedColumns: string[];
+  /** milestone mode (`spans`): steps measured between marks, zero-length steps skipped (not visited) per step, zero-length first steps kept */
+  spans?: { steps: string[]; skipped: Record<string, number>; entryZero: number };
+  /** jobs per local day and per weekday — counted from the data only (see `dailyCounts`) */
+  daily?: DailyCounts;
   assumptions: string[];
   questions: string[];
   warnings: string[];
+}
+
+/**
+ * Jobs per day: a job is counted once, on the local day of its EARLIEST arrival; "local" = the zone applied to the
+ * export (`tz.applied`; none — UTC). Every day from the first to the last job day is listed, a day without jobs as 0
+ * (a closed day is a fact of the data, not a gap). Per weekday: how many such days, total, min, max, mean per day.
+ */
+export interface DailyCounts {
+  tz: string;
+  basis: string;
+  days: Array<{ date: string; weekday: string; n: number }>;
+  weekdays: Array<{ weekday: string; days: number; total: number; min: number; max: number; mean: number }>;
+}
+
+const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'] as const;
+
+/** offset of a zone (fixed or IANA) at the instant utcMs, minutes; an unknown zone — 0 */
+function zoneOffsetMin(tz: string, utcMs: number): number {
+  const m = FIXED_TZ.exec(tz.trim());
+  if (m !== null) return m[1] === undefined ? 0 : (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+  try { return ianaOffsetMin(tz, utcMs); } catch { return 0; }
+}
+
+export function dailyCounts(events: readonly Pick<JEvent, 'case' | 'arrival'>[], tz: string | null): DailyCounts | undefined {
+  const first = new Map<string, number>();
+  for (const e of events) { const t = first.get(e.case); if (t === undefined || e.arrival < t) first.set(e.case, e.arrival); }
+  if (first.size === 0) return undefined;
+  const zone = tz ?? 'UTC';
+  const DAY = 86400000;
+  const per = new Map<number, number>(); // local day number (days since the epoch) -> jobs
+  for (const sec of first.values()) {
+    const ms = sec * 1000;
+    const d = Math.floor((ms + zoneOffsetMin(zone, ms) * 60000) / DAY);
+    per.set(d, (per.get(d) ?? 0) + 1);
+  }
+  let lo = Infinity; let hi = -Infinity;
+  for (const d of per.keys()) { lo = Math.min(lo, d); hi = Math.max(hi, d); }
+  const days: DailyCounts['days'] = [];
+  for (let d = lo; d <= hi; d++) {
+    const dt = new Date(d * DAY);
+    days.push({ date: dt.toISOString().slice(0, 10), weekday: WEEKDAYS[(dt.getUTCDay() + 6) % 7]!, n: per.get(d) ?? 0 });
+  }
+  const weekdays: DailyCounts['weekdays'] = [];
+  for (const w of WEEKDAYS) {
+    const xs = days.filter((x) => x.weekday === w).map((x) => x.n);
+    if (xs.length === 0) continue;
+    const total = xs.reduce((a, b) => a + b, 0);
+    weekdays.push({ weekday: w, days: xs.length, total, min: Math.min(...xs), max: Math.max(...xs), mean: Math.round(total / xs.length * 10) / 10 });
+  }
+  return { tz: zone, basis: 'заявка — один раз, в местный день самого раннего поступления; дни без заявок внутри периода — 0', days, weekdays };
 }
 
 export interface ImportOk { events: JEvent[]; csv: string; report: ImportReport }
@@ -387,8 +455,9 @@ class RowReject { constructor(readonly code: RejectCode, readonly text: string) 
  * Source + mapping → events of the common journal and a quality report. A refusal of the whole import is `ImportRefusal`.
  * `o.tz` (the command-line flag) overrides `time.tz` of the mapping.
  */
-export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adapter: string; tz?: string }): ImportOk {
-  const m = validateMapping(mapping);
+export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adapter: string; tz?: string; spans?: boolean }): ImportOk {
+  const m = validateMapping(o.spans === true ? { ...mapping, spans: true } : mapping);
+  const spans = m.spans === true;
   const tz = o.tz ?? m.time.tz;
   if (o.tz !== undefined && tzError(o.tz) !== null) throw new ImportRefusal([`--tz: ${tzError(o.tz)}`]);
   const fatal: string[] = [];
@@ -442,7 +511,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
     return x.ms / 1000;
   };
 
-  interface Built { line: number; caseId: string | null; events: JEvent[]; reject?: { code: RejectCode; text: string }; excluded?: string; stat?: { own: number; conv: number; notFact: number } }
+  interface Built { line: number; caseId: string | null; events: JEvent[]; reject?: { code: RejectCode; text: string }; excluded?: string; stat?: { own: number; conv: number; notFact: number }; skipped?: string[]; entryZero?: boolean }
   const built: Built[] = [];
   for (const b of src.broken) built.push({ line: b.line, caseId: null, events: [], reject: { code: 'format', text: b.reason } });
 
@@ -474,6 +543,8 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
       const cls = m.cls !== undefined ? val(d, m.cls) : '';
       const endFact = (m.when?.end ?? []).every((c) => condOk(d, c));
       const evs: JEvent[] = [];
+      const skipped: string[] = [];
+      let entryZero = false;
       for (const s of specs) {
         const step = s.name ?? val(d, m.step!);
         if (step === '') throw new RowReject('no-step', `нет имени шага (поле «${m.step}»)`);
@@ -486,7 +557,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
           throw new RowReject('no-arrival', `шаг «${step}»: нет времени поступления (поле «${s.arrival}»)`);
         }
         const arrival = time(rawA, `«${step}»: поступление`)!;
-        const start = time(rawS, `«${step}»: взято`);
+        let start = time(rawS, `«${step}»: взято`);
         let end = time(rawE, `«${step}»: завершено`);
         if (end !== undefined && !endFact) { end = undefined; rowStat.notFact++; }
         if (naiveNoTz === 0) {
@@ -494,8 +565,15 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
           if (start !== undefined && end !== undefined && end < start) throw new RowReject('end-before-start', `шаг «${step}»: завершено (${rawE}) раньше взятия (${rawS}) — время назад`);
           if (start === undefined && end !== undefined && end < arrival) throw new RowReject('end-before-arrival', `шаг «${step}»: завершено (${rawE}) раньше поступления (${rawA}) — время назад`);
         }
+        // milestone mode: the step starts at its arrival (the previous mark); a zero-length step is not visited
+        let span = false;
+        if (spans && s.start === undefined && end !== undefined && naiveNoTz === 0) {
+          if (end === arrival && evs.length > 0) { skipped.push(step); continue; }
+          if (end === arrival) entryZero = true;
+          start = arrival; span = true;
+        }
         const by = s.by !== undefined ? val(d, s.by) : '';
-        const restored = (['arrival', 'start', 'end'] as const).filter((f) => planned.has(f) && (f === 'arrival' || (f === 'start' ? start : end) !== undefined));
+        const restored = (['arrival', 'start', 'end'] as const).filter((f) => (f === 'start' && span) || (planned.has(f) && (f === 'arrival' || (f === 'start' ? start : end) !== undefined)));
         evs.push({
           case: caseId, ...(cls !== '' ? { cls } : {}), step, ...(by !== '' ? { by } : {}), arrival,
           ...(start !== undefined ? { start } : {}), ...(end !== undefined ? { end } : {}),
@@ -503,7 +581,7 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
         });
       }
       if (evs.length === 0) throw new RowReject('no-steps', 'у заявки ни один шаг не заполнен — нечего записать');
-      built.push({ line: row.line, caseId, events: evs, stat: rowStat });
+      built.push({ line: row.line, caseId, events: evs, stat: rowStat, ...(skipped.length > 0 ? { skipped } : {}), ...(entryZero ? { entryZero } : {}) });
     } catch (e) {
       if (!(e instanceof RowReject)) throw e;
       built.push({ line: row.line, caseId, events: [], reject: { code: e.code, text: e.text } });
@@ -560,10 +638,18 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
     if (e.cls === undefined) missing.cls++;
   }
   const tzStat = { ownOffset: 0, converted: 0 };
+  const skippedBy: Record<string, number> = {};
+  let entryZeroN = 0;
   for (const b of built) {
     if (b.reject !== undefined || b.excluded !== undefined || b.stat === undefined) continue;
     tzStat.ownOffset += b.stat.own; tzStat.converted += b.stat.conv; missing.endNotFact += b.stat.notFact;
+    for (const st of b.skipped ?? []) skippedBy[st] = (skippedBy[st] ?? 0) + 1;
+    if (b.entryZero === true) entryZeroN++;
   }
+  // without a "taken" column: visits whose mark equals the previous one (arrival = end) — a skipped stage or a step
+  // shorter than the marks' resolution; counted so the warning can name them
+  const zeroMarks = new Map<string, number>();
+  if (!spans) for (const e of events) if (e.start === undefined && e.end !== undefined && e.end === e.arrival) zeroMarks.set(e.step, (zeroMarks.get(e.step) ?? 0) + 1);
 
   const rejected = new Map<RejectCode, ImportReport['rejected'][number]>();
   const excluded = new Map<string, number>();
@@ -584,7 +670,20 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
   const warnings: string[] = [];
   if (planned.size > 0) assumptions.push(`времена ${[...planned].map((f) => ({ arrival: '«поступление»', start: '«взято»', end: '«завершено»' })[f]).join(', ')} — плановые, не замер: в журнале помечены «восстановлено» (калибровка их не берёт; черновик discover строится по ним как есть)`);
   if (missing.endNotFact > 0) assumptions.push(`«завершено» у ${missing.endNotFact} визитов не факт по условию маппинга (when.end) — визит не закончен к выгрузке (цензурирован справа)`);
-  if (specs.every((s) => s.start === undefined)) warnings.push('в маппинге нет «взято»: время работы и ожидания по журналу не измерить — discover поставит заглушку');
+  const spanSteps = spans ? specs.filter((s) => s.start === undefined).map((s) => s.name!) : [];
+  if (specs.every((s) => s.start === undefined) && !spans) {
+    warnings.push(`в маппинге нет «взято»: время работы и ожидания по журналу не измерить — discover поставит заглушку. Если в выгрузке только отметки этапов (получено, ответили, согласовали…), есть режим отметок: ${m.steps !== undefined ? '"spans": true в маппинге или --spans' : 'маппинг «steps» (строка = заявка) с "spans": true или --spans'} — время шага = от предыдущей отметки до своей (ожидание включено, не чистая работа)`);
+    if (zeroMarks.size > 0) warnings.push(`у визитов отметка шага совпала с предыдущей (поступление = завершено): ${[...zeroMarks].map(([k, n]) => `«${k}» ${n}`).join(', ')} — шаг пропущен или короче точности отметок; в режиме отметок (--spans) такой шаг считается непройденным, кроме первого шага заявки`);
+  }
+  if (spans) {
+    assumptions.push(`режим отметок (spans): время шагов ${spanSteps.map((x) => `«${x}»`).join(', ')} — время между отметками (от предыдущей отметки до своей), ожидание включено: это верхняя граница работы, не чистое время работы; «взято» не замер — в журнале помечено «восстановлено: взято», калибровка его не берёт`);
+    const sk = Object.entries(skippedBy);
+    assumptions.push(`правило нулевой длины: шаг, чья отметка совпала с предыдущей, считается непройденным (событие не пишется)${sk.length > 0 ? ` — ${sk.map(([k, n]) => `«${k}» ${n}`).join(', ')}` : ' — таких нет'}; на первом шаге заявки нулевая длина оставлена визитом короче точности отметок: ${entryZeroN}`);
+    m.steps!.forEach((st, i) => {
+      const prev = m.steps![i - 1];
+      if (i > 0 && st.start === undefined && prev !== undefined && prev.end !== undefined && st.arrival !== prev.end) warnings.push(`режим отметок: у шага «${st.name}» поступление «${st.arrival}» — не отметка предыдущего шага «${prev.name}» («${prev.end}»); время шага считается от «${st.arrival}»`);
+    });
+  }
   if (total > 0 && nRej / total > REJECT_WARN_SHARE) warnings.push(`отброшено ${nRej} из ${total} ${src.unit === 'запись' ? 'записей' : 'строк'} (${Math.round(nRej / total * 100)} %) — больше ${REJECT_WARN_SHARE * 100} %: проверьте маппинг и формат времени, прежде чем верить модели`);
   if (duplicates > 0) warnings.push(`полных дублей событий: ${duplicates} — оставлено по одному (повтор страниц выгрузки?)`);
   // a row the format could not read cannot be tied to a job — the "whole job" rule does not see it
@@ -601,8 +700,11 @@ export function importEvents(src: SourceTable, mapping: ImportMapping, o: { adap
     missing,
     tz: { applied: tz ?? null, ...tzStat },
     unusedColumns: src.columns === undefined ? [] : src.columns.filter((c) => c !== '' && !need.includes(c)),
+    ...(spans ? { spans: { steps: spanSteps, skipped: skippedBy, entryZero: entryZeroN } } : {}),
     assumptions, questions, warnings,
   };
+  const daily = dailyCounts(events, tz ?? null);
+  if (daily !== undefined) report.daily = daily;
   if (events.length > 0) {
     let lo = Infinity; let hi = -Infinity;
     for (const e of events) { lo = Math.min(lo, e.arrival); hi = Math.max(hi, e.end ?? e.start ?? e.arrival); }

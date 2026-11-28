@@ -173,7 +173,7 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'apply-fit', path: '.result.**', kind: 'input', why: 'форма из discover --fit-out — эхо входа (ДИ/AIC — в файле форм)' },
   { cmd: 'log', path: '.result.**', kind: 'exact', why: 'разбор журнала: счёт строк/заявок — точные числа из данных', only: [] },
   { cmd: 'discover', path: '.result.**', kind: 'exact', why: 'разбор журнала: счёт строк/заявок — точные числа из данных', only: [] },
-  { cmd: 'import', path: '.result.**', kind: 'exact', why: 'отчёт о качестве выгрузки: счёт строк/событий/пропусков — точные числа из данных', only: ['.result.report.cases', '.result.report.events.built', '.result.report.events.duplicates', '.result.report.events.written', '.result.report.excluded[].n', '.result.report.missing.by', '.result.report.missing.cls', '.result.report.missing.end', '.result.report.missing.endNotFact', '.result.report.missing.start', '.result.report.rejected[].examples[].line', '.result.report.rejected[].n', '.result.report.rows.excluded', '.result.report.rows.rejected', '.result.report.rows.total', '.result.report.rows.used', '.result.report.tz.converted', '.result.report.tz.ownOffset'] },
+  { cmd: 'import', path: '.result.**', kind: 'exact', why: 'отчёт о качестве выгрузки: счёт строк/событий/пропусков — точные числа из данных', only: ['.result.report.cases', '.result.report.events.built', '.result.report.events.duplicates', '.result.report.events.written', '.result.report.excluded[].n', '.result.report.missing.by', '.result.report.missing.cls', '.result.report.missing.end', '.result.report.missing.endNotFact', '.result.report.missing.start', '.result.report.rejected[].examples[].line', '.result.report.rejected[].n', '.result.report.rows.excluded', '.result.report.rows.rejected', '.result.report.rows.total', '.result.report.rows.used', '.result.report.tz.converted', '.result.report.tz.ownOffset', '.result.report.daily.days[].n', '.result.report.daily.weekdays[].days', '.result.report.daily.weekdays[].total', '.result.report.daily.weekdays[].min', '.result.report.daily.weekdays[].max', '.result.report.daily.weekdays[].mean', '.result.report.spans.skipped.*', '.result.report.spans.entryZero'] },
   { cmd: 'visits', path: '.result.replications', kind: 'input', why: 'повторов' },
   { cmd: 'visits', path: '.result.visits', kind: 'count', why: 'строк журнала визитов' },
   { cmd: 'visits', path: '.result.openAtEnd', kind: 'count', why: 'визитов, открытых к концу окна' },
@@ -307,6 +307,12 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'agent-fit', path: '.result.steps[].agent.overproduction[].wipLimit.cap', kind: 'input', why: 'лимит WIP — порог конфига × людей на шаге' },
   // ops next: the completeness score is a documented formula over marks/counts of the model (docs/agent/next.md), not an estimate;
   // the numbers of sticksOut are copied from agent-fit in the provNum form (value + ci | point + source) — covered by the form
+  { cmd: 'next', path: '.result.backtest.rows[].log', kind: 'exact', why: 'факт журнала — точное из данных (n рядом), как у ops backtest' },
+  { cmd: 'next', path: '.result.backtest.rows[].n', kind: 'count', why: 'наблюдений журнала' },
+  { cmd: 'next', path: '.result.backtest.rows[].diffPct', kind: 'part', why: 'расхождение модели и журнала в % — у модели ДИ lo/hi рядом' },
+  { cmd: 'next', path: '.result.backtest.matched', kind: 'count', why: 'строк сверки в допуске' },
+  { cmd: 'next', path: '.result.backtest.total', kind: 'count', why: 'строк сверки' },
+  { cmd: 'next', path: '.result.backtest.tolPct', kind: 'input', why: 'допуск сверки — правило инструмента' },
   { cmd: 'next', path: '.result.completeness.score', kind: 'input', why: 'полнота — формула docs/agent/next.md по меткам и счётам модели (не оценка)' },
   { cmd: 'next', path: '.result.completeness.parts[].score', kind: 'input', why: 'балл части — 100 × среднее проверок (формула docs/agent/next.md)' },
   { cmd: 'next', path: '.result.completeness.parts[].weight', kind: 'input', why: 'вес части — правило методики (NEXT_WEIGHTS), печатается в выводе' },

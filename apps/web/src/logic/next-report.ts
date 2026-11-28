@@ -94,8 +94,15 @@ export interface NextReport {
   quests: Quest[];
   gaps: GapStatus[];
   inputs: NextInputs;
+  /** only with --log: the backtest rows as `ops backtest` gives them (what matched and what did not), or the refusal */
+  backtest?: NextBacktest;
   text: string[];
 }
+
+/** the check against the past inside `ops next --log`: the same rows and notes as `ops backtest` */
+export type NextBacktest =
+  | { log: string; verdict: BacktestReport['verdict']; matched: number; total: number; tolPct: number; rows: BacktestReport['rows']; notes: string[] }
+  | { log: string; refused: string };
 
 /** the package view the report needs (null for a 0.x designer file) */
 export interface NextPackageView {
@@ -550,15 +557,28 @@ export function buildNextReport(x: NextInput): NextReport {
     validate: x.lint.errors.length > 0 ? `invalid: ошибок ${x.lint.errors.length}` : 'ok',
     readiness: 'ok', agentFit: st(x.agentFit), explain: st(x.explain), voi: st(x.voi), backtest: st(x.backtest),
   };
+  const bt = x.backtest;
+  const backtest: NextBacktest | undefined = bt === null ? undefined
+    : isRefused(bt) ? { log: bt.log, refused: bt.refused }
+      : { log: bt.log, verdict: bt.report.verdict, matched: bt.report.matched, total: bt.report.total, tolPct: bt.report.tolPct, rows: bt.report.rows, notes: bt.report.notes };
+  const f2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : '—');
+  const btText: string[] = backtest === undefined ? []
+    : 'refused' in backtest ? [`Сверка с прошлым («${backtest.log}»): не выполнена — ${backtest.refused}`]
+      : [
+        `Сверка с прошлым («${backtest.log}»): ${backtest.verdict}, совпало ${backtest.matched} из ${backtest.total} (допуск ${backtest.tolPct}% или ½ ДИ модели):`,
+        ...backtest.rows.map((r) => `  ${r.match ? '✓' : '✗'} ${r.label}: журнал ${f2(r.log)} (n=${r.n}), модель ${f2(r.model)} [${f2(r.lo)}; ${f2(r.hi)}] (${r.diffPct >= 0 ? '+' : ''}${Number.isFinite(r.diffPct) ? r.diffPct.toFixed(0) : '—'}%)${r.lowN === true ? ' — мало наблюдений, в счёт не идёт' : ''}`),
+        ...backtest.notes.map((n) => `  ⚠ ${n}`),
+      ];
   const text: string[] = [
     `Полнота модели «${x.file}»: ${completeness.score}/100 (${completeness.parts.map((p) => `${p.label} ${p.score}`).join(', ')}).`,
     ...(sticksOut.length > 0 ? ['Что торчит:', ...sticksOut.map((s, i) => `  ${i + 1}. ${s.text}`)]
       : [gapPaths(x.readiness).has('source.lambda') ? 'Что торчит: картины пока нет — поток на входе не задан, а выводы из незаданных чисел были бы выдумкой.' : 'Что торчит: ничего существенного по прогонам (или модель не посчитана — см. inputs).']),
     ...(missing.length > 0 ? ['Чего не хватает (по важности):', ...missing.slice(0, 5).map((m, i) => `  ${i + 1}. ${m.what} — ${m.howToGet === 'ask' ? 'спросить' : m.howToGet === 'export' ? 'выгрузить' : m.howToGet === 'measure' ? 'замерить' : 'наблюдать'}${m.valueOfInformation !== undefined ? ` (меняет решение: EVPPI ${fmt(m.valueOfInformation.evppi)} ${m.valueOfInformation.unit})` : ''}`)] : []),
+    ...btText,
     ...(locked.length > 0 ? ['Пока нельзя утверждать:', ...locked.slice(0, 5).map((l) => `  — ${l.claim}: нужно ${l.needs.slice(0, 2).join('; ')}${l.needs.length > 2 ? ` (+${l.needs.length - 2})` : ''}`)] : []),
     'Дальше:',
     ...quests.map((q, i) => `  ${i + 1}) ${q.title}: ${q.steps.join(' · ')}${q.command !== undefined ? `  [${q.command}]` : ''}`),
   ];
-  return { file: x.file, completeness, sticksOut, missing, locked, quests, gaps, inputs, text };
+  return { file: x.file, completeness, sticksOut, missing, locked, quests, gaps, inputs, ...(backtest !== undefined ? { backtest } : {}), text };
 }
 
