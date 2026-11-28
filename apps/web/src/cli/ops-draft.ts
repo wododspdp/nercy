@@ -1,7 +1,7 @@
 /**
  * `ops draft` — one command from a raw client file to a model draft.
  *
- *   ops draft <export> --adapter rentprog|csv|bot|events [--map <mapping.json>] [--tz zone] --dir <directory>
+ *   ops draft <export> --adapter rentprog|csv|bot|events [--map <mapping.json>] [--tz zone] [--spans] --dir <directory>
  *             [--holdout share] [--R n] [--seed n] [--no-voi]
  *
  * The steps are EXISTING commands called through the same `opsMain` entry (nothing is reimplemented):
@@ -15,8 +15,16 @@
  * Time is machine time of each stage (performance.now) and of the whole path; human time (exporting the file, writing
  * the mapping) is not measured — the report says so. If a step fails, later steps with nothing to read are skipped
  * with a reason; the path neither repairs nor substitutes numbers.
+ *
+ * `--dir` is created when missing. `--spans` passes milestone mode to the import (see `ops import --spans`).
+ * Backtest stage: when the checked (hold-out) part is shorter than the engine's minimum observed window
+ * (`E_BACKTEST_WINDOW`), the stage is SKIPPED with that reason and a hold-out hint — the draft is still `ok`, and the
+ * report says there was no check; the warm-up is not shortened (it is the model's own settling time, not log time).
+ * Workspace model: after the stages the draft model is converted by `ops migrate --time-unit hour` (discover works
+ * in hours) into `model-package.json` — a 1.0 package that `ops validate`, `ops next` and `ops backtest` read; copy
+ * it to the workspace `model.json` (or merge it into an existing one) — see `result.package`.
  */
-import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
@@ -26,7 +34,7 @@ import { parseLog } from '../logic/import-log.js';
 import { importSandbox, type SandboxNet } from '../logic/sandbox.js';
 import { HOLDOUT_DEFAULT, holdoutProblem, splitLogByTime } from '../logic/holdout.js';
 
-export const DRAFT_USAGE = 'usage: ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] --dir <каталог> [--holdout доля] [--R n] [--seed n] [--no-voi]';
+export const DRAFT_USAGE = 'usage: ops draft <выгрузка> --adapter rentprog|csv|bot|events [--map <маппинг.json>] [--tz пояс] [--spans] --dir <каталог> [--holdout доля] [--R n] [--seed n] [--no-voi]';
 export const DRAFT_ADAPTERS = [...IMPORT_ADAPTERS, 'events'] as const;
 export type DraftAdapter = typeof DRAFT_ADAPTERS[number];
 /** kind of the gaps file: read by the field-questions flow */
@@ -35,17 +43,18 @@ export const DRAFT_GAPS_VERSION = 1;
 /** acceptance threshold: a draft takes no longer than a day */
 export const DRAFT_DAY_MS = 24 * 3600 * 1000;
 
-export interface DraftArgs { source: string; adapter: DraftAdapter; map?: string; tz?: string; dir: string; holdout: number; R?: number; seed?: number; voi: boolean }
+export interface DraftArgs { source: string; adapter: DraftAdapter; map?: string; tz?: string; spans?: boolean; dir: string; holdout: number; R?: number; seed?: number; voi: boolean }
 
 export function parseDraftArgs(argv: readonly string[]): { ok: true; a: DraftArgs } | { ok: false; error: string } {
   const pos: string[] = []; const seen = new Set<string>(); const v: Record<string, string> = {};
-  let voi = true;
+  let voi = true; let spans = false;
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i]!;
     if (!a.startsWith('--')) { pos.push(a); continue; }
     if (seen.has(a)) return { ok: false, error: `флаг ${a} повторён` };
     seen.add(a);
     if (a === '--no-voi') { voi = false; continue; }
+    if (a === '--spans') { spans = true; continue; }
     if (!['--adapter', '--map', '--tz', '--dir', '--holdout', '--R', '--seed'].includes(a)) return { ok: false, error: `неизвестный флаг ${a}` };
     const x = argv[i + 1];
     if (x === undefined || x.startsWith('--')) return { ok: false, error: `${a}: нужно значение` };
@@ -57,6 +66,7 @@ export function parseDraftArgs(argv: readonly string[]): { ok: true; a: DraftArg
   if (!(DRAFT_ADAPTERS as readonly string[]).includes(ad)) return { ok: false, error: `--adapter: ${DRAFT_ADAPTERS.join(' | ')}, получено «${ad}»` };
   if (ad === 'bot' && (v['--map'] !== undefined || v['--tz'] !== undefined)) return { ok: false, error: '--adapter bot: --map и --tz не нужны — вид задачи бота и есть этап, метки бота абсолютные' };
   if (ad === 'events' && (v['--map'] !== undefined || v['--tz'] !== undefined)) return { ok: false, error: '--adapter events: вход уже журнал событий — --map и --tz не нужны (у журнала ISO в UTC)' };
+  if (spans && ad !== 'csv' && ad !== 'rentprog') return { ok: false, error: `--spans — режим отметок импорта, только для --adapter csv | rentprog (получено «${ad}»)` };
   if (v['--dir'] === undefined) return { ok: false, error: 'нужен --dir <каталог> — туда пишутся журнал, черновик, модель, отчёт и пробелы' };
   let holdout = HOLDOUT_DEFAULT;
   if (v['--holdout'] !== undefined) {
@@ -72,7 +82,7 @@ export function parseDraftArgs(argv: readonly string[]): { ok: true; a: DraftArg
   const R = int('--R'); const seed = int('--seed');
   if (typeof R === 'string') return { ok: false, error: R };
   if (typeof seed === 'string') return { ok: false, error: seed };
-  return { ok: true, a: { source: pos[0]!, adapter: ad as DraftAdapter, ...(v['--map'] !== undefined ? { map: v['--map'] } : {}), ...(v['--tz'] !== undefined ? { tz: v['--tz'] } : {}), dir: v['--dir'], holdout, ...(R !== undefined ? { R } : {}), ...(seed !== undefined ? { seed } : {}), voi } };
+  return { ok: true, a: { source: pos[0]!, adapter: ad as DraftAdapter, ...(v['--map'] !== undefined ? { map: v['--map'] } : {}), ...(v['--tz'] !== undefined ? { tz: v['--tz'] } : {}), ...(spans ? { spans } : {}), dir: v['--dir'], holdout, ...(R !== undefined ? { R } : {}), ...(seed !== undefined ? { seed } : {}), voi } };
 }
 
 /* ── journal time zone → hours from UTC for the discover weekly rhythm ───── */
@@ -131,6 +141,7 @@ const WHAT: Array<[RegExp, string]> = [
   [/\.to\./, 'какая доля заявок идёт с шага дальше по этой связи'],
   [/\.wq$/, 'сколько заявки ждут шага'],
   [/\.service$/, 'сколько длится работа на шаге'],
+  [/\.span$/, 'сколько заявка проводит на шаге между отметками (ожидание + работа)'],
   [/^leadP\d+$|\.leadP\d+$/, 'сколько заявка идёт от входа до конца'],
   [/^throughput$/, 'сколько заявок завершается за неделю'],
 ];
@@ -247,6 +258,8 @@ export interface DraftReport {
   verified: { verdict: string | null; summary: string | null; rows: Array<{ label: string; log: number; model: number; lo: number; hi: number; match: boolean }>; notes: string[] };
   gaps: { file: string; nodes: number; counts: Record<GapKind, number> };
   files: Record<string, string>;
+  /** the draft model as a 1.0 package (ops migrate --time-unit hour) for the workspace model.json; absent — no model */
+  package?: { file: string; status: string; why?: string; next: string };
 }
 
 type Captured = { code: number; out: string; log: string[]; ms: number };
@@ -273,6 +286,7 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     import: join(dir, '01-import.json'), discover: join(dir, '02-discover.json'), draft: join(dir, 'draft-net.json'), fits: join(dir, 'fits.json'),
     applyFit: join(dir, '03-apply-fit.json'), model: join(dir, 'model.json'), validate: join(dir, '04-validate.json'),
     backtest: join(dir, '05-backtest.json'), readiness: join(dir, '06-readiness.json'), report: join(dir, 'draft-report.json'), gaps: join(dir, 'gaps.json'),
+    pkg: join(dir, 'model-package.json'), migrate: join(dir, '07-package.json'),
   };
   const b = (f: string): string => basename(f);
   for (const [k, f] of Object.entries(F)) if (!(k === 'journal' && a.adapter === 'events') && resolve(f) !== resolve(a.source)) clear(f); // never touch the client's input
@@ -290,8 +304,10 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     if (fromStdout) { try { writeAtomic(envFile, r.out); } catch { /* the envelope was not written — the status below comes from the code */ } }
     const d = fromStdout ? parseDoc(r.out) : readDoc(envFile);
     const err = d?.errors?.[0]?.text;
+    // the checked part is shorter than the engine's minimum window: not a failure of the draft — no check, said so
+    const short = id === 'backtest' && d?.errors?.[0]?.code === 'E_BACKTEST_WINDOW';
     // code 2/3 — argument error or nothing written: an envelope on disk (if any) is not from this run
-    done({ id, cmd: `ops ${argv.map((x) => (x.includes('/') || x.includes('\\') ? b(x) : x)).join(' ')}`, status: r.code === 2 || r.code === 3 ? 'error' : d?.status ?? 'error', code: r.code, ms: r.ms, file: b(envFile), ...(err !== undefined ? { why: err } : {}) });
+    done({ id, cmd: `ops ${argv.map((x) => (x.includes('/') || x.includes('\\') ? b(x) : x)).join(' ')}`, status: short ? 'skipped' : r.code === 2 || r.code === 3 ? 'error' : d?.status ?? 'error', code: r.code, ms: r.ms, file: b(envFile), ...(err !== undefined ? { why: short ? `сверки нет: ${err}` : err } : {}) });
     return d;
   };
 
@@ -302,7 +318,7 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
   let importDoc: OpsDoc<Record<string, unknown>> | undefined;
   if (a.adapter === 'events') skip('import', '—', 'вход уже журнал событий (--adapter events)');
   else {
-    importDoc = await step('import', ['import', a.source, '--adapter', a.adapter, ...(a.map !== undefined ? ['--map', a.map] : []), ...(a.tz !== undefined ? ['--tz', a.tz] : []), '--out', F.journal, '--report', F.import], F.import, false);
+    importDoc = await step('import', ['import', a.source, '--adapter', a.adapter, ...(a.map !== undefined ? ['--map', a.map] : []), ...(a.tz !== undefined ? ['--tz', a.tz] : []), ...(a.spans === true ? ['--spans'] : []), '--out', F.journal, '--report', F.import], F.import, false);
     const rep = (importDoc?.result as { report?: { tz?: { applied: string | null }; period?: { from: string }; questions?: string[] } } | undefined)?.report;
     importQuestions = rep?.questions ?? [];
     const tz = tzHours(rep?.tz?.applied ?? null, rep?.period?.from);
@@ -332,7 +348,10 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
   const runFlags = [...(a.R !== undefined ? ['--R', String(a.R)] : []), ...(a.seed !== undefined ? ['--seed', String(a.seed)] : [])];
   let btDoc: OpsDoc<Record<string, unknown>> | undefined;
   if (!haveModel) skip('backtest', 'ops backtest', 'модели нет');
-  else btDoc = await step('backtest', ['backtest', modelFile, '--log', F.journal, '--out', F.backtest, ...runFlags], F.backtest, false);
+  else {
+    btDoc = await step('backtest', ['backtest', modelFile, '--log', F.journal, '--out', F.backtest, ...runFlags], F.backtest, false);
+    if (btDoc?.errors?.[0]?.code === 'E_BACKTEST_WINDOW') warns.push(warnIssue('E_DRAFT_STAGE', `backtest пропущен — ${btDoc.errors[0]!.text}`));
+  }
   // 6. readiness --voi (if VOI refuses — readiness without VOI, so that gaps still exist)
   let rdDoc: OpsDoc<Record<string, unknown>> | undefined;
   if (!haveModel) skip('readiness', 'ops readiness --voi', 'модели нет');
@@ -349,6 +368,18 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     }
   }
   const totalMs = performance.now() - total0;
+
+  // the draft model as a 1.0 package for the workspace (ops next / validate / backtest read it)
+  let pkg: DraftReport['package'];
+  if (haveModel && existsSync(modelFile)) {
+    const r = await runOps(['migrate', modelFile, '--out', F.pkg, '--time-unit', 'hour']);
+    try { writeAtomic(F.migrate, r.out); } catch { /* the envelope was not written — the status below comes from the code */ }
+    const d = parseDoc(r.out);
+    pkg = r.code === 0 && existsSync(F.pkg)
+      ? { file: b(F.pkg), status: d?.status ?? 'ok', next: `скопируйте ${b(F.pkg)} в model.json рабочей папки (или перенесите из него шаги и числа в существующую модель), затем ops validate и ops next <папка> --log ${b(F.journal)}` }
+      : { file: b(F.pkg), status: d?.status ?? 'error', why: d?.errors?.[0]?.text ?? `ops migrate — код ${r.code}`, next: `ops migrate ${b(modelFile)} --out ${b(F.pkg)} --time-unit hour` };
+    if (pkg.why !== undefined) warns.push(warnIssue('E_DRAFT', `пакет модели не записан: ${pkg.why}`));
+  }
 
   // report
   let net: SandboxNet | undefined;
@@ -384,13 +415,16 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
     timing: { totalMs: Math.round(totalMs), withinDay, note: `машинное время пути ${(totalMs / 1000).toFixed(1)} с${withinDay ? ' — в пределах суток' : ' — ДОЛЬШЕ суток'}; время человека (выгрузить файл, написать маппинг, прочитать отчёт) не мерится` },
     fromData, assumptions, verified,
     gaps: { file: b(F.gaps), nodes: gaps.nodes.length, counts: gaps.counts },
-    files: { journal: b(F.journal), draft: b(F.draft), fits: b(F.fits), model: b(modelFile), report: b(F.report) },
+    files: { journal: b(F.journal), draft: b(F.draft), fits: b(F.fits), model: b(modelFile), report: b(F.report), ...(pkg?.why === undefined && pkg !== undefined ? { package: pkg.file } : {}) },
+    ...(pkg !== undefined ? { package: pkg } : {}),
   };
   for (const s of stages) if (s.status !== 'ok' && s.status !== 'skipped') warns.push(warnIssue('E_DRAFT_STAGE', `${s.id}: ${s.status}${s.why !== undefined ? ` — ${s.why}` : ''}`));
-  const allOk = stages.every((s) => s.status === 'ok' || (s.id === 'import' && s.status === 'skipped'));
-  const meta = opsMeta('draft', { file: b(a.source), adapter: a.adapter, holdout: a.holdout, ...(a.R !== undefined ? { replications: a.R } : {}), ...(a.seed !== undefined ? { seed: a.seed } : {}), voi: a.voi });
+  // a skipped stage is fine only where skipping is a stated rule: import of a ready journal, backtest on a too-short window
+  const skipOk = (s: DraftStage): boolean => s.status === 'skipped' && (s.id === 'import' || (s.id === 'backtest' && haveModel));
+  const allOk = stages.every((s) => s.status === 'ok' || skipOk(s));
+  const meta = opsMeta('draft', { file: b(a.source), adapter: a.adapter, ...(a.spans === true ? { spans: true } : {}), holdout: a.holdout, ...(a.R !== undefined ? { replications: a.R } : {}), ...(a.seed !== undefined ? { seed: a.seed } : {}), voi: a.voi });
   const doc = allOk ? envelope('ok', meta, [], warns, report)
-    : envelope(haveModel ? 'invalid' : 'refused', meta, [issue('E_DRAFT', `путь не прошёл целиком: ${stages.filter((s) => s.status !== 'ok' && !(s.id === 'import' && s.status === 'skipped')).map((s) => `${s.id} — ${s.status}${s.why !== undefined ? ` (${s.why})` : ''}`).join('; ')}`)], warns, report);
+    : envelope(haveModel ? 'invalid' : 'refused', meta, [issue('E_DRAFT', `путь не прошёл целиком: ${stages.filter((s) => s.status !== 'ok' && !skipOk(s)).map((s) => `${s.id} — ${s.status}${s.why !== undefined ? ` (${s.why})` : ''}`).join('; ')}`)], warns, report);
   return { doc, gaps };
 }
 
@@ -398,9 +432,14 @@ export async function opsDraftMain(argv: readonly string[], log: (s: string) => 
   const p = parseDraftArgs(argv);
   if (!p.ok) { log(`ops: ${p.error}\n${DRAFT_USAGE}`); stdout(toJson(envelope('error', opsMeta('draft'), [issue('E_ARGS', p.error)]))); return 2; }
   const a = p.a;
-  try { if (!statSync(a.dir).isDirectory()) throw new Error('не каталог'); } catch {
-    const e = `--dir: нет каталога ${resolve(a.dir)}`; log(`ops: ${e}`); stdout(toJson(envelope('error', opsMeta('draft'), [issue('E_ARGS', e)]))); return 2;
+  // a missing directory is created (as ops start does); a file in its place is an error
+  let isDir = false;
+  try { isDir = statSync(a.dir).isDirectory(); } catch {
+    try { mkdirSync(a.dir, { recursive: true }); isDir = true; log(`ops: каталог создан: ${resolve(a.dir)}`); } catch (e) {
+      const m = `--dir: каталог ${resolve(a.dir)} не создан (${(e as { code?: string }).code ?? 'ошибка'})`; log(`ops: ${m}`); stdout(toJson(envelope('error', opsMeta('draft'), [issue('E_ARGS', m)]))); return 2;
+    }
   }
+  if (!isDir) { const e = `--dir: ${resolve(a.dir)} — не каталог`; log(`ops: ${e}`); stdout(toJson(envelope('error', opsMeta('draft'), [issue('E_ARGS', e)]))); return 2; }
   if (resolve(a.source).startsWith(resolve(a.dir)) && a.adapter !== 'events' && basename(a.source) === 'journal.csv') {
     const e = 'выгрузка лежит в --dir под именем journal.csv — путь стёр бы её; положите выгрузку в другое место'; stdout(toJson(envelope('error', opsMeta('draft'), [issue('E_ARGS', e)]))); return 2;
   }
@@ -413,6 +452,7 @@ export async function opsDraftMain(argv: readonly string[], log: (s: string) => 
   log(`ops draft: время пути ${(r.timing.totalMs / 1000).toFixed(1)} с — ${r.stages.map((s) => `${s.id} ${(s.ms / 1000).toFixed(1)} с`).join(', ')}`);
   log(`ops draft: из данных ${r.fromData.length} · допущений ${r.assumptions.length} · сверка: ${r.verified.summary ?? '—'}`);
   log(`ops draft: пробелы — ${r.gaps.nodes} узлов (${Object.entries(r.gaps.counts).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(', ')}) → ${join(a.dir, 'gaps.json')}`);
+  if (r.package !== undefined) log(`ops draft: пакет модели ${r.package.why === undefined ? `→ ${join(a.dir, r.package.file)}; дальше: ${r.package.next}` : `не записан — ${r.package.why}`}`);
   log(`ops draft: ${doc.status} → ${join(a.dir, 'draft-report.json')}`);
   stdout(toJson(doc));
   return doc.code;

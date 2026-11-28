@@ -172,10 +172,10 @@ describe('ops draft: другие бизнесы и входы', () => {
     expect(p.ok ? '' : p.error).toMatch(/^--adapter bot: --map и --tz не нужны/);
   });
 
-  it('нет каталога — ошибка аргументов, ничего не запускается', async () => {
-    const r = await run(['draft', 'docs/cases/synthetic-log/events.csv', '--adapter', 'events', '--dir', join(tmp(), 'нет')]);
+  it('--dir — файл, а не каталог: ошибка аргументов, ничего не запускается (нет каталога — создаётся: ops-draft-spans.test)', async () => {
+    const r = await run(['draft', 'docs/cases/synthetic-log/events.csv', '--adapter', 'events', '--dir', 'docs/cases/synthetic-log/events.csv']);
     expect(r.code).toBe(2);
-    expect(JSON.parse(r.out).errors[0].text).toMatch(/--dir: нет каталога/);
+    expect(JSON.parse(r.out).errors[0].text).toMatch(/--dir: .* — не каталог/);
   });
 });
 

@@ -83,6 +83,10 @@ Translate the answers using [contract/recipes.md](contract/recipes.md): every re
 
 When the founder drops a file into `data/`, prefer data to words: `ops import`, `ops draft`, `ops discover`, `ops calibrate-journal` (see the README command table).
 
+- **Only milestone timestamps** (received, replied, approved, delivered — no "taken into work" time): add `--spans` to `ops import` / `ops draft`. Step times then mean "time between marks, waiting included" — an upper bound on work; say it that way to the founder. A stage whose mark equals the previous one counts as skipped.
+- **Per-day volume**: the `ops import` report has jobs per day and per weekday (`report.daily`) — use it to check "about 25 a day, 40 on Fridays" instead of counting yourself.
+- **Draft → workspace model**: `ops draft` writes `model-package.json` (a 1.0 package) next to its report. Copy it to the workspace `model.json` when the model is new, or move its steps and numbers into the existing one; then `ops validate` and `ops next <dir> --log <journal>`. `ops backtest` reads the package directly.
+
 ### 4. Validate, then ask where we are
 
 ```bash
