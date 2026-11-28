@@ -110,6 +110,13 @@ describe('ops next — заготовка: низкий балл, вопросы
     expect(r.quests[0]!.title).toContain('Интервью');
     expect(r.quests[0]!.steps.some((s) => s.startsWith('Спросить:'))).toBe(true);
   });
+  it('no step is called an agent candidate before anything is known: fit:STEP1 is the question, with what it needs (F3)', () => {
+    expect(JSON.stringify(r.locked)).not.toMatch(/кандидат на агента/);
+    expect(r.locked.map((l) => l.claimId)).not.toContain('agent:STEP1');
+    const f = r.locked.find((l) => l.claimId === 'fit:STEP1')!;
+    expect(f.claim).toMatch(/годится ли для ИИ-агента/);
+    expect(f.needs.join(' ')).toMatch(/source\.lambda.*STEP1\.serviceMean/);
+  });
   it('gaps — статусы меток пакета как есть', () => {
     expect(r.gaps.map((g) => g.path)).toEqual(['source.cv', 'source.lambda', 'STEP1.serviceCv', 'STEP1.serviceMean', 'STEP1.servers'].sort());
     expect(r.gaps.every((g) => g.status === 'gap' && g.question !== undefined)).toBe(true);
@@ -215,4 +222,72 @@ describe('ops next — CLI', () => {
     expect(await opsMain(['next', join(tmp, 'нет-такой'), '--json'], () => {}, (s) => { so += s; })).toBe(2);
     expect((JSON.parse(so) as OpsDoc).errors[0]!.code).toBe('E_READ');
   }, 120_000);
+});
+
+describe('ops next — the e2e flower-shop package (founder agent run): what the agent added is seen (F3, F10)', () => {
+  // the package as the founder's agent wrote it (synthetic business): class routes, VIP priority + preemption,
+  // three informal paths, a founder-vs-data conflict on the delivery time, class profiles documented in assumptions[]
+  const FLOWER = readFileSync(fileURLToPath(new URL('./__fixtures__/flower-shop.model.json', import.meta.url)), 'utf8');
+  const edit = (f: (p: { model: { stations: Array<Record<string, unknown>> }; informalPaths: Array<Record<string, unknown>> }) => void): string => { const p = JSON.parse(FLOWER); f(p); return JSON.stringify(p); };
+  // a week of warm-up and a week of window: on the 300 h FAST window the delivery probe is not material yet
+  const WEEK = { R: 3, seed: 1, warmup: 168, horizon: 1176 };
+  let r: NextReport; let doc: OpsDoc<NextReport>;
+  beforeAll(async () => { doc = await opsNext(FLOWER, 'model.json', args('model.json', WEEK)); r = doc.result!; }, 180_000);
+
+  it('schema and provenance guard hold', () => {
+    expect(doc.status).toBe('ok');
+    expect(check(plain(doc)), JSON.stringify(check.errors?.slice(0, 3))).toBe(true);
+    expect(guardDoc('next', plain(doc), WHITELIST).uncovered).toEqual([]);
+  });
+  it('exceptions part counts what is there (informal paths, class routes, priority, preemption) — not "no exceptions"', () => {
+    const ex = r.completeness.parts.find((p) => p.id === 'exceptions')!;
+    expect(JSON.stringify(ex)).not.toMatch(/исключений нет в модели/);
+    const by = Object.fromEntries(ex.checks.map((c) => [c.id, c]));
+    expect(by['described']!.why).toBe('неформальных путей 3, маршрутов по типу заявок 2, типов с приоритетом 1, шагов с прерыванием 1');
+    expect(by['reasons']!.score).toBe(1);
+    expect(ex.score).toBe(67);
+  });
+  it('without the informal paths the class routes, priority and preemption alone still count as described exceptions', async () => {
+    const d = (await opsNext(edit((p) => { p.informalPaths = []; }), 'model.json', args('model.json'))).result!;
+    const checks = Object.fromEntries(d.completeness.parts.find((p) => p.id === 'exceptions')!.checks.map((c) => [c.id, c]));
+    expect(checks['described']).toMatchObject({ score: 1, why: 'маршрутов по типу заявок 2, типов с приоритетом 1, шагов с прерыванием 1' });
+    expect(checks['reasons']!.score).toBe(1);
+    expect(d.missing.map((m) => m.key)).not.toContain('exceptions');
+  }, 180_000);
+  it('a conflict mark is asked, not shown as "from interview": founder said 1 h, the data say 0,85 h — which is right?', () => {
+    const m = r.missing.find((x) => x.key === 'deliver.serviceMean')!;
+    expect(m.howToGet).toBe('ask');
+    expect(m.askFounder).toMatch(/^Основатель говорит 1 ч; данные \(выгрузка CRM.*\) показывают 0,85 ч — что верно\?/);
+    expect(r.missing[0]!.key).toBe('deliver.serviceMean');
+    const deliverNeeds = r.locked.flatMap((l) => l.needs).filter((n) => /Доставка|deliver/.test(n) && /время работы/.test(n));
+    expect(deliverNeeds.length).toBeGreaterThan(0);
+    for (const n of deliverNeeds) { expect(n).toMatch(/противоречие/); expect(n).not.toMatch(/из интервью/); }
+  });
+  it('class profiles documented in assumptions[] are not "no mark" and are not asked to be exported again', () => {
+    const num = r.completeness.parts.find((p) => p.id === 'numbers')!;
+    expect(num.why).toMatch(/описано в assumptions\[\] 3, без метки 1/);
+    expect(r.missing.map((x) => x.key).filter((k) => k.startsWith('class.'))).toEqual([]);
+    const conf = r.locked.find((l) => l.claimId === 'answer-confident')!;
+    const prof = conf.needs.filter((n) => /тип заявок «(standard|vip|custom)»/.test(n));
+    expect(prof).toHaveLength(3);
+    for (const n of prof) { expect(n).toMatch(/описан в assumptions\[\] «profile» \(log-import\)/); expect(n).not.toMatch(/без метки/); }
+  });
+  it('no agent-candidate claim; the courier step without a word on its kind asks for it; physical: true removes the claim', async () => {
+    expect(JSON.stringify(r.locked)).not.toMatch(/кандидат на агента/);
+    expect(r.locked.find((l) => l.claimId === 'fit:deliver')!.needs.join(' ')).toMatch(/nature:deliver/);
+    expect(r.missing.find((x) => x.key === 'nature')!.unlocks).toContain('fit:deliver');
+    // the chats' "won't pay off" rested on the placeholder reply.serviceMean: now it is a question, not a verdict (F4)
+    expect(r.locked.find((l) => l.claimId === 'fit:reply')!.needs.join(' ')).toMatch(/reply\.serviceMean/);
+    const phys = (await opsNext(edit((p) => { p.model.stations.find((s) => s['id'] === 'deliver')!['agentFit'] = { physical: true }; }), 'model.json', args('model.json', WEEK))).result!;
+    expect(phys.locked.map((l) => l.claimId)).not.toContain('fit:deliver');
+    expect(phys.locked.map((l) => l.claimId)).not.toContain('agent:deliver');
+    expect(phys.missing.map((x) => x.key)).not.toContain('nature');
+  }, 180_000);
+  it('an undecided informal path: L044 in validation, a question to the founder, still counted as described', async () => {
+    const d = await opsNext(edit((p) => { p.informalPaths[0]!['decision'] = 'undecided'; }), 'model.json', args('model.json'));
+    const u = d.result!;
+    expect(u.missing.find((x) => x.key === 'informal-decision')!.askFounder).toMatch(/«promise-time».*оформить как правило, отрезать или принять риск/);
+    expect(u.completeness.parts.find((p) => p.id === 'exceptions')!.checks.find((c) => c.id === 'described')!.why).toMatch(/неформальных путей 3 \(без решения 1\)/);
+    expect(u.quests[0]!.steps.join(' ')).toMatch(/promise-time/);
+  }, 180_000);
 });
