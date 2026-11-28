@@ -8,7 +8,7 @@ Your job: set Nercy up, interview the founder following the Nercy Method, turn t
 
 | Part | What it is for you | Where |
 |---|---|---|
-| **The method** — your skill | How to interview and in which order: boundaries → exceptions → map of work → placement → control without attention | [docs/method/README.md](docs/method/README.md), [skills/nercy/](skills/nercy/SKILL.md) |
+| **The method** — your skill | How to interview and in which order: boundaries → exceptions ⇄ map of work → find asobi → for each asobi: a person, a mod or the risk → placement → control without attention | [docs/method/README.md](docs/method/README.md), [skills/nercy/](skills/nercy/SKILL.md) |
 | **The simulator** — your tools | A discrete-event simulation engine and the `ops` CLI: validate, run, explain, compare, readiness, agent-fit | `apps/web/src/cli/`, `pnpm ops --help` |
 | **The trust layer** — your guardrails | Every number carries an interval and a source; "recommend" only behind a gate; a gap is a gap | [MANIFESTO.md](MANIFESTO.md), [docs/methodology.md](docs/methodology.md) |
 | **The contract** — the package you write | The model package format and the recipes "founder's words → fields" | [contract/recipes.md](contract/recipes.md), [contract/dictionary.md](contract/dictionary.md), `contract/package.schema.json` |
@@ -67,15 +67,17 @@ acme-ops/
 
 ### 2. Interview the founder, following the method
 
-Ask in the order of the five steps. The order is the method: the outside of a step before its inside, the cheapest performer before the most expensive one. The question bank, with what each answer maps to in the package, is in [skills/nercy/interview.md](skills/nercy/interview.md).
+Ask in the order of the seven steps. The order is the method: the outside of a step before its inside, what the work rests on before who does it, the fit of a performer before its price. The question bank, with what each answer maps to in the package, is in [skills/nercy/interview.md](skills/nercy/interview.md). The terms are in [docs/method/terms.md](docs/method/terms.md): **kuse** are a performer's properties (how it tires, gets embarrassed, makes mistakes); an **asobi** is a kuse that is useful to the work although no instruction mentions it; a **mod** is a change to how the process is built that gives back what an asobi did. Tasks move to an agent; asobi does not.
 
 1. **Boundaries.** What comes into the business, what goes out, and for each step: what is a valid input, what is a finished output, who silently repairs bad inputs. → `model.source`, `model.stations[]` (ids, labels, `out`), returns as edges back.
 2. **Exceptions.** Workarounds and special cases are not forbidden; they must be visible. Who allowed it, why, where did the item go, how did it end. → classes with their own routes (`source.classes`, `probByClass`), tagged exits (`tag`), `informalPaths[]`.
-3. **Map of work.** Who does what, in which hours, how long it takes, where work waits, who approves. → `servers`, `staffing`, `resources[]` with `skills`, `serviceMean`/`serviceCv`, approval as its own step.
-4. **Placement, with the shadow-property check.** For each step that might change its performer: match what the step needs against the properties of each candidate (rule, script, agent, person); among those that fit, take the most verifiable; price decides last. Before any substitution ask which property of the current performer quietly holds the order in place — check the lead properties by default, open the full catalog when the stakes are high. The interview is in [docs/method/shadow-properties.md](docs/method/shadow-properties.md#the-interview). → `ops agent-fit`, `ops agent-step`; outcomes of the check go to `journal.md` and `assumptions[]`.
-5. **Control without attention.** Assume nobody is watching. Which controls act on the world, which only on someone's attention; which approvals have become a gesture. → notes in `journal.md`; approval steps and their capacity in the model.
+3. **Map of work.** Who does what, in which hours, how long it takes, where work waits, who approves. → `servers`, `staffing`, `resources[]` with `skills`, `serviceMean`/`serviceCv`, approval as its own step. Steps 2 and 3 are a loop: go round until the price of the exceptions stops changing.
+4. **Find the asobi.** For each step that might change its performer, ask which kuse of the current performer is useful to the work although nobody wrote it down. People do not name it; ask about absences, delays and awkwardness, with an example from the last month. Check the lead kuse by default; open the full catalog when the stakes are high. The interview is in [docs/method/shadow-properties.md](docs/method/shadow-properties.md#the-interview). → `journal.md`.
+5. **For each asobi, decide.** Hand it to another person; build it into the process as a mod (a rule without code, a restriction that hides information, a script, an agent, a physical change); or accept the risk knowingly. A mod is chosen by what it gives back, and often the best one is a restriction. No owner or no outcome to verify it by: the step is not ready. → `journal.md`, `assumptions[]`; a mod that the model can express (an entry control, a WIP limit) as a variant for `ops compare`.
+6. **Placement by matching.** For each step, and each mod that needs a performer: match what it needs against the kuse of each candidate (rule, script, agent, person); among those that fit, take the most verifiable; price decides last. The agent where it is stronger, a script where a script is enough, order first where there is no order. → `ops agent-fit`, `ops agent-step`.
+7. **Control without attention.** Assume nobody is watching. Which controls act on the world, which only on someone's attention; which approvals have become a gesture; whether switching a mod off stops anything. → notes in `journal.md`; approval steps and their capacity in the model.
 
-**Ignorance as a design tool.** When you design a fix, check whether the path to the information a performer needs can run through the system that records the work (the warehouse worker who does not know the cell has to open the database, and records the work on the way). Propose it to the founder as an option; it is a design choice, not a number.
+**Ignorance as a design tool.** When you design a mod, check whether the path to the information a performer needs can run through the system that records the work (the warehouse worker who does not know the cell has to open the database, and records the work on the way). Propose it to the founder as an option; it is a design choice, not a number.
 
 ### 3. Write the package
 
@@ -158,7 +160,7 @@ Tone: supportive and plain. Nobody is scolded — not the founder, not their sta
 ## Further reading
 
 - [docs/method/README.md](docs/method/README.md) — the Nercy Method in full, with a worked synthetic example.
-- [docs/method/shadow-properties.md](docs/method/shadow-properties.md) — the shadow-property catalog and interview.
+- [docs/method/shadow-properties.md](docs/method/shadow-properties.md) — finding asobi, choosing mods, and the interview.
 - [docs/getting-started.md](docs/getting-started.md) — a walk-through on the synthetic clinic case.
 - [docs/agent/INTERFACE.md](docs/agent/INTERFACE.md) — the exact shape of the workspace, `ops next`, `ops view` and the MCP tools.
 - [contract/README.md](contract/README.md) — the package and output contracts.
