@@ -55,14 +55,12 @@ Field names follow [contract/recipes.md](../../contract/recipes.md) and [contrac
 | What does an hour of each role cost? What does one item bring? | `resources[].rate`, `costs`, `costs.currency` |
 | Do you have an export from your CRM, POS, booking system or a log? | ask for the file in `data/`; then `ops import` / `ops draft` |
 
-## 4. Placement, with the shadow-property check
+## 4. Finding asobi
 
-Ask for each step that might change its performer (a rule, a script, a bot, an agent, a new person).
+Ask for each step that might change its performer (a rule, a script, a bot, an agent, a new person). People do not name their asobi; ask about absences, delays and awkwardness, with an example from the last month.
 
 | Ask | Maps to |
 |---|---|
-| Is step X the same every time, or does it need judgment? | rule or script vs. agent candidate; check with `ops agent-fit` |
-| If it is a rule, is it written down anywhere? | "formalize first" if not |
 | What happens when the person on step X is ill, on holiday, or has left? | asobi: tacit knowledge; `journal.md` |
 | What stops being done towards the end of a shift? What happens to it the next morning? | fatigue as a limit |
 | Who finds other people's mistakes, and when? | fresh look, background presence |
@@ -71,12 +69,36 @@ Ask for each step that might change its performer (a rule, a script, a bot, an a
 | What do people give up on because it is "too much hassle"? | effort as a filter |
 | When there is a dispute about what happened, what do people point to? | the indisputable artifact |
 | Do different people decide the same case differently? | difference, independent errors |
+
+The full list of kuse behind these questions, and the working table: [docs/method/shadow-properties.md](../../docs/method/shadow-properties.md).
+
+## 5. For each asobi: a person, a mod, or the risk
+
+| Ask | Maps to |
+|---|---|
+| Does this need a person, or only what a person happened to do here? | "hand it to another person" vs. a mod; `journal.md` |
+| Could a simple rule give it back: a second signature, a question always asked? | a mod: rule without code |
+| Could we hide something instead of adding something, so the work has to go through the record? | a mod: restriction ("ignorance as a design tool") |
+| Could a script or a bot refuse to go on until the thing is there? | a mod: script; a check at the step's entry |
+| Is there something a hard rule cannot catch, that someone or something should look at? | a mod: agent, or a person |
+| Would moving a thing, changing a form or adding a stop do it? | a mod: physical change |
+| Who would own it, and how would we see that it works? | owner and outcome; no owner → the step is not ready |
+| If we accept the loss: who decides, and what would tell us it matters? | `assumptions[]`, `journal.md` |
+
+For every asobi, record in `journal.md`: the kuse, every function it performed, the decision (another person / mod / risk accepted / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it.
+
+## 6. Placement by matching
+
+| Ask | Maps to |
+|---|---|
+| Is step X the same every time, or does it need judgment? | rule or script vs. agent candidate; check with `ops agent-fit` |
+| If it is a rule, is it written down anywhere? | "formalize first" if not |
+| Who must answer for step X by name? Who must not see what? | the kuse the step needs |
 | If a bot did step X: how much faster would it be, how often would it hand over to a person? | `ops agent-step --speed --escalate` — labelled assumptions with `--range` until a pilot |
 | Who would approve what the bot produces, and how many per day can they take? | the approver's capacity; the overproduction check in `ops agent-fit` |
+| Who checks the bot's work, and is it a different kind of checker? | origin of the checker; `journal.md` |
 
-The full catalog behind these questions: [docs/method/shadow-properties.md](../../docs/method/shadow-properties.md). For every step that changes its performer, record in `journal.md`: the property, every function it performed, the outcome (keep / externalize / accept the loss / substitution is better) and, if externalized, its owner and how you will check it.
-
-## 5. Control without attention
+## 7. Control without attention
 
 | Ask | Maps to |
 |---|---|
@@ -85,6 +107,7 @@ The full catalog behind these questions: [docs/method/shadow-properties.md](../.
 | Where does a mistake in one step become the input of the next with no check in between? | an entry-control variant on the next step |
 | Who actually reads the reports they get? | `journal.md` |
 | Could the person doing step X get the information they need without going through the system that records the work? | "ignorance as a design tool": propose routing the information through the record |
+| If a mod we built stopped working, would anything stop, or would nobody notice? | `journal.md`; a mod must stop the process when switched off |
 
 ## Closing a round
 

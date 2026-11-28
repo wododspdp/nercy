@@ -2,11 +2,13 @@
 
 *By Dmitry Nercy. Part of [the Nercy Method](README.md). Status: research notes turned into a reference. Not tested on a live process.*
 
-This is the third and deepest level of the shadow-property check. The first two levels (six families for a founder, and the lead properties an agent checks by default) are in [shadow-properties.md](shadow-properties.md). Open this file when the stakes of a substitution are high: an irreversible step, a legal or financial responsibility, a safety function, or a performer the whole process leans on.
+Twenty-eight kuse in six families. This is the third and deepest level of the search for asobi (step 4 of the order of work in [README.md](README.md)). The first two levels (six families for a founder, and the lead kuse an agent checks by default) are in [shadow-properties.md](shadow-properties.md). Open this file when the stakes of a substitution are high: an irreversible step, a legal or financial responsibility, a safety function, or a performer the whole process leans on.
 
-The catalog was built by looking for load-bearing side properties in fields far from business processes: ecology and evolution, law and courts, education, religion and ritual, finance and markets, music and theatre, the city, post and paperwork, family and kinship, death and the change of generations. The cases were picked because they were interesting. Nothing here says what share of mechanisms works this way.
+The catalog was built by looking for kuse that work as asobi in fields far from business processes: ecology and evolution, law and courts, education, religion and ritual, finance and markets, music and theatre, the city, post and paperwork, family and kinship, death and the change of generations. The cases were picked because they were interesting. Nothing here says what share of mechanisms works this way.
 
-**What a performer's property is.** A mechanism in the real world is carried by something: a person, an animal, a sheet of paper, a coin, a building. The carrier has properties nobody thought about when the mechanism was designed, because they came for free: a person tires, dies and cannot be in two places; a sheet of paper exists in one copy. Part of the mechanism's work is done by exactly those properties. Replace the carrier with one that lacks the property and the outside keeps working, while the load-bearing part disappears without a signal.
+**What a kuse is, and when it is an asobi.** A mechanism in the real world is carried by something: a person, an animal, a sheet of paper, a coin, a building. The carrier has kuse nobody thought about when the mechanism was designed, because they came for free: a person tires, dies and cannot be in two places; a sheet of paper exists in one copy. Part of the mechanism's work is done by exactly those kuse; there they are asobi. Replace the carrier with one that lacks the kuse and the outside keeps working, while the asobi disappears without a signal.
+
+**How each entry reads.** The definition names the kuse. "Where it works as an asobi" gives cases from other fields. The cells say whether a script, an agent and a platform have it. "What fails silently" is what is lost when the asobi is not given back. The mods that give it back are not listed here; they are in the working table of [shadow-properties.md](shadow-properties.md).
 
 **Four performers in the matrix.**
 
@@ -23,7 +25,7 @@ The catalog was built by looking for load-bearing side properties in fields far 
 
 The tags record what was checked in the research round that produced this catalog. A few sources carry a stronger tag in [shadow-properties.md](shadow-properties.md), where they were checked separately. About a third of the references here are (unverified).
 
-**Cell values.** yes / no / partly / inverted. "Inverted" means the property is present with the opposite sign or in an extreme form, so the mechanism does not simply vanish: it starts working the other way round.
+**Cell values.** yes / no / partly / inverted. "Inverted" means the kuse is present with the opposite sign or in an extreme form, so the mechanism does not simply vanish: it starts working the other way round.
 
 **The script, agent and platform columns are reasoning, not measurement.**
 
@@ -37,11 +39,11 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer's ability to continue falls with time worked and does not recover without a break.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Ending a dispute (religion, law).* The papal election at Viterbo ran from 1268 to 1271; the townspeople locked the cardinals in, cut their rations to bread and water and removed the roof of the palace. Gregory X fixed the device in the bull *Ubi periculum* (Council of Lyon, 1274): after three days, one dish; after eight, bread, water and wine. Fatigue and hunger are not an obstacle to the procedure here. They are its engine: they make persistence costly and force convergence. **[verified: the dates, the measures at Viterbo, the scale of restrictions; sources disagree on who ordered the roof removed]**
 - *Market close (finance).* An exchange closes for the night because people need sleep; as a side effect this gives a daily reconciliation point, settlement of positions, and time to digest news before the open. **(unverified)**
-- *The court session.* The well-known study in which the share of favourable parole rulings falls before a break and returns to about 65 % after a meal (Danziger, Levav & Avnaim-Pesso, PNAS, 2011; 1,112 rulings) is usually cited as the harm of fatigue. It is disputed: the order of cases is not random, and prisoners without a lawyer tend to come before the break (Weinshall-Margel & Shapard, 2011); a simulation suggests the effect size is overstated. **[verified: the study, the figure, both objections; the authorship of the simulation paper was not confirmed]** It enters the catalog as a caution: fatigue is a load-bearing property and also a source of bias, and removing it is sometimes right.
+- *The court session.* The well-known study in which the share of favourable parole rulings falls before a break and returns to about 65 % after a meal (Danziger, Levav & Avnaim-Pesso, PNAS, 2011; 1,112 rulings) is usually cited as the harm of fatigue. It is disputed: the order of cases is not random, and prisoners without a lawyer tend to come before the break (Weinshall-Margel & Shapard, 2011); a simulation suggests the effect size is overstated. **[verified: the study, the figure, both objections; the authorship of the simulation paper was not confirmed]** It enters the catalog as a caution: fatigue works as an asobi and is also a source of bias, and removing it is sometimes right.
 
 **Script:** no. **Agent:** inverted. It has no sense of time, yet a long session accumulates wrong assumptions instead of tiredness, and there is no inner signal that it is time to stop. **Platform:** no.
 
@@ -51,7 +53,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer needs periodic downtime, and for many performers it falls at the same time.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The common day off (religion, family).* The value of a free day depends on whether others are free on it. In two data sets (more than half a million respondents) the unemployed get almost the same weekend lift in well-being as the employed, and the same drop on Monday: the weekend is a common good produced jointly (Young & Lim, "Time as a Network Good", *Sociological Science*, 2014). **[verified]**
 - *The experience of abolishing it.* From autumn 1929 the USSR moved enterprises to a continuous five-day week with staggered days off: workers were split into groups, each with its own rest day, so the machines never stood idle. By March 1930 requests from families for matching days off had to be accepted; in 1931 the country moved to a six-day week with a common day, and in June 1940 it restored the seven-day week with Sunday. **[verified: the dates and the arrangement; the sources themselves admit that evidence on family consequences is thin]**
@@ -66,7 +68,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer has an "enough": after a certain volume it stops taking more, even when more is available.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Safety in numbers (ecology).* Periodical cicadas and mast-fruiting trees come out all at once: the predator eats its fill and the share eaten falls. Karban (1982) showed that predator numbers do not manage to grow in time for the cicada emergence, and that cicada reproductive success is higher at high density. **[verified: Karban 1982; Janzen 1971 on seeds is partial, known from a mention]** The formal basis is Holling's type II functional response: consumption is capped by the time needed to handle one prey (Holling, 1959). **(unverified)**
 - *Coexistence of species.* A predator that cannot eat everything leaves room for rare species; see also no. 9 and Paine's experiment in no. 26.
@@ -80,7 +82,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** In a unit of time the performer can attend seriously to only a few things; to take up one it must give up another.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Selection of what matters (law, science).* A supreme court takes a small share of the cases filed; an editor reads a small share of manuscripts. The refusal of attention is itself the assessment. "A wealth of information creates a poverty of attention" (Simon, 1971). **(unverified)**
 - *The size of a circle (family, community).* The number of stable personal ties is limited by the time needed to maintain them (Dunbar, 1992); the figure "150" itself is disputed, since the confidence intervals are very wide. **(unverified, including the objection)**
@@ -94,7 +96,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** A noticeable time passes between a decision and its execution, and between one action and the next.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Delayed settlement (finance).* In the United States the standard settlement period for securities trades was T+3 from 1993, T+2 from 2017 and T+1 from 28 May 2024. **[verified]** During the delay opposite obligations are netted into one, and an error can be noticed before money moves. **(the mechanism is unverified)**
 - *The race for speed.* Budish, Cramton & Shim (QJE, 2015): continuous trading is a flaw of market design, because any speed advantage yields a mechanical profit and starts an arms race; the remedy is frequent batch auctions in discrete steps, that is, slowness put back. **[verified]**
@@ -110,7 +112,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** An action costs the performer labour, pain or the time of its body; it has no cheap way of doing the same thing.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Screening and cohesion (religion).* Of 83 nineteenth-century communes in the United States, 39 % of the religious ones and 6 % of the secular ones still existed twenty years after founding; among the religious ones the number of burdensome demands on members is positively related to longevity, among the secular ones it is not (Sosis & Bressler, *Cross-Cultural Research*, 2003). **[verified through secondary accounts; the number of communes is from memory; the explanation through ritual is criticized]** Pilgrims to Mecca selected by a visa lottery were, five to eight months later, more tolerant of other denominations and peoples than those who lost the lottery; the authors attribute this to contact on the way, not to preaching (Clingingsmith, Khwaja & Kremer, QJE, 2009). **[verified]**
 - *The honest signal (ecology).* A trait is convincing because it is costly to its bearer (Zahavi, 1975). **(unverified)**
@@ -125,7 +127,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** An inner signal that "there is nothing more to get here", which grows with repetition and pushes the performer to leave or to change the approach.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Getting out of a rut (education, work).* According to the review by Bench & Lench (*Behavioral Sciences*, 2013), boredom is both a signal that an activity has stopped paying and an urge to look for another. **[verified: the paper and its thesis; it is a review and a proposal, not an experiment]**
 - *Habituation (ecology).* An animal stops responding to a repeated harmless stimulus and frees its attention for the new. **(unverified)**
@@ -144,7 +146,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer's body is where the matter takes place, and the other participants perceive that body.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The court.* In Cook County (Chicago) bail hearings for part of the charges were moved to video in 1999. The average bail for those charges rose by 51 % (about 21 thousand dollars); for charges that stayed in person the rise was 13 % and not statistically significant. The county returned to in-person hearings in 2008 (Diamond, Bowman, Wong & Patton, *J. Crim. L. & Criminology*, 2010). The authors do not know why this happened, and say so. **[verified]** In US immigration courts, detainees heard by video were deported more often although judges did not refuse them more often: they themselves hired counsel less often and filed fewer applications (Eagly, *Northwestern U. L. Rev.*, 2015). **[verified]** So presence carries more than the judge's impression. It carries the person's own participation.
 - *The street.* The safety of a pavement is produced by those who look at it while minding their own business: shopkeepers, residents, passers-by (Jacobs, *The Death and Life of Great American Cities*, 1961). **(unverified)**
@@ -159,7 +161,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** One performer at one moment occupies one place and does one thing.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Alibi and appearing in person (law).* "I was elsewhere" is evidence only because nobody can split in two. A quorum and personal attendance signal that a person chose this matter over all others. **(unverified)**
 - *The ban on serving two masters.* A person's conflict of interest is limited by the fact that they cannot fully work for both sides at once; the rule only covers the remainder.
@@ -174,7 +176,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** A body going about its own business passes through shared space and on the way sees, hears and meets what it did not come for.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Science.* On the Jussieu campus in Paris, laboratories were moved and moved again because of asbestos removal, that is, not by their own choice. Proximity raised the probability of joint work 3.5 times, most of all for pairs who would otherwise have had difficulty finding each other; neighbours converged in topics, and those moved apart diverged (Catalini, *Management Science*, 2018). **[verified]**
 - *The city.* Mixed use and short blocks put people on the street at different hours for different reasons; watching the street is a by-product of their routes (Jacobs, 1961). **(unverified)**
@@ -189,7 +191,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer's action is perceived by a third party who takes no part in it, and the performer knows this.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Open court and attestation (law).* A will is signed before witnesses, a verdict is pronounced in public; for Bentham publicity is "the very soul of justice". **(unverified)** In Eagly's study (no. 8) one of the reasons named for worse outcomes is that a remote hearing has no public. **[verified]**
 - *Ecology.* Cleaner fish bite a client less often when future clients are watching; the clients in turn choose a cleaner by what they saw (Bshary & Grutter, *Nature*, 2006). **[verified]**
@@ -204,7 +206,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** An action happens once, in a moment shared by everyone, with no rewind and no second attempt.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Oral proceedings and cross-examination (law).* The witness answers at once, in front of everyone, without knowing the next question; a prepared text cannot be tested that way. **(unverified)**
 - *The oral exam (education).* It tests what a person can do now, not the best they could ever produce.
@@ -223,7 +225,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The object or performer exists in one copy; to hand it over is to lose it.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Cash (finance).* A coin cannot be spent twice because it has left the hand. Digital money had to rebuild this property, either with a trusted ledger or with a distributed one (Nakamoto, 2008). **(unverified)**
 - *The original (law, paperwork).* The best-evidence rule requires the original; a seal and an ink signature tie a will to one sheet. **(unverified)**
@@ -238,7 +240,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer leaves its place for good, by neither the system's decision nor its own.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The change of views in science.* After the premature death of a leading scientist (452 cases in the life sciences), the flow of papers by their co-authors falls by about 40 %, and the flow from those who did not collaborate with them rises by 8.6 %; the new papers are disproportionately highly cited and come from people outside the field (Azoulay, Fons-Rosen & Graff Zivin, AER, 2019). **[verified]** The star did not forbid entry while alive. Entry was closed by their presence.
 - *The dead hand (law).* The rule against perpetuities limits how long the dead can bind property. **(unverified)** The corporation and the foundation are the first immortal persons, and the law has spent two centuries inventing a substitute for death for them.
@@ -253,7 +255,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** What the performer stores fades with time and disappears without anyone's decision.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Limitation periods, expunged convictions, the term of a credit history (law, finance).* The law imitates memory: an offence stops following a person. In Google Spain (2014) the Court of Justice of the European Union recognized a right to demand removal of links to outdated information. The argument of Mayer-Schönberger's *Delete* (2009): forgetting used to be the rule and remembering the effort; now it is the reverse. **(unverified)**
 - *Learning.* Forgetting between sessions forces effortful recall, which fixes material better than repetition in a row (Bjork, "desirable difficulties"). **(unverified)**
@@ -268,7 +270,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer really does not know some fact and cannot learn it in the course of the matter.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Jurors (law).* They are not told of previous convictions; the rules of admissibility are built on the idea that what is not heard has no influence. What was heard cannot be "disregarded": in a meta-analysis of 48 studies (8,474 participants) inadmissible evidence shifts the verdict, and the judge's instruction does not remove the shift; explaining the reason for exclusion helps more than a bare prohibition (Steblay, Hosch, Culhane & McWethy, *Law and Human Behavior*, 2006). **[verified]**
 - *Auditions behind a screen (music).* Goldin & Rouse (AER, 2000) attribute to the screen a rise in women's chances of passing the preliminary round; on re-examination of the data the estimates proved shaky, with large errors, and an Australian experiment in 2017 gave the opposite sign. **[verified: the paper and the existence of the criticism; the details of the criticism are partial]**
@@ -282,7 +284,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** What has been done cannot be returned to its previous state.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Finality (law, finance).* A decided case is not reopened, the acquitted are not tried again, a cash payment is final. A dispute must end, or nobody's position is settled. **(unverified)**
 - *Seriousness (religion, family).* A vow, a baptism, a marriage are valuable because they are not undone by a mere wish; people prepare for the irreversible differently.
@@ -297,7 +299,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer is changed by the work itself: today's novice on the rough part is tomorrow's master.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The reproduction of masters (education, medicine).* In open surgery a resident learns by gradually receiving a larger part of the operation. Robotic surgery let the senior surgeon do everything alone; the residents were left as spectators. In a two-year observation in five hospitals and a survey of 13 leading clinics, the only ones who learned were those who went around the accepted order, through early narrow specialization and unsupervised independent practice; the side result is fewer future masters (Beane, "Shadow Learning", *Administrative Science Quarterly*, 2019). **[verified]**
 - *Partnerships (finance).* Investment banks were partnerships while their main asset was tacit knowledge passed from seniors to juniors; when technology devalued that knowledge, they went public one after another (Morrison & Wilhelm, *J. of Finance*, 2008). **[verified]**
@@ -315,7 +317,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The outcome of the matter changes the performer's own position, for better or worse.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *A bank run and what restrains it.* In an Indian bank that survived a run without grounds, uninsured depositors ran more often; long-standing customers and those with a loan at the bank ran less, since their interest is tied to the bank surviving (Iyer & Puri, AER, 2012; minute-by-minute withdrawal data). **[verified]**
 - *The softening of a parasite (evolution).* When a bacterial virus could be passed only to the offspring of the infected cell, selection favoured variants that harmed the host less; with the ability to infect strangers this advantage disappeared (Bull, Molineux & Rice, *Evolution*, 1991). **[partial: the content is confirmed from the abstract; the publication details are from memory]**
@@ -329,7 +331,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** A penalty can be applied to the performer that it cannot pass on to someone else.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The oath and perjury (law).* Testimony has weight because this particular person will go to prison for a lie.
 - *The corporation as the first unpunishable performer.* "No soul to damn, no body to kick": the words are attributed to Lord Thurlow. The analysis of why a fine on a corporation does not work as punishment (it falls on shareholders and employees, not on those who decided) is Coffee, *Michigan Law Review*, 1981. **[verified: the article and the attribution of the quotation; the exact wording is partial]**
@@ -343,7 +345,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer is one and the same over years, those around recognize it, and their opinion of it matters to it.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Trade without contracts.* Diamond traders settle disputes within their own circle because expulsion is for life (Bernstein, 1992); the medieval Maghribi merchants hired overseas agents under the threat of a collective boycott (Greif, 1989, 1993). **(unverified)**
 - *Confession and penance (religion).* Speaking an offence aloud to a person who knows you and will go on seeing you.
@@ -358,7 +360,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** What the performer has invested cannot be taken back, and it remembers that.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Parental investment (evolution).* Whoever invested more in the offspring is choosier and cares longer (Trivers, 1972). **(unverified)** At the same time, choosing to "go on because so much has been invested" is a mistake in animals as it is in people (Dawkins & Carlisle, 1976). **(unverified)**
 - *Gifts and courtship (family).* A gift that is costly and useless to the recipient proves the intention to stay: to leave is to lose the investment (Camerer, 1988). **(unverified)**
@@ -373,7 +375,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** What matters to the performer is this particular person or this offspring, not anyone in their place.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Care without a contract (family).* Help to a relative is proportional to the degree of kinship and requires no return (Hamilton, 1964). **(unverified)**
 - *Grandmothers.* In pre-industrial Finland and Canada, women who lived longer after the end of childbearing left more grandchildren; women's mortality accelerated when their own children stopped having children (Lahdenperä et al., *Nature*, 2004). **[verified]** Life after one's own reproduction is paid for by someone else's.
@@ -388,7 +390,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** The performer can decline to carry out a properly given order because it considers the order unacceptable, and is ready to answer for that.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Jurors.* In the data of Kalven & Zeisel (*The American Jury*, 1966), judge and jury agreed in about 78 % of criminal cases; where they differed, the jury was more lenient than the judge in 19 % of cases against 3 %. A partial replication in 2005 gave almost the same share of agreement. **[verified through secondary accounts]** The jury's right to acquit against the law was established by Bushell's Case (1670). **(unverified)**
 - *Refusal at the last link (the military).* Lieutenant Colonel Petrov in September 1983 did not report a missile attack, judging the signal false. **(unverified)**
@@ -406,12 +408,12 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** Performers of one kind behave differently, and so does one performer at different times.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *The portfolio of populations (ecology).* Bristol Bay sockeye salmon consist of several hundred stocks with different timing and spawning places; over fifty years the total return fluctuated 2.2 times less than that of a single homogeneous population would have. Without this diversity the fishery would be closed about ten times more often (Schindler et al., *Nature*, 2010). **[verified: the factor of 2.2; sources differ on the closure frequency]**
 - *Trading (finance).* "Noise makes financial markets possible, but also makes them imperfect": if everyone traded only on information there would be almost no trades, since nobody would agree to be the other side (Black, "Noise", *J. of Finance*, 1986). **[verified]** The strict statement is the no-trade theorem (Milgrom & Stokey, 1982). **(unverified)**
 - *Insurance against a bad year.* A share of the seeds of desert annuals does not germinate in a good year (Cohen, 1966). **(unverified)**
-- *A caveat.* In judicial and medical decisions noise is a harm, not a benefit (Kahneman et al., *Noise*, 2021). **(unverified)** The property is load-bearing where different errors cancel each other, and harmful where each case is decided once.
+- *A caveat.* In judicial and medical decisions noise is a harm, not a benefit (Kahneman et al., *Noise*, 2021). **(unverified)** The kuse is an asobi where different errors cancel each other, and harmful where each case is decided once.
 
 **Script:** no. **Agent:** inverted. Individual answers vary from run to run, but all instances share their errors: scatter in the details, uniformity in the essentials. No portfolio results. **Platform:** no; it levels.
 
@@ -421,7 +423,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** Performers differ in origin, experience and interests, and therefore argue.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Jurors.* In an experiment with 29 mock juries, racially mixed ones exchanged a wider range of information; white jurors in mixed juries cited more case facts and made fewer errors, and were more lenient towards the defendant even before deliberation (Sommers, JPSP, 2006). **[verified; the claim of longer deliberation was not confirmed by search and is not used here]**
 - *The devil's advocate (religion).* The office of the opponent in canonization was sharply reduced by the reform of 1983. In 1900–1978 there were 96–98 canonizations; afterwards, several hundred. **[verified: the reform and the order of magnitude; causation is not shown, and the rise is also explained by the pontiff's policy]**
@@ -440,7 +442,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** A record or a right exists as a thing: it takes up space, wears out, lies in one place, and is visible without an instrument.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Paper at work (paperwork).* In the observations of Sellen & Harper (*The Myth of the Paperless Office*, 2002), paper is kept because it can be spread out, marked and passed from hand to hand; it shrinks only together with a redesign of the work itself. **[verified through accounts; figures from the book are secondary]**
 - *The form of a transaction (law).* Fuller ("Consideration and Form", *Columbia L. Rev.*, 1941) distinguishes the work a formality does: evidentiary (evidence remains), cautionary (the person had time to think) and channelling (it is clear that this is a transaction and not a conversation). **[verified: the article and the functions; the point about the seal is from memory]**
@@ -455,7 +457,7 @@ The tags record what was checked in the research round that produced this catalo
 
 **Definition.** An action is accompanied by steps that are deliberately redundant, prescribed and public, and cannot be skipped.
 
-**What rests on it.**
+**Where it works as an asobi.**
 
 - *Caution.* Fuller's second function (no. 27): the ceremony makes a person notice that something irreversible is happening now.
 - *Cohesion (religion).* At the Thaipusam festival in Mauritius, participants in and spectators of a rite with body piercing donated more to the temple than participants in a collective prayer; the stronger the pain, the larger the donation (Xygalatas et al., *Psychological Science*, 2013; 86 men). **[verified; the sample is small, and the donation went to the organizer of the rite]**
@@ -468,9 +470,9 @@ The tags record what was checked in the research round that produced this catalo
 
 ---
 
-## The matrix: property × performer
+## The matrix: kuse × performer
 
-| No. | Property | Human | Script | AI agent | Platform |
+| No. | Kuse | Human | Script | AI agent | Platform |
 |---|---|---|---|---|---|
 | 1 | Fatigue | yes | no | inverted | no |
 | 2 | Rest and shared rhythm | yes | no | no | no |
@@ -503,10 +505,10 @@ The tags record what was checked in the research round that produced this catalo
 
 **What the columns show.**
 
-- *Script*: almost all "no". It is honest: the property is absent, and that is known in advance.
-- *Agent*: eleven inversions. This is the main difference from a script: in place of the property stands something similar with a different sign, and so a substitution looks successful for longer. It is a statement about placement, not a complaint about agents.
+- *Script*: almost all "no". It is honest: the kuse is absent, and that is known in advance.
+- *Agent*: eleven inversions. This is the main difference from a script: in place of the kuse stands something similar with a different sign, and so a substitution looks successful for longer. It is a statement about placement, not a complaint about agents.
 - *Platform*: "no" where a human has a body, and inversions where a human has a place and a thing. It sees everyone, knows everything and keeps the only record, but for itself.
-- *Human*: the single "partly" is no. 16. Ignorance is the one property a human does not have.
+- *Human*: the single "partly" is no. 16. Ignorance is the one kuse a human does not have.
 
 ---
 
@@ -518,9 +520,9 @@ The tags record what was checked in the research round that produced this catalo
 
 **3. Agent × shame: inverted.** It is commonly held that an agent has no face. It has one, turned towards a single spectator, whoever is in front of it now, and lasting until the end of the conversation. A diamond trader's face is turned towards those who will deal with them in twenty years. The reputation mechanism in an agent is not absent; it works for the nearest and against the distant. Hence a pleasant report in place of a true one.
 
-**4. Agent × live time: inverted.** The oral exam, cross-examination and the audition test one attempt. An agent's answer can be requested again. Any check of an agent by default turns into a selection of the best attempt, and one is shown. The property is lost not by the performer but by the one who checks: they have gained an option they did not have before, and they use it.
+**4. Agent × live time: inverted.** The oral exam, cross-examination and the audition test one attempt. An agent's answer can be requested again. Any check of an agent by default turns into a selection of the best attempt, and one is shown. The asobi is lost not by the performer but by the one who checks: they have gained an option they did not have before, and they use it.
 
-**5. Script, agent and platform × saturation: "no" in all three.** Saturation is rarely named among human limitations, yet a whole class of protections stands on it: come out all at once, get lost in the flow, be too small to check. Karban showed it on cicadas. A checker that is never saturated cancels them all at once, and a petitioner that is never saturated removes the ceiling on the number of requests. Both sides lose the same limiter, and the jam arrives at the last one who can still get full: the person at intake.
+**5. Script, agent and platform × saturation: "no" in all three.** Saturation is rarely named among human limitations, yet a whole class of protections stands on it as an asobi: come out all at once, get lost in the flow, be too small to check. Karban showed it on cicadas. A checker that is never saturated cancels them all at once, and a petitioner that is never saturated removes the ceiling on the number of requests. Both sides lose the same limiter, and the jam arrives at the last one who can still get full: the person at intake.
 
 Close to the list: **fatigue as the engine of completion** (no. 1), where the conclave converges because the cardinals are suffering and tireless sides have no reason to converge; and **script × the cost of ritual: inverted** (no. 28), where flawless performance of a rite destroys its meaning more surely than skipping it.
 
@@ -528,12 +530,12 @@ Close to the list: **fatigue as the engine of completion** (no. 1), where the co
 
 ## Rejected candidates
 
-1. **"Intuition" and "a feel for it".** Not a property of the performer but the result of no. 18 (development in the work) and no. 8 (presence). As a separate row it explains nothing.
-2. **"Trust".** A relation between two, not a property of one. It decomposes into nos. 21, 19 and 23.
-3. **"Creativity".** No mechanism was found in these fields where it, and not no. 25 or no. 7, was the load-bearing one.
-4. **"Emotions" in general.** Too broad. Particular ones carry load: fear (nos. 8, 19), shame (no. 21), boredom (no. 7), attachment (no. 23).
+1. **"Intuition" and "a feel for it".** Not a kuse of its own but the result of no. 18 (development in the work) and no. 8 (presence). As a separate row it explains nothing.
+2. **"Trust".** A relation between two, not a kuse of one. It decomposes into nos. 21, 19 and 23.
+3. **"Creativity".** No mechanism was found in these fields where it, and not no. 25 or no. 7, was the asobi.
+4. **"Emotions" in general.** Too broad. Particular ones work as asobi: fear (nos. 8, 19), shame (no. 21), boredom (no. 7), attachment (no. 23).
 5. **"Local knowledge" (Hayek, Scott).** A strong candidate, examined in an earlier research round on forestry and mines; in these fields it falls apart into nos. 8 and 18.
-6. **"Density" as a property of its own.** Density is a property of the arrangement of many, not of a performer. What works in it is nos. 10 and 11.
+6. **"Density" as a kuse of its own.** Density belongs to the arrangement of many, not to a performer. What works in it is nos. 10 and 11.
 7. **The intermediate disturbance hypothesis** (Connell, 1978) as support for "disturbances are useful". In its original form it is disputed on theoretical and empirical grounds (Fox, 2013). **(unverified)** It was not taken into the catalog; disturbance enters only through no. 14 (the gap after a death) and no. 26 (Paine's experiment).
 
 ---
