@@ -305,6 +305,13 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'agent-fit', path: '.result.steps[].agent.overproduction[].capacityRatio', kind: 'part', why: 'отношение мощности агента к мощности согласующего — оба числа рядом (agentCapacity с вилкой, approverCapacity с источником)' },
   { cmd: 'agent-fit', path: '.result.steps[].agent.overproduction[].returnShare', kind: 'input', why: 'доля возвратов от согласующего — доля ребра модели' },
   { cmd: 'agent-fit', path: '.result.steps[].agent.overproduction[].wipLimit.cap', kind: 'input', why: 'лимит WIP — порог конфига × людей на шаге' },
+  // ops next: the completeness score is a documented formula over marks/counts of the model (docs/agent/next.md), not an estimate;
+  // the numbers of sticksOut are copied from agent-fit in the provNum form (value + ci | point + source) — covered by the form
+  { cmd: 'next', path: '.result.completeness.score', kind: 'input', why: 'полнота — формула docs/agent/next.md по меткам и счётам модели (не оценка)' },
+  { cmd: 'next', path: '.result.completeness.parts[].score', kind: 'input', why: 'балл части — 100 × среднее проверок (формула docs/agent/next.md)' },
+  { cmd: 'next', path: '.result.completeness.parts[].weight', kind: 'input', why: 'вес части — правило методики (NEXT_WEIGHTS), печатается в выводе' },
+  { cmd: 'next', path: '.result.completeness.parts[].checks[].score', kind: 'input', why: 'балл проверки — доля шагов/чисел, прошедших правило (формула docs/agent/next.md)' },
+  { cmd: 'next', path: '.result.missing[].valueOfInformation.*', kind: 'gap', why: 'EVPPI и доля переключения из readiness --voi — без интервала по шуму прогона (как у voi)', b: VOI_CI, only: ['.result.missing[].valueOfInformation.evppi', '.result.missing[].valueOfInformation.evppiRel', '.result.missing[].valueOfInformation.switchShare'] },
   // ops search: the variants screen — the CI of the difference diffLo/diffHi; the variant's mean without its own CI (as in compare)
   { cmd: 'search', path: '.result.gate.threshold.*', kind: 'input', why: 'порог гейта рекомендаций (contract/search-gate.json) — правило' },
   { cmd: 'search', path: '.result.screen.seed', kind: 'input', why: 'сид' },
