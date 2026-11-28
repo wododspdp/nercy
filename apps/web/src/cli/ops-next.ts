@@ -89,12 +89,19 @@ export function resolveTarget(target: string): { file: string; workspace: string
 
 function packageView(text: string): NextPackageView | null {
   try {
-    const raw = JSON.parse(text) as { kind?: unknown; model?: { timeUnit?: unknown }; parameters?: unknown; informalPaths?: unknown };
+    const raw = JSON.parse(text) as { kind?: unknown; model?: { timeUnit?: unknown }; parameters?: unknown; informalPaths?: unknown; assumptions?: unknown };
     if (raw.kind !== 'ops-architect/model-package') return null;
+    const informal = Array.isArray(raw.informalPaths) ? (raw.informalPaths as Array<{ id?: unknown; description?: unknown; decision?: unknown }>) : [];
+    const assumptions = Array.isArray(raw.assumptions) ? (raw.assumptions as Array<{ id?: unknown; paths?: unknown; origin?: unknown }>) : [];
     return {
       timeUnit: typeof raw.model?.timeUnit === 'string' ? raw.model.timeUnit : null,
       parameters: (raw.parameters !== null && typeof raw.parameters === 'object' ? raw.parameters : {}) as NextPackageView['parameters'],
-      informalPaths: Array.isArray(raw.informalPaths) ? raw.informalPaths.length : 0,
+      informalPaths: informal.length,
+      informal: informal.map((p) => ({ id: String(p?.id ?? ''), description: typeof p?.description === 'string' ? p.description : '', decision: typeof p?.decision === 'string' ? p.decision : '' })),
+      assumptions: assumptions.map((a) => ({
+        id: String(a?.id ?? ''), paths: Array.isArray(a?.paths) ? (a.paths as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+        ...(typeof a?.origin === 'string' ? { origin: a.origin } : {}),
+      })),
     };
   } catch { return null; }
 }

@@ -87,6 +87,10 @@ const net = {
   },
 };
 
+// Every step of this support line is information work (tickets, messages, documents): stated, so that ops agent-fit may
+// call a step an agent candidate (without agentFit.physical or inputKind it does not — contract/dictionary.md «Agent fit»).
+for (const s of net.stations) s.agentFit = { physical: false };
+
 // Number-origin tags. model.json — AS IS: everything is an assumption of the case author with ranges (the case is synthetic).
 // model-measured.json — a DEMONSTRATION of the gate: "what happens once four steps and the flow are read off the ticket system" (the same numbers,
 // tagged "measured"); complaint handling stays an assumption — it runs over phone and e-mail, there is no journal.

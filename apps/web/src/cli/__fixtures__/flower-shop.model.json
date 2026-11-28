@@ -1,0 +1,2695 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "workspace",
+    "title": "Petal & Co",
+    "createdAt": "2026-11-28T00:39:51.954Z",
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 0.963,
+      "cv": 1,
+      "route": "reply",
+      "classes": [
+        {
+          "id": "standard",
+          "share": 0.6915887850467289,
+          "priority": 2,
+          "profile": {
+            "kind": "piecewise",
+            "steps": [
+              {
+                "until": 1,
+                "rate": 0
+              },
+              {
+                "until": 2,
+                "rate": 0
+              },
+              {
+                "until": 3,
+                "rate": 0
+              },
+              {
+                "until": 4,
+                "rate": 0
+              },
+              {
+                "until": 5,
+                "rate": 0
+              },
+              {
+                "until": 6,
+                "rate": 0
+              },
+              {
+                "until": 7,
+                "rate": 0
+              },
+              {
+                "until": 8,
+                "rate": 0
+              },
+              {
+                "until": 9,
+                "rate": 0
+              },
+              {
+                "until": 10,
+                "rate": 1.463414634175428
+              },
+              {
+                "until": 11,
+                "rate": 2
+              },
+              {
+                "until": 12,
+                "rate": 2
+              },
+              {
+                "until": 13,
+                "rate": 3
+              },
+              {
+                "until": 14,
+                "rate": 1
+              },
+              {
+                "until": 15,
+                "rate": 1
+              },
+              {
+                "until": 16,
+                "rate": 2.5
+              },
+              {
+                "until": 17,
+                "rate": 1
+              },
+              {
+                "until": 18,
+                "rate": 2
+              },
+              {
+                "until": 19,
+                "rate": 2.5
+              },
+              {
+                "until": 20,
+                "rate": 0
+              },
+              {
+                "until": 21,
+                "rate": 0
+              },
+              {
+                "until": 22,
+                "rate": 0
+              },
+              {
+                "until": 23,
+                "rate": 0
+              },
+              {
+                "until": 24,
+                "rate": 0
+              },
+              {
+                "until": 25,
+                "rate": 0
+              },
+              {
+                "until": 26,
+                "rate": 0
+              },
+              {
+                "until": 27,
+                "rate": 0
+              },
+              {
+                "until": 28,
+                "rate": 0
+              },
+              {
+                "until": 29,
+                "rate": 0
+              },
+              {
+                "until": 30,
+                "rate": 0
+              },
+              {
+                "until": 31,
+                "rate": 0
+              },
+              {
+                "until": 32,
+                "rate": 0
+              },
+              {
+                "until": 33,
+                "rate": 0
+              },
+              {
+                "until": 34,
+                "rate": 2
+              },
+              {
+                "until": 35,
+                "rate": 1
+              },
+              {
+                "until": 36,
+                "rate": 2.5
+              },
+              {
+                "until": 37,
+                "rate": 1.5
+              },
+              {
+                "until": 38,
+                "rate": 4
+              },
+              {
+                "until": 39,
+                "rate": 2
+              },
+              {
+                "until": 40,
+                "rate": 1
+              },
+              {
+                "until": 41,
+                "rate": 3
+              },
+              {
+                "until": 42,
+                "rate": 2
+              },
+              {
+                "until": 43,
+                "rate": 0.5
+              },
+              {
+                "until": 44,
+                "rate": 0
+              },
+              {
+                "until": 45,
+                "rate": 0
+              },
+              {
+                "until": 46,
+                "rate": 0
+              },
+              {
+                "until": 47,
+                "rate": 0
+              },
+              {
+                "until": 48,
+                "rate": 0
+              },
+              {
+                "until": 49,
+                "rate": 0
+              },
+              {
+                "until": 50,
+                "rate": 0
+              },
+              {
+                "until": 51,
+                "rate": 0
+              },
+              {
+                "until": 52,
+                "rate": 0
+              },
+              {
+                "until": 53,
+                "rate": 0
+              },
+              {
+                "until": 54,
+                "rate": 0
+              },
+              {
+                "until": 55,
+                "rate": 0
+              },
+              {
+                "until": 56,
+                "rate": 0
+              },
+              {
+                "until": 57,
+                "rate": 0
+              },
+              {
+                "until": 58,
+                "rate": 3
+              },
+              {
+                "until": 59,
+                "rate": 2
+              },
+              {
+                "until": 60,
+                "rate": 0
+              },
+              {
+                "until": 61,
+                "rate": 1
+              },
+              {
+                "until": 62,
+                "rate": 2
+              },
+              {
+                "until": 63,
+                "rate": 1
+              },
+              {
+                "until": 64,
+                "rate": 0
+              },
+              {
+                "until": 65,
+                "rate": 1
+              },
+              {
+                "until": 66,
+                "rate": 0
+              },
+              {
+                "until": 67,
+                "rate": 2
+              },
+              {
+                "until": 68,
+                "rate": 0
+              },
+              {
+                "until": 69,
+                "rate": 0
+              },
+              {
+                "until": 70,
+                "rate": 0
+              },
+              {
+                "until": 71,
+                "rate": 0
+              },
+              {
+                "until": 72,
+                "rate": 0
+              },
+              {
+                "until": 73,
+                "rate": 0
+              },
+              {
+                "until": 74,
+                "rate": 0
+              },
+              {
+                "until": 75,
+                "rate": 0
+              },
+              {
+                "until": 76,
+                "rate": 0
+              },
+              {
+                "until": 77,
+                "rate": 0
+              },
+              {
+                "until": 78,
+                "rate": 0
+              },
+              {
+                "until": 79,
+                "rate": 0
+              },
+              {
+                "until": 80,
+                "rate": 0
+              },
+              {
+                "until": 81,
+                "rate": 0
+              },
+              {
+                "until": 82,
+                "rate": 1
+              },
+              {
+                "until": 83,
+                "rate": 4
+              },
+              {
+                "until": 84,
+                "rate": 1
+              },
+              {
+                "until": 85,
+                "rate": 1
+              },
+              {
+                "until": 86,
+                "rate": 0
+              },
+              {
+                "until": 87,
+                "rate": 1
+              },
+              {
+                "until": 88,
+                "rate": 4
+              },
+              {
+                "until": 89,
+                "rate": 2
+              },
+              {
+                "until": 90,
+                "rate": 3
+              },
+              {
+                "until": 91,
+                "rate": 1
+              },
+              {
+                "until": 92,
+                "rate": 0
+              },
+              {
+                "until": 93,
+                "rate": 0
+              },
+              {
+                "until": 94,
+                "rate": 0
+              },
+              {
+                "until": 95,
+                "rate": 0
+              },
+              {
+                "until": 96,
+                "rate": 0
+              },
+              {
+                "until": 97,
+                "rate": 0
+              },
+              {
+                "until": 98,
+                "rate": 0
+              },
+              {
+                "until": 99,
+                "rate": 0
+              },
+              {
+                "until": 100,
+                "rate": 0
+              },
+              {
+                "until": 101,
+                "rate": 0
+              },
+              {
+                "until": 102,
+                "rate": 0
+              },
+              {
+                "until": 103,
+                "rate": 0
+              },
+              {
+                "until": 104,
+                "rate": 0
+              },
+              {
+                "until": 105,
+                "rate": 0
+              },
+              {
+                "until": 106,
+                "rate": 4
+              },
+              {
+                "until": 107,
+                "rate": 3
+              },
+              {
+                "until": 108,
+                "rate": 3
+              },
+              {
+                "until": 109,
+                "rate": 1
+              },
+              {
+                "until": 110,
+                "rate": 2
+              },
+              {
+                "until": 111,
+                "rate": 4
+              },
+              {
+                "until": 112,
+                "rate": 2
+              },
+              {
+                "until": 113,
+                "rate": 3
+              },
+              {
+                "until": 114,
+                "rate": 2
+              },
+              {
+                "until": 115,
+                "rate": 1
+              },
+              {
+                "until": 116,
+                "rate": 0
+              },
+              {
+                "until": 117,
+                "rate": 0
+              },
+              {
+                "until": 118,
+                "rate": 0
+              },
+              {
+                "until": 119,
+                "rate": 0
+              },
+              {
+                "until": 120,
+                "rate": 0
+              },
+              {
+                "until": 121,
+                "rate": 0
+              },
+              {
+                "until": 122,
+                "rate": 0
+              },
+              {
+                "until": 123,
+                "rate": 0
+              },
+              {
+                "until": 124,
+                "rate": 0
+              },
+              {
+                "until": 125,
+                "rate": 0
+              },
+              {
+                "until": 126,
+                "rate": 0
+              },
+              {
+                "until": 127,
+                "rate": 0
+              },
+              {
+                "until": 128,
+                "rate": 0
+              },
+              {
+                "until": 129,
+                "rate": 0
+              },
+              {
+                "until": 130,
+                "rate": 1
+              },
+              {
+                "until": 131,
+                "rate": 1
+              },
+              {
+                "until": 132,
+                "rate": 1
+              },
+              {
+                "until": 133,
+                "rate": 2
+              },
+              {
+                "until": 134,
+                "rate": 1
+              },
+              {
+                "until": 135,
+                "rate": 1
+              },
+              {
+                "until": 136,
+                "rate": 4
+              },
+              {
+                "until": 137,
+                "rate": 3
+              },
+              {
+                "until": 138,
+                "rate": 1
+              },
+              {
+                "until": 139,
+                "rate": 3
+              },
+              {
+                "until": 140,
+                "rate": 0
+              },
+              {
+                "until": 141,
+                "rate": 0
+              },
+              {
+                "until": 142,
+                "rate": 0
+              },
+              {
+                "until": 143,
+                "rate": 0
+              },
+              {
+                "until": 144,
+                "rate": 0
+              },
+              {
+                "until": 145,
+                "rate": 0
+              },
+              {
+                "until": 146,
+                "rate": 0
+              },
+              {
+                "until": 147,
+                "rate": 0
+              },
+              {
+                "until": 148,
+                "rate": 0
+              },
+              {
+                "until": 149,
+                "rate": 0
+              },
+              {
+                "until": 150,
+                "rate": 0
+              },
+              {
+                "until": 151,
+                "rate": 0
+              },
+              {
+                "until": 152,
+                "rate": 0
+              },
+              {
+                "until": 153,
+                "rate": 0
+              },
+              {
+                "until": 154,
+                "rate": 0
+              },
+              {
+                "until": 155,
+                "rate": 0
+              },
+              {
+                "until": 156,
+                "rate": 0
+              },
+              {
+                "until": 157,
+                "rate": 0
+              },
+              {
+                "until": 158,
+                "rate": 0
+              },
+              {
+                "until": 159,
+                "rate": 0
+              },
+              {
+                "until": 160,
+                "rate": 0
+              },
+              {
+                "until": 161,
+                "rate": 0
+              },
+              {
+                "until": 162,
+                "rate": 0
+              },
+              {
+                "until": 163,
+                "rate": 0
+              },
+              {
+                "until": 164,
+                "rate": 0
+              },
+              {
+                "until": 165,
+                "rate": 0
+              },
+              {
+                "until": 166,
+                "rate": 0
+              },
+              {
+                "until": 167,
+                "rate": 0
+              },
+              {
+                "until": 168,
+                "rate": 0
+              }
+            ],
+            "after": "repeat"
+          }
+        },
+        {
+          "id": "vip",
+          "share": 0.08878504672897196,
+          "priority": 1,
+          "profile": {
+            "kind": "piecewise",
+            "steps": [
+              {
+                "until": 1,
+                "rate": 0
+              },
+              {
+                "until": 2,
+                "rate": 0
+              },
+              {
+                "until": 3,
+                "rate": 0
+              },
+              {
+                "until": 4,
+                "rate": 0
+              },
+              {
+                "until": 5,
+                "rate": 0
+              },
+              {
+                "until": 6,
+                "rate": 0
+              },
+              {
+                "until": 7,
+                "rate": 0
+              },
+              {
+                "until": 8,
+                "rate": 0
+              },
+              {
+                "until": 9,
+                "rate": 0
+              },
+              {
+                "until": 10,
+                "rate": 0
+              },
+              {
+                "until": 11,
+                "rate": 0
+              },
+              {
+                "until": 12,
+                "rate": 0
+              },
+              {
+                "until": 13,
+                "rate": 0
+              },
+              {
+                "until": 14,
+                "rate": 1
+              },
+              {
+                "until": 15,
+                "rate": 0
+              },
+              {
+                "until": 16,
+                "rate": 0.5
+              },
+              {
+                "until": 17,
+                "rate": 1
+              },
+              {
+                "until": 18,
+                "rate": 0.5
+              },
+              {
+                "until": 19,
+                "rate": 0
+              },
+              {
+                "until": 20,
+                "rate": 0
+              },
+              {
+                "until": 21,
+                "rate": 0
+              },
+              {
+                "until": 22,
+                "rate": 0
+              },
+              {
+                "until": 23,
+                "rate": 0
+              },
+              {
+                "until": 24,
+                "rate": 0
+              },
+              {
+                "until": 25,
+                "rate": 0
+              },
+              {
+                "until": 26,
+                "rate": 0
+              },
+              {
+                "until": 27,
+                "rate": 0
+              },
+              {
+                "until": 28,
+                "rate": 0
+              },
+              {
+                "until": 29,
+                "rate": 0
+              },
+              {
+                "until": 30,
+                "rate": 0
+              },
+              {
+                "until": 31,
+                "rate": 0
+              },
+              {
+                "until": 32,
+                "rate": 0
+              },
+              {
+                "until": 33,
+                "rate": 0
+              },
+              {
+                "until": 34,
+                "rate": 0.5
+              },
+              {
+                "until": 35,
+                "rate": 0
+              },
+              {
+                "until": 36,
+                "rate": 0.5
+              },
+              {
+                "until": 37,
+                "rate": 0.5
+              },
+              {
+                "until": 38,
+                "rate": 0.5
+              },
+              {
+                "until": 39,
+                "rate": 0
+              },
+              {
+                "until": 40,
+                "rate": 0
+              },
+              {
+                "until": 41,
+                "rate": 0.5
+              },
+              {
+                "until": 42,
+                "rate": 0
+              },
+              {
+                "until": 43,
+                "rate": 0
+              },
+              {
+                "until": 44,
+                "rate": 0
+              },
+              {
+                "until": 45,
+                "rate": 0
+              },
+              {
+                "until": 46,
+                "rate": 0
+              },
+              {
+                "until": 47,
+                "rate": 0
+              },
+              {
+                "until": 48,
+                "rate": 0
+              },
+              {
+                "until": 49,
+                "rate": 0
+              },
+              {
+                "until": 50,
+                "rate": 0
+              },
+              {
+                "until": 51,
+                "rate": 0
+              },
+              {
+                "until": 52,
+                "rate": 0
+              },
+              {
+                "until": 53,
+                "rate": 0
+              },
+              {
+                "until": 54,
+                "rate": 0
+              },
+              {
+                "until": 55,
+                "rate": 0
+              },
+              {
+                "until": 56,
+                "rate": 0
+              },
+              {
+                "until": 57,
+                "rate": 0
+              },
+              {
+                "until": 58,
+                "rate": 0
+              },
+              {
+                "until": 59,
+                "rate": 0
+              },
+              {
+                "until": 60,
+                "rate": 0
+              },
+              {
+                "until": 61,
+                "rate": 0
+              },
+              {
+                "until": 62,
+                "rate": 0
+              },
+              {
+                "until": 63,
+                "rate": 0
+              },
+              {
+                "until": 64,
+                "rate": 0
+              },
+              {
+                "until": 65,
+                "rate": 1
+              },
+              {
+                "until": 66,
+                "rate": 0
+              },
+              {
+                "until": 67,
+                "rate": 1
+              },
+              {
+                "until": 68,
+                "rate": 0
+              },
+              {
+                "until": 69,
+                "rate": 0
+              },
+              {
+                "until": 70,
+                "rate": 0
+              },
+              {
+                "until": 71,
+                "rate": 0
+              },
+              {
+                "until": 72,
+                "rate": 0
+              },
+              {
+                "until": 73,
+                "rate": 0
+              },
+              {
+                "until": 74,
+                "rate": 0
+              },
+              {
+                "until": 75,
+                "rate": 0
+              },
+              {
+                "until": 76,
+                "rate": 0
+              },
+              {
+                "until": 77,
+                "rate": 0
+              },
+              {
+                "until": 78,
+                "rate": 0
+              },
+              {
+                "until": 79,
+                "rate": 0
+              },
+              {
+                "until": 80,
+                "rate": 0
+              },
+              {
+                "until": 81,
+                "rate": 0
+              },
+              {
+                "until": 82,
+                "rate": 0
+              },
+              {
+                "until": 83,
+                "rate": 0
+              },
+              {
+                "until": 84,
+                "rate": 0
+              },
+              {
+                "until": 85,
+                "rate": 0
+              },
+              {
+                "until": 86,
+                "rate": 0
+              },
+              {
+                "until": 87,
+                "rate": 0
+              },
+              {
+                "until": 88,
+                "rate": 0
+              },
+              {
+                "until": 89,
+                "rate": 0
+              },
+              {
+                "until": 90,
+                "rate": 0
+              },
+              {
+                "until": 91,
+                "rate": 0
+              },
+              {
+                "until": 92,
+                "rate": 0
+              },
+              {
+                "until": 93,
+                "rate": 0
+              },
+              {
+                "until": 94,
+                "rate": 0
+              },
+              {
+                "until": 95,
+                "rate": 0
+              },
+              {
+                "until": 96,
+                "rate": 0
+              },
+              {
+                "until": 97,
+                "rate": 0
+              },
+              {
+                "until": 98,
+                "rate": 0
+              },
+              {
+                "until": 99,
+                "rate": 0
+              },
+              {
+                "until": 100,
+                "rate": 0
+              },
+              {
+                "until": 101,
+                "rate": 0
+              },
+              {
+                "until": 102,
+                "rate": 0
+              },
+              {
+                "until": 103,
+                "rate": 0
+              },
+              {
+                "until": 104,
+                "rate": 0
+              },
+              {
+                "until": 105,
+                "rate": 0
+              },
+              {
+                "until": 106,
+                "rate": 0
+              },
+              {
+                "until": 107,
+                "rate": 0
+              },
+              {
+                "until": 108,
+                "rate": 2
+              },
+              {
+                "until": 109,
+                "rate": 2
+              },
+              {
+                "until": 110,
+                "rate": 0
+              },
+              {
+                "until": 111,
+                "rate": 0
+              },
+              {
+                "until": 112,
+                "rate": 1
+              },
+              {
+                "until": 113,
+                "rate": 0
+              },
+              {
+                "until": 114,
+                "rate": 1
+              },
+              {
+                "until": 115,
+                "rate": 0
+              },
+              {
+                "until": 116,
+                "rate": 0
+              },
+              {
+                "until": 117,
+                "rate": 0
+              },
+              {
+                "until": 118,
+                "rate": 0
+              },
+              {
+                "until": 119,
+                "rate": 0
+              },
+              {
+                "until": 120,
+                "rate": 0
+              },
+              {
+                "until": 121,
+                "rate": 0
+              },
+              {
+                "until": 122,
+                "rate": 0
+              },
+              {
+                "until": 123,
+                "rate": 0
+              },
+              {
+                "until": 124,
+                "rate": 0
+              },
+              {
+                "until": 125,
+                "rate": 0
+              },
+              {
+                "until": 126,
+                "rate": 0
+              },
+              {
+                "until": 127,
+                "rate": 0
+              },
+              {
+                "until": 128,
+                "rate": 0
+              },
+              {
+                "until": 129,
+                "rate": 0
+              },
+              {
+                "until": 130,
+                "rate": 0
+              },
+              {
+                "until": 131,
+                "rate": 0
+              },
+              {
+                "until": 132,
+                "rate": 0
+              },
+              {
+                "until": 133,
+                "rate": 0
+              },
+              {
+                "until": 134,
+                "rate": 0
+              },
+              {
+                "until": 135,
+                "rate": 0
+              },
+              {
+                "until": 136,
+                "rate": 0
+              },
+              {
+                "until": 137,
+                "rate": 0
+              },
+              {
+                "until": 138,
+                "rate": 0
+              },
+              {
+                "until": 139,
+                "rate": 0
+              },
+              {
+                "until": 140,
+                "rate": 0
+              },
+              {
+                "until": 141,
+                "rate": 0
+              },
+              {
+                "until": 142,
+                "rate": 0
+              },
+              {
+                "until": 143,
+                "rate": 0
+              },
+              {
+                "until": 144,
+                "rate": 0
+              },
+              {
+                "until": 145,
+                "rate": 0
+              },
+              {
+                "until": 146,
+                "rate": 0
+              },
+              {
+                "until": 147,
+                "rate": 0
+              },
+              {
+                "until": 148,
+                "rate": 0
+              },
+              {
+                "until": 149,
+                "rate": 0
+              },
+              {
+                "until": 150,
+                "rate": 0
+              },
+              {
+                "until": 151,
+                "rate": 0
+              },
+              {
+                "until": 152,
+                "rate": 0
+              },
+              {
+                "until": 153,
+                "rate": 0
+              },
+              {
+                "until": 154,
+                "rate": 0
+              },
+              {
+                "until": 155,
+                "rate": 0
+              },
+              {
+                "until": 156,
+                "rate": 0
+              },
+              {
+                "until": 157,
+                "rate": 0
+              },
+              {
+                "until": 158,
+                "rate": 0
+              },
+              {
+                "until": 159,
+                "rate": 0
+              },
+              {
+                "until": 160,
+                "rate": 0
+              },
+              {
+                "until": 161,
+                "rate": 0
+              },
+              {
+                "until": 162,
+                "rate": 0
+              },
+              {
+                "until": 163,
+                "rate": 0
+              },
+              {
+                "until": 164,
+                "rate": 0
+              },
+              {
+                "until": 165,
+                "rate": 0
+              },
+              {
+                "until": 166,
+                "rate": 0
+              },
+              {
+                "until": 167,
+                "rate": 0
+              },
+              {
+                "until": 168,
+                "rate": 0
+              }
+            ],
+            "after": "repeat"
+          }
+        },
+        {
+          "id": "custom",
+          "share": 0.21962616822429906,
+          "priority": 2,
+          "profile": {
+            "kind": "piecewise",
+            "steps": [
+              {
+                "until": 1,
+                "rate": 0
+              },
+              {
+                "until": 2,
+                "rate": 0
+              },
+              {
+                "until": 3,
+                "rate": 0
+              },
+              {
+                "until": 4,
+                "rate": 0
+              },
+              {
+                "until": 5,
+                "rate": 0
+              },
+              {
+                "until": 6,
+                "rate": 0
+              },
+              {
+                "until": 7,
+                "rate": 0
+              },
+              {
+                "until": 8,
+                "rate": 0
+              },
+              {
+                "until": 9,
+                "rate": 0
+              },
+              {
+                "until": 10,
+                "rate": 0
+              },
+              {
+                "until": 11,
+                "rate": 0
+              },
+              {
+                "until": 12,
+                "rate": 1
+              },
+              {
+                "until": 13,
+                "rate": 0
+              },
+              {
+                "until": 14,
+                "rate": 0.5
+              },
+              {
+                "until": 15,
+                "rate": 0.5
+              },
+              {
+                "until": 16,
+                "rate": 1
+              },
+              {
+                "until": 17,
+                "rate": 0.5
+              },
+              {
+                "until": 18,
+                "rate": 0.5
+              },
+              {
+                "until": 19,
+                "rate": 0
+              },
+              {
+                "until": 20,
+                "rate": 0
+              },
+              {
+                "until": 21,
+                "rate": 0
+              },
+              {
+                "until": 22,
+                "rate": 0
+              },
+              {
+                "until": 23,
+                "rate": 0
+              },
+              {
+                "until": 24,
+                "rate": 0
+              },
+              {
+                "until": 25,
+                "rate": 0
+              },
+              {
+                "until": 26,
+                "rate": 0
+              },
+              {
+                "until": 27,
+                "rate": 0
+              },
+              {
+                "until": 28,
+                "rate": 0
+              },
+              {
+                "until": 29,
+                "rate": 0
+              },
+              {
+                "until": 30,
+                "rate": 0
+              },
+              {
+                "until": 31,
+                "rate": 0
+              },
+              {
+                "until": 32,
+                "rate": 0
+              },
+              {
+                "until": 33,
+                "rate": 0
+              },
+              {
+                "until": 34,
+                "rate": 0
+              },
+              {
+                "until": 35,
+                "rate": 0
+              },
+              {
+                "until": 36,
+                "rate": 0.5
+              },
+              {
+                "until": 37,
+                "rate": 0.5
+              },
+              {
+                "until": 38,
+                "rate": 1
+              },
+              {
+                "until": 39,
+                "rate": 0.5
+              },
+              {
+                "until": 40,
+                "rate": 0.5
+              },
+              {
+                "until": 41,
+                "rate": 0.5
+              },
+              {
+                "until": 42,
+                "rate": 1
+              },
+              {
+                "until": 43,
+                "rate": 1
+              },
+              {
+                "until": 44,
+                "rate": 0
+              },
+              {
+                "until": 45,
+                "rate": 0
+              },
+              {
+                "until": 46,
+                "rate": 0
+              },
+              {
+                "until": 47,
+                "rate": 0
+              },
+              {
+                "until": 48,
+                "rate": 0
+              },
+              {
+                "until": 49,
+                "rate": 0
+              },
+              {
+                "until": 50,
+                "rate": 0
+              },
+              {
+                "until": 51,
+                "rate": 0
+              },
+              {
+                "until": 52,
+                "rate": 0
+              },
+              {
+                "until": 53,
+                "rate": 0
+              },
+              {
+                "until": 54,
+                "rate": 0
+              },
+              {
+                "until": 55,
+                "rate": 0
+              },
+              {
+                "until": 56,
+                "rate": 0
+              },
+              {
+                "until": 57,
+                "rate": 0
+              },
+              {
+                "until": 58,
+                "rate": 0
+              },
+              {
+                "until": 59,
+                "rate": 0
+              },
+              {
+                "until": 60,
+                "rate": 0
+              },
+              {
+                "until": 61,
+                "rate": 1
+              },
+              {
+                "until": 62,
+                "rate": 0
+              },
+              {
+                "until": 63,
+                "rate": 1
+              },
+              {
+                "until": 64,
+                "rate": 1
+              },
+              {
+                "until": 65,
+                "rate": 0
+              },
+              {
+                "until": 66,
+                "rate": 0
+              },
+              {
+                "until": 67,
+                "rate": 1
+              },
+              {
+                "until": 68,
+                "rate": 0
+              },
+              {
+                "until": 69,
+                "rate": 0
+              },
+              {
+                "until": 70,
+                "rate": 0
+              },
+              {
+                "until": 71,
+                "rate": 0
+              },
+              {
+                "until": 72,
+                "rate": 0
+              },
+              {
+                "until": 73,
+                "rate": 0
+              },
+              {
+                "until": 74,
+                "rate": 0
+              },
+              {
+                "until": 75,
+                "rate": 0
+              },
+              {
+                "until": 76,
+                "rate": 0
+              },
+              {
+                "until": 77,
+                "rate": 0
+              },
+              {
+                "until": 78,
+                "rate": 0
+              },
+              {
+                "until": 79,
+                "rate": 0
+              },
+              {
+                "until": 80,
+                "rate": 0
+              },
+              {
+                "until": 81,
+                "rate": 0
+              },
+              {
+                "until": 82,
+                "rate": 1
+              },
+              {
+                "until": 83,
+                "rate": 1
+              },
+              {
+                "until": 84,
+                "rate": 0
+              },
+              {
+                "until": 85,
+                "rate": 1
+              },
+              {
+                "until": 86,
+                "rate": 0
+              },
+              {
+                "until": 87,
+                "rate": 0
+              },
+              {
+                "until": 88,
+                "rate": 0
+              },
+              {
+                "until": 89,
+                "rate": 1
+              },
+              {
+                "until": 90,
+                "rate": 0
+              },
+              {
+                "until": 91,
+                "rate": 1
+              },
+              {
+                "until": 92,
+                "rate": 0
+              },
+              {
+                "until": 93,
+                "rate": 0
+              },
+              {
+                "until": 94,
+                "rate": 0
+              },
+              {
+                "until": 95,
+                "rate": 0
+              },
+              {
+                "until": 96,
+                "rate": 0
+              },
+              {
+                "until": 97,
+                "rate": 0
+              },
+              {
+                "until": 98,
+                "rate": 0
+              },
+              {
+                "until": 99,
+                "rate": 0
+              },
+              {
+                "until": 100,
+                "rate": 0
+              },
+              {
+                "until": 101,
+                "rate": 0
+              },
+              {
+                "until": 102,
+                "rate": 0
+              },
+              {
+                "until": 103,
+                "rate": 0
+              },
+              {
+                "until": 104,
+                "rate": 0
+              },
+              {
+                "until": 105,
+                "rate": 0
+              },
+              {
+                "until": 106,
+                "rate": 1
+              },
+              {
+                "until": 107,
+                "rate": 0
+              },
+              {
+                "until": 108,
+                "rate": 2
+              },
+              {
+                "until": 109,
+                "rate": 0
+              },
+              {
+                "until": 110,
+                "rate": 0
+              },
+              {
+                "until": 111,
+                "rate": 2
+              },
+              {
+                "until": 112,
+                "rate": 0
+              },
+              {
+                "until": 113,
+                "rate": 0
+              },
+              {
+                "until": 114,
+                "rate": 1
+              },
+              {
+                "until": 115,
+                "rate": 1
+              },
+              {
+                "until": 116,
+                "rate": 0
+              },
+              {
+                "until": 117,
+                "rate": 0
+              },
+              {
+                "until": 118,
+                "rate": 0
+              },
+              {
+                "until": 119,
+                "rate": 0
+              },
+              {
+                "until": 120,
+                "rate": 0
+              },
+              {
+                "until": 121,
+                "rate": 0
+              },
+              {
+                "until": 122,
+                "rate": 0
+              },
+              {
+                "until": 123,
+                "rate": 0
+              },
+              {
+                "until": 124,
+                "rate": 0
+              },
+              {
+                "until": 125,
+                "rate": 0
+              },
+              {
+                "until": 126,
+                "rate": 0
+              },
+              {
+                "until": 127,
+                "rate": 0
+              },
+              {
+                "until": 128,
+                "rate": 0
+              },
+              {
+                "until": 129,
+                "rate": 0
+              },
+              {
+                "until": 130,
+                "rate": 2
+              },
+              {
+                "until": 131,
+                "rate": 0
+              },
+              {
+                "until": 132,
+                "rate": 3
+              },
+              {
+                "until": 133,
+                "rate": 2
+              },
+              {
+                "until": 134,
+                "rate": 1
+              },
+              {
+                "until": 135,
+                "rate": 1
+              },
+              {
+                "until": 136,
+                "rate": 1
+              },
+              {
+                "until": 137,
+                "rate": 0
+              },
+              {
+                "until": 138,
+                "rate": 0
+              },
+              {
+                "until": 139,
+                "rate": 2
+              },
+              {
+                "until": 140,
+                "rate": 0
+              },
+              {
+                "until": 141,
+                "rate": 0
+              },
+              {
+                "until": 142,
+                "rate": 0
+              },
+              {
+                "until": 143,
+                "rate": 0
+              },
+              {
+                "until": 144,
+                "rate": 0
+              },
+              {
+                "until": 145,
+                "rate": 0
+              },
+              {
+                "until": 146,
+                "rate": 0
+              },
+              {
+                "until": 147,
+                "rate": 0
+              },
+              {
+                "until": 148,
+                "rate": 0
+              },
+              {
+                "until": 149,
+                "rate": 0
+              },
+              {
+                "until": 150,
+                "rate": 0
+              },
+              {
+                "until": 151,
+                "rate": 0
+              },
+              {
+                "until": 152,
+                "rate": 0
+              },
+              {
+                "until": 153,
+                "rate": 0
+              },
+              {
+                "until": 154,
+                "rate": 0
+              },
+              {
+                "until": 155,
+                "rate": 0
+              },
+              {
+                "until": 156,
+                "rate": 0
+              },
+              {
+                "until": 157,
+                "rate": 0
+              },
+              {
+                "until": 158,
+                "rate": 0
+              },
+              {
+                "until": 159,
+                "rate": 0
+              },
+              {
+                "until": 160,
+                "rate": 0
+              },
+              {
+                "until": 161,
+                "rate": 0
+              },
+              {
+                "until": 162,
+                "rate": 0
+              },
+              {
+                "until": 163,
+                "rate": 0
+              },
+              {
+                "until": 164,
+                "rate": 0
+              },
+              {
+                "until": 165,
+                "rate": 0
+              },
+              {
+                "until": 166,
+                "rate": 0
+              },
+              {
+                "until": 167,
+                "rate": 0
+              },
+              {
+                "until": 168,
+                "rate": 0
+              }
+            ],
+            "after": "repeat"
+          }
+        }
+      ]
+    },
+    "stations": [
+      {
+        "id": "reply",
+        "label": "Ответ в чате и приём заказа (Катя)",
+        "serviceMean": 0.1,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "finishQueue": true,
+        "agentFit": {
+          "inputKind": "digital"
+        },
+        "out": [
+          {
+            "to": "approve",
+            "prob": 0.3,
+            "probByClass": {
+              "standard": 0,
+              "custom": 1,
+              "vip": 1
+            }
+          },
+          {
+            "to": "assemble",
+            "prob": 0.7,
+            "probByClass": {
+              "standard": 1,
+              "custom": 0,
+              "vip": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "approve",
+        "label": "Согласование цены и состава (основатель)",
+        "serviceMean": 0.25,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 1
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 1
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 1
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 1
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 1
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "finishQueue": true,
+        "agentFit": {
+          "inputKind": "mixed"
+        },
+        "out": [
+          {
+            "to": "assemble",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "assemble",
+        "label": "Сборка букета (Ольга, Тимур)",
+        "serviceMean": 0.42,
+        "serviceCv": 0.5,
+        "servers": 2,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 2
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 2
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 2
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 2
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 2
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 2
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "finishQueue": true,
+        "preemption": "resume",
+        "out": [
+          {
+            "to": "deliver",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "deliver",
+        "label": "Доставка (2 курьера)",
+        "serviceMean": 1,
+        "serviceCv": 0.5,
+        "servers": 2,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 2
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 43,
+              "servers": 2
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 67,
+              "servers": 2
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 91,
+              "servers": 2
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 115,
+              "servers": 2
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 139,
+              "servers": 2
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "finishQueue": true,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1,
+            "tag": "доставлен"
+          }
+        ]
+      }
+    ],
+    "costs": {
+      "unitsPerWeek": 168
+    }
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 0.963
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "system",
+          "note": "ops discover по выгрузке CRM: профили прихода по классам, сумма средних 0.660+0.080+0.223 заявки/ч недели (обучающая часть, 214 заявок)",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "reply.to.approve": {
+      "value": {
+        "kind": "point",
+        "value": 0.3
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "system",
+          "note": "колонка type: custom и vip идут на согласование, standard — сразу флористам (доля смеси ≈ 0.31 по discover)",
+          "date": "2026-11-28"
+        },
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«Standard bouquets go straight to the florists. Custom and VIP — I approve personally»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "reply.to.assemble": {
+      "value": {
+        "kind": "point",
+        "value": 0.7
+      },
+      "source": "log",
+      "status": "confirmed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "system",
+          "note": "колонка type: standard → сборка",
+          "date": "2026-11-28"
+        },
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«Standard bouquets from the catalogue go straight to the florists»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "source.cv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Заявки внутри часа приходят ровно или пачками (например, после поста в Instagram)?",
+      "askWhom": "Катя"
+    },
+    "reply.serviceMean": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Сколько минут у Кати уходит на один чат до оформленного заказа (не ожидание, а её работа)?",
+      "askWhom": "Катя (засечь на 20 чатах)"
+    },
+    "reply.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Бывают ли чаты, которые занимают в разы дольше обычного?",
+      "askWhom": "Катя"
+    },
+    "reply.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«one person on the chats (Katya)»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "approve.serviceMean": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Сколько минут вы тратите на одно согласование (цена, состав, иногда звонок)?",
+      "askWhom": "основатель (засечь неделю)"
+    },
+    "approve.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Насколько разные согласования по времени: от минуты до получаса?",
+      "askWhom": "основатель"
+    },
+    "approve.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«I approve those personally»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "assemble.serviceMean": {
+      "value": {
+        "kind": "range",
+        "min": 0.33,
+        "likely": 0.42,
+        "max": 0.5
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«A florist makes a bouquet in maybe 20–30 minutes, custom ones longer»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "assemble.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Насколько дольше собирается индивидуальный букет, чем стандартный?",
+      "askWhom": "Ольга, Тимур"
+    },
+    "assemble.servers": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«two florists (Olga, Timur)»",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    "deliver.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "conflict",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«Couriers take roughly an hour per delivery, depends on traffic»",
+          "date": "2026-11-28"
+        },
+        {
+          "kind": "system",
+          "note": "ops discover по выгрузке: от «собран» до «доставлен» в среднем 0.85 ч, медиана 0.8 ч (n=308, с ожиданием курьера; обратная дорога в выгрузке не видна)",
+          "date": "2026-11-28"
+        }
+      ],
+      "statements": [
+        {
+          "value": {
+            "kind": "point",
+            "value": 1
+          },
+          "claimType": "said",
+          "who": "основатель"
+        },
+        {
+          "value": {
+            "kind": "point",
+            "value": 0.85
+          },
+          "claimType": "seen_in_data",
+          "who": "выгрузка CRM, ops discover (от собран до доставлен, с ожиданием)"
+        }
+      ],
+      "note": "Вопрос: «час» — это до клиента или туда-обратно? В выгрузке нет возврата курьера."
+    },
+    "deliver.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Самая быстрая и самая долгая доставка за последнюю неделю — сколько?",
+      "askWhom": "курьеры"
+    },
+    "deliver.servers": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "основатель",
+          "note": "«two couriers»",
+          "date": "2026-11-28"
+        }
+      ]
+    }
+  },
+  "assumptions": [
+    {
+      "id": "hours",
+      "text": "Смены всех шагов — пн–сб 9–19 (слова основателя о часах работы магазина); часы курьеров и согласований основателем отдельно не названы. Основатель иногда согласует ночью с телефона — в модели это finishQueue (дочищает очередь после закрытия), а не ночная смена.",
+      "paths": [
+        "reply.servers",
+        "approve.servers",
+        "assemble.servers",
+        "deliver.servers"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "profile",
+      "text": "Профиль прихода по часам недели и доли классов — из ops discover по выгрузке CRM (обучающая часть 2–10 нояб.); время в выгрузке местное, пояс не известен, взят UTC как «стенные часы».",
+      "paths": [
+        "source.lambda"
+      ],
+      "origin": "log-import"
+    },
+    {
+      "id": "placeholders",
+      "text": "Технические заглушки движка (не числа основателя, у всех метка gap): REPLY.serviceMean 0.1 ч, APPROVE.serviceMean 0.25 ч, ASSEMBLE.serviceCv 0.5, DELIVER.serviceCv 0.5, все serviceCv/cv 1. Выводы, зависящие от них, — не выводы.",
+      "paths": [
+        "reply.serviceMean",
+        "approve.serviceMean",
+        "assemble.serviceCv",
+        "deliver.serviceCv",
+        "reply.serviceCv",
+        "approve.serviceCv",
+        "source.cv"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "vip-preempt",
+      "text": "VIP прерывают сборку («florists drop what they are doing»): priority 1 + preemption resume на ASSEMBLE. Как часто — не измерено.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "custom-time",
+      "text": "Индивидуальные букеты «собираются дольше» — в модели то же время, что стандарт (одно время шага на все типы).",
+      "paths": [
+        "assemble.serviceMean"
+      ],
+      "origin": "agent"
+    }
+  ],
+  "informalPaths": [
+    {
+      "id": "promise-time",
+      "description": "Катя иногда обещает клиенту время доставки, ни у кого не спросив, потом опаздываем («Sometimes Katya promises a delivery time without asking anyone and then we are late»). Как часто и насколько опаздываем — не известно. Решение основателем не принято; записано как видимый риск, не запрет.",
+      "decision": "risk"
+    },
+    {
+      "id": "night-approval",
+      "description": "Основатель согласует индивидуальные и VIP-заказы ночью с телефона, вне часов работы («Sometimes I approve from my phone at night»). Сколько это времени — не известно. Решение не принято; видимый риск.",
+      "decision": "risk"
+    },
+    {
+      "id": "vip-jump",
+      "description": "VIP-заказы идут вне очереди: флористы бросают текущий букет («VIP orders jump the queue — florists drop what they are doing»). В модели — приоритет и прерывание на сборке. Как часто прерывают — не известно.",
+      "decision": "risk"
+    }
+  ]
+}

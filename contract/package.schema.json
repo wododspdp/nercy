@@ -90,7 +90,8 @@
             "enum": [
               "formalize",
               "cut",
-              "risk"
+              "risk",
+              "undecided"
             ]
           },
           "evidence": {
@@ -1015,6 +1016,10 @@
             },
             "bypassReason": {
               "type": "string"
+            },
+            "physical": {
+              "type": "boolean",
+              "description": "the step's work is physical (delivering, carrying, assembling by hand): a software agent cannot do it; true — ops agent-fit never calls the step an agent candidate; false — information work; absent — unknown (not a candidate either: ops next asks)"
             }
           }
         },

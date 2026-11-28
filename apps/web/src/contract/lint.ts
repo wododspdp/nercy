@@ -39,7 +39,7 @@ export type LintCode =
   | 'L013_PARAM_MISMATCH' | 'L014_LOAD_NOT_CHECKED' | 'L015_LEGACY_MISMATCH' | 'L016_TIME_UNIT_MISMATCH'
   | 'L017_HASH_STALE' | 'L018_BLOCK_UNKNOWN' | 'L019_BLOCK_BROKEN' | 'L020_BLOCK_ID_CLASH' | 'L021_MANY_SERVERS' | 'L022_LEVER_BROKEN'
   | 'L023_SUBTASKS_NOT_ONE' | 'L024_AGENT_BROKEN' | 'L025_POOL_AGENT_BROKEN' | 'L026_DEPARTMENT'
-  | 'L040_INCOME' | 'L041_ROLE_POORER' | 'L042_ROLE_INCOME_HYPOTHESIS' | 'L043_LEVER_WEEK_HOURS'
+  | 'L040_INCOME' | 'L041_ROLE_POORER' | 'L042_ROLE_INCOME_HYPOTHESIS' | 'L043_LEVER_WEEK_HOURS' | 'L044_INFORMAL_UNDECIDED'
   | 'L030_ZERO_BUFFER_CYCLE' | 'L031_POOL_ZERO_BUFFER_SHARED' | 'L032_FORK_ZERO_BUFFER_HANDS' | 'L100_MODEL_ERROR' | 'L190_MODEL_WARN';
 
 export interface LintIssue {
@@ -84,6 +84,7 @@ const HINT: Record<LintCode, string> = {
   L041_ROLE_POORER: 'нужная роль беднее роли-источника — её не будут хотеть: дай роли долю от продаж источника, надбавку не меньше потерянных продаж или оставь ей часть продающего шага (contract/recipes.md «Мотивация ролей»)',
   L042_ROLE_INCOME_HYPOTHESIS: 'это гипотеза по симптомам, не расчёт: задай доход ролей (departments[].income) и роль-источник (drawnFrom) — тогда будет сравнение с числами (contract/recipes.md «Мотивация ролей»)',
   L043_LEVER_WEEK_HOURS: 'часы рычага (hours) — часы НЕДЕЛИ 0–168 с понедельника 00:00; «каждый день с 9 до 18» — { "hours": [[9, 18]], "daily": true } (contract/recipes.md «Рычаги»)',
+  L044_INFORMAL_UNDECIDED: 'решение по неформальному пути не принято: спроси основателя — оформить (formalize), отрезать (cut) или принять риск (risk); до тех пор путь виден, но не решён (contract/dictionary.md «Informal path»)',
   L030_ZERO_BUFFER_CYCLE: 'круг шагов с конечным буфером: у ОДНОГО шага круга снимите предел буфера (inputCap пусто — готовое есть куда положить), и круг исчезнет; буфер +1 тупик не исключает (замер корпуса Б-189: остался на 11 из 12 вставших сетей) (contract/recipes.md «Буфер 0 в круге»)',
   L031_POOL_ZERO_BUFFER_SHARED: 'шаг пула без буфера ждёт человека, который ведёт и шаг-источник: поставьте шагу-цели буфер (inputCap ≥ 1, лучше пусто) или дайте держащему навык на цель (contract/recipes.md «Буфер 0 в круге»)',
   L032_FORK_ZERO_BUFFER_HANDS: 'fork без буфера у ветвей: людей, умеющих ветви без буфера, меньше, чем таких ветвей — поставьте буфер ветви (inputCap ≥ 1, лучше пусто) или добавьте человека с навыком на ветвь (contract/recipes.md «Буфер 0 в круге»)',
@@ -561,6 +562,13 @@ export function lintPackage(pkg: unknown): LintReport {
       out.push({ code: 'L015_LEGACY_MISMATCH', level: 'error', path: `/parameters/${ptr(path)}/legacy0x`, paramId: path,
         text: `«${path}»: по legacy0x ${diff.map((k) => `${k}=${want[k]}`).join(', ')}, в метке ${diff.map((k) => `${k}=${m[k]}`).join(', ')}`, hint: HINT.L015_LEGACY_MISMATCH });
     }
+  }
+  // an informal path whose decision the founder has not made is visible, not resolved: a warning, not an error
+  const informal = (pkg as { informalPaths?: unknown }).informalPaths;
+  if (Array.isArray(informal)) {
+    informal.forEach((ip: { id?: unknown; decision?: unknown }, i) => {
+      if (ip?.decision === 'undecided') out.push({ code: 'L044_INFORMAL_UNDECIDED', level: 'warn', path: `/informalPaths/${i}/decision`, text: `неформальный путь «${String(ip.id)}»: решение не принято`, hint: HINT.L044_INFORMAL_UNDECIDED });
+    });
   }
   const unitWeek = timeUnitOfWeek(net.costs?.unitsPerWeek);
   if (unitWeek !== null && unitWeek !== p.model.timeUnit) {

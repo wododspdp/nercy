@@ -120,7 +120,7 @@ Do the quests. When the top missing item is `ask`, ask the founder that one ques
 |---|---|
 | "Why do people wait?", "where is the bottleneck?" | `ops explain <model>` — bottleneck, causes of waiting, strongest levers, what the conclusion depends on |
 | "Can we decide anything yet?" / "what to measure first?" | `ops readiness <model>`; `--voi` with variants — which unmeasured number could change the decision and how many observations are needed |
-| "Where would an AI agent help?" | `ops agent-fit <model>` — per step: formalize first / a rule or script is enough / agent candidate / no gain, plus the overproduction check at the approver |
+| "Where would an AI agent help?" | `ops agent-fit <model>` — per step: formalize first / a rule or script is enough / agent candidate / no gain / physical step / cannot say yet (names what it needs), plus the overproduction check at the approver. Mark physical work `agentFit.physical: true`, information work `false`: without either, no step is called a candidate |
 | "What if we put a bot on step X?" | `ops agent-step <model> --step X …` |
 | "Is option B better than what we have?" | `ops variant <model> --levers … --out v.json`, then `ops compare <model> v.json` |
 | A page for the founder | `ops report <model> --onepager` |

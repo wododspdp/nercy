@@ -179,6 +179,23 @@ The agent's numbers (speed, escalations, rework) are assumptions with ranges unt
 step without a "measurement" label → the class is marked "hypothesis" and the tool names what to measure. Case:
 `docs/cases/ai-placement/`.
 
+| The owner says | Field / what agent-fit does |
+|---|---|
+| "the couriers deliver", "the florists assemble by hand" | `agentFit: { "physical": true }` — class "physical step — not for a software agent", never "agent candidate" |
+| "it is all chats, documents, the ticket system" | `agentFit: { "physical": false }` (or `inputKind`) — only then can the step be called an agent candidate |
+| a WhatsApp / Telegram chat, a web form, e-mail | `inputKind: "digital"`; a phone call — `"voice"`; a paper form — `"paper"` |
+
+- **No verdict on a placeholder.** When the class would rest on a number whose label is `gap` (the engine needs a
+  number, the label says nobody knows it), the step gets "cannot say yet" (`undetermined`) and `needs[]` names the
+  numbers. What each class rests on: candidate — entry flow, the step's time and spread, the main constraint's time;
+  "will not pay off" — entry flow and the step's time; "rule or script" — the step's spread; "formalize first" — the
+  numbers of the signs that fired (one sign on set numbers keeps the class).
+- **Nothing said about the kind of work** (no `physical`, no `inputKind`) — a would-be candidate is "cannot say yet"
+  with `needs: nature:<step>`; `ops next` asks the founder.
+- **Money.** Profit is shown only when the model has a price (`costs.revenuePerUnit`, `costOfDelayPerUnitTime`, …) or
+  a rate of its own; `unitsPerWeek` alone is not money. With own prices, a note names the prices that are still the
+  trainer's training ones.
+
 ## Calendar: holidays and closed days (Календарь: праздники и закрытые дни)
 
 | The owner says | Field |
@@ -528,7 +545,10 @@ number. `readiness` computes confidence from `sources[]` (the rule above), not f
 
 **What cannot be labelled.** Labels go on numbers at the paths above. The arrival profile (`profile`), shifts
 (`staffing`) and lateness (`lateness`) are not numbers at a path: write where they come from in `assumptions[]`
-(`{id, text, paths, origin}`). A step whose hours the owner did not name has no `staffing` (around the clock); that is an
+(`{id, text, paths, origin}`). A class with its own profile is the exception: its flow can be labelled at
+`class.<id>.lambda` (the value is the profile's mean). Until it is, an assumption whose `paths` name
+`class.<id>.lambda` or the entry flow (`source.lambda`) documents it: `ops next` says "described in assumptions[]",
+not "no label". A step whose hours the owner did not name has no `staffing` (around the clock); that is an
 assumption too.
 
 **Money.** `costs.currency` is optional; without the business's own rates, the report's money is computed at training

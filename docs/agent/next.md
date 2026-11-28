@@ -56,8 +56,8 @@ part.score = round(100 · mean(checks))                           (shown per par
 |---|---|---|
 | `boundaries` | 15 | **labels** — share of steps with a label different from the id · **input-kind** — share of steps with `agentFit.inputKind` · **exits** — share of steps whose exits are one edge or set by data (agent-fit `signals.routeByData`: class / condition / window on every forward edge); 0 if agent-fit refused |
 | `flow` | 20 | **arrivals** — entry flow `source.lambda` set (> 0, mark not `gap`) · **routing** — share of steps with a path to the exit · **steps** — 1 for ≥ 3 steps, 0.5 for 2, 0 for 1 (one step is a placeholder, not a process) |
-| `numbers` | 35 | **sourced** — Σ w·credit / Σ w over readiness `params`; credit by mark: measured (incl. journal) 1, interview 0.5, assumed 0.2, gap / no mark 0; w = 2 for core numbers (step times, entry flow, presence, class time — readiness `core`), 1 otherwise |
-| `exceptions` | 10 | **described** — at least one exception route (agent-fit `exceptions.routes`: small branch without a rule or declared bypass) or `informalPaths` · **reasons** — 1 − noReason / routes (0 with no routes) · **priced** — 1 if the exception price was computed (`--exception <class>`), else the share of routes that are declared bypasses with `risks` in `costs.bypass` |
+| `numbers` | 35 | **sourced** — Σ w·credit / Σ w over readiness `params`; credit by mark: measured (incl. journal) 1, interview 0.5, assumed 0.2, gap / no mark 0; an unmarked class flow `class.<id>.lambda` documented in `assumptions[]` (its `paths` name it, `class.<id>.profile`, `source.lambda` or `source.profile`) counts as assumed (0.2) and is reported as "описано в assumptions[]", not "без метки"; w = 2 for core numbers (step times, entry flow, presence, class time — readiness `core`), 1 otherwise |
+| `exceptions` | 10 | **described** — at least one exception made visible: an exception route (agent-fit `exceptions.routes`: small branch without a rule or declared bypass), an `informalPaths[]` entry, a class-specific exit (`probByClass` / `classes` on an edge), a step with `preemption`, a class more important than the least important one (`priority`) · **reasons** — 1 − noReason / (routes + informal paths + class exits + preemption steps + priority classes): only routes can lack a reason (an informal path has its description, a class rule is the class); 0 with nothing to check · **priced** — 1 if the exception price was computed (`--exception <class>`), else the share of routes that are declared bypasses with `risks` in `costs.bypass` |
 | `validation` | 20 | **lint** — 1 clean, 0.5 warnings only, 0 errors · **backtest** — 1 verdict «похоже», 0.5 «частично», 0 otherwise or no journal |
 
 The weights and credits are choices of the method (constants `NEXT_WEIGHTS`, `NUMBER_CREDIT`, `CORE_WEIGHT`), not
@@ -90,11 +90,18 @@ on assumed numbers carry `hypothesis: true`.
 `missing` is ranked: (1) numbers with EVPPI > 0 from `--voi`, in VOI order; (2) readiness core numbers not measured —
 entry flow, then the bottleneck step's time, then by agent-fit step rank; (3) structure the founder must describe —
 `steps` (fewer than 3 or unlabelled), `exceptions` (none in the model), `inputKind`, `log` (no journal), `money` (no
-revenue / cost of delay), `pilot:<step>` for agent candidates. Each item has `howToGet` (ask / export / measure /
+revenue / cost of delay), `nature` (steps agent-fit cannot class until the founder says whether the work is physical
+or information work — `agentFit.physical`), `informal-decision` (informal paths with `decision: "undecided"`),
+`pilot:<step>` for agent candidates. A number with a `conflict` mark and `statements` is asked first after the VOI items
+(`howToGet: ask`, `askFounder`: "Основатель говорит 1 ч; данные (…) показывают 0,85 ч — что верно?"), and its current
+state in `locked` is "противоречие", never the source kind. An unmarked class flow documented in `assumptions[]` is not
+asked for again (it needs a mark, named in `locked`). Each item has `howToGet` (ask / export / measure /
 observe), `askFounder` (the package mark's `question` when present) and `unlocks` — the claims it is a need of.
 
 `locked` lists claims that cannot be made yet with what they need: `answer-confident`, `bottleneck:<step>`,
-`fit:<step>` (agent-fit class while the step is a hypothesis), `agent:<step>` (always needs a pilot — agent numbers
+`fit:<step>` (agent-fit class while the step is a hypothesis; for an `undetermined` step the claim is "годится ли для
+ИИ-агента" with agent-fit's `needs` — a `gap` number or `nature:<step>`; `physical` and `no-gain` steps make no claim),
+`agent:<step>` (only for an agent candidate; always needs a pilot — agent numbers
 are assumptions of `contract/agent-fit.json`), `money`, `forecast`, `exception-cost`, `recommend-variant` (models with
 levers). A claim whose needs are all met is simply absent.
 

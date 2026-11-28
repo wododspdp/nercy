@@ -38,7 +38,8 @@ import { chaosNodes, lessChaos } from './node-risks.js';
 import { originOf } from './origin.js';
 import { isMeasured } from './search.js';
 import { scenarioMetric, type ScenarioMetricId } from './scenarios.js';
-import { economicsOf } from './economics.js';
+import { economicsOf, PRICE_LABEL } from './economics.js';
+import { economicsCostOk } from './findings-money.js';
 import { lostCount, ECONOMICS_LOSS_BASIS } from './losses.js';
 import { numWord } from './robustness.js';
 
@@ -392,7 +393,14 @@ interface Rep { lead: number; thr: number; wip: number; loss: number; profit: nu
 
 export interface FitRunCfg { seed: number; R: number; warmup: number; horizon: number; metric: FitMetric }
 
-const hasMoney = (net: SandboxNet): boolean => net.costs !== undefined || net.stations.some((s) => s.rate !== undefined) || (net.resources ?? []).some((r) => r.rate !== undefined);
+/** price keys of the profit that the model sets itself; the rest are the trainer's training prices */
+const ownPrices = (net: SandboxNet): Array<keyof typeof PRICE_LABEL> => (Object.keys(PRICE_LABEL) as Array<keyof typeof PRICE_LABEL>).filter((k) => economicsCostOk(k, net.costs?.[k]));
+const hasRates = (net: SandboxNet): boolean => net.stations.some((s) => s.rate !== undefined) || (net.resources ?? []).some((r) => r.rate !== undefined);
+/**
+ * Money is reported only when the model has money inputs of its own (a price or a rate). A `costs` block with only the
+ * week length (`unitsPerWeek`) or a currency would give a profit at training prices only — not this business's money.
+ */
+const hasMoney = (net: SandboxNet): boolean => ownPrices(net).length > 0 || hasRates(net);
 
 function runNet(net: SandboxNet, c: FitRunCfg, money: boolean, R = c.R): Rep[] | string {
   const errs = validateSandbox(net, { horizon: c.horizon, replications: R, eventBudget: Infinity }).filter((i) => i.severity === 'error');
@@ -570,13 +578,53 @@ export function stepCapacity(net: SandboxNet, st: SandboxStation): { servers: nu
 
 /* ── report ───────────────────────────────────────────────────────────── */
 
-export type FitClass = 'formalize-first' | 'rule-or-script' | 'agent-candidate' | 'no-gain';
+/**
+ * physical     — the founder marked the step's work as physical (`agentFit.physical: true`): never an agent candidate;
+ * undetermined — the class would rest on a number that is not set (a `gap` mark: the engine placeholder) or, for a
+ *                would-be candidate, nothing says whether the work is information work at all: no verdict, `needs`.
+ */
+export type FitClass = 'formalize-first' | 'rule-or-script' | 'agent-candidate' | 'no-gain' | 'physical' | 'undetermined';
 export const FIT_CLASS_LABEL: Record<FitClass, string> = {
   'formalize-first': 'сначала оформить процесс',
   'rule-or-script': 'хватит правила/скрипта',
   'agent-candidate': 'кандидат на агента',
   'no-gain': 'агент не окупится',
+  physical: 'физический шаг — не для программного агента',
+  undetermined: 'пока нельзя сказать',
 };
+
+/** What an undetermined class needs: a model number path (`S1.serviceMean`) or `nature:<step>` (physical or information work). */
+export interface FitNeed { key: string; what: string }
+
+const isGapNum = (net: SandboxNet, path: string): boolean => originOf(net, path).tag === 'gap';
+
+/**
+ * The numbers a class verdict rests on (the method's dependency list, docs in contract/recipes.md «ops agent-fit»):
+ *   agent-candidate — entry flow, the step's time and spread (judgment band), the main constraint's time (the probe);
+ *   no-gain         — entry flow and the step's time (the workload λ·t or the probe);
+ *   rule-or-script  — the step's spread (cv ≤ cvMax), unless subtasks already say "no judgment";
+ *   formalize-first — the numbers of the fired signs; the class stands while at least one sign rests on set numbers.
+ * Returns the paths whose mark is `gap` — the class is then not stated.
+ */
+export function verdictGaps(net: SandboxNet, st: SandboxStation, cls: FitClass, chaos: readonly ChaosSign[], s: StepSignals, top: string | null): string[] {
+  const id = st.id;
+  const topTime = top !== null && top !== id ? [`${top}.serviceMean`] : [];
+  const edges = st.out.filter((e) => st.out.filter((x) => x.to === e.to).length === 1).map((e) => `${id}.to.${e.to}`);
+  let deps: string[] = [];
+  if (cls === 'agent-candidate') deps = ['source.lambda', `${id}.serviceMean`, `${id}.serviceCv`, ...topTime];
+  else if (cls === 'no-gain') deps = ['source.lambda', `${id}.serviceMean`, ...topTime];
+  else if (cls === 'rule-or-script') deps = s.judgmentShare === 0 ? [] : [`${id}.serviceCv`];
+  else if (cls === 'formalize-first') {
+    const signDeps = (c: ChaosSign): string[] => c === 'cv' ? [`${id}.serviceCv`]
+      : c === 'class-mix' ? (net.source.classes ?? []).filter((k) => k.serviceMean !== undefined).map((k) => `class.${k.id}.serviceMean`)
+        : edges;
+    const resting = chaos.map((c) => signDeps(c).filter((p) => isGapNum(net, p)));
+    // one sign on set numbers is enough to keep the class
+    if (resting.some((g) => g.length === 0)) return [];
+    deps = [...new Set(resting.flat())];
+  }
+  return [...new Set(deps)].filter((p) => isGapNum(net, p));
+}
 
 export interface QueueMove { step: string; label: string; queueBase: Band; queueAfter: Band; growth: Band }
 
@@ -816,6 +864,8 @@ export interface StepFit {
   label: string;
   class: FitClass;
   classLabel: string;
+  /** undetermined only: what the class waits for (a not-set number or the kind of work) */
+  needs?: FitNeed[];
   /** the step's key numbers are not measurements: the class is a hypothesis */
   hypothesis: boolean;
   hypothesisWhy: string[];
@@ -902,6 +952,13 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
   if (typeof base === 'string') return { refused: `модель не проходит проверку: ${base}` };
   const notes: string[] = [];
   if (base.some((r) => r.deadlock)) notes.push('в базовом прогоне есть тупик (заявки ждут друг друга по кругу) — числа ненадёжны: сначала ops validate / ops explain');
+  if (money) {
+    const own = new Set(ownPrices(net));
+    // the per-server price only reaches steps without a rate of their own
+    const allRated = net.stations.every((s) => s.rate !== undefined || s.staffedBy === 'pool') && (net.resources ?? []).every((r) => r.rate !== undefined);
+    const training = (Object.keys(PRICE_LABEL) as Array<keyof typeof PRICE_LABEL>).filter((k) => !own.has(k) && !(k === 'costPerServer' && allRated));
+    if (training.length > 0) notes.push(`прибыль — с учебными ценами (в модели не заданы: ${training.map((k) => PRICE_LABEL[k]).join(', ')}${hasRates(net) ? '' : '; ставок людей тоже нет'}): это не деньги бизнеса, суммы и знак прибыли условны`);
+  }
   if (hasOwnTimes(net)) notes.push('у типов заявок своё время работы на всех шагах: «ускорить шаг» = мощность шага × k (людей/скорость), а не время ÷ k');
   const names = (id: string): string => labelOf(net, id);
   const stBand = (reps: readonly Rep[], id: string, f: (s: StRep) => number): Band => bandOf(reps.map((r) => { const s = r.st.get(id); return s === undefined ? 0 : f(s); }));
@@ -958,7 +1015,7 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
         else {
           item.gain = gainOf(r, base, me); item.notes.push(...tw.notes);
           // for comparison — an agent on the same step without the input standard (the same agent assumptions)
-          const av = agentStepVariant(net, agentSpecOf(net, st, cfg));
+          const av = st.agentFit?.physical === true ? 'шаг физический (agentFit.physical) — агента на нём не считаем' : agentStepVariant(net, agentSpecOf(net, st, cfg));
           const ra = typeof av === 'string' ? av : run(av.variant);
           if (typeof ra === 'string') item.notes.push(`агент на сыром входе не посчитан: ${ra}`);
           else { item.agentOnRawInput = gainOf(ra, base, me); item.vsAgent = gainOf(r, ra, me); }
@@ -1030,6 +1087,27 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
       if (isConstraint) reasons.push(`шаг держит итог, но объём мал: работа шага ${fmt(s.workload)} человеко-ед. < порога ${fmt(cfg.volume.minWorkloadFte)} — агент не окупит внедрение`);
       else reasons.push(`не ограничение и не станет им: ${probeWord(p.gain, 'в базе')}${top !== null && top !== st.id ? `; ${probeWord(pa, `после расшивки «${names(top)}»`)}` : ''} — ускорение шага итог процесса не меняет`);
     }
+    // the founder's word on the kind of work and the not-set numbers come before any verdict
+    let needs: FitNeed[] | undefined;
+    if (st.agentFit?.physical === true) {
+      cls = 'physical';
+      reasons.length = 0;
+      reasons.push('работа шага физическая (agentFit.physical: true) — программный агент её не выполнит');
+      reasons.push(isConstraint ? `шаг при этом держит итог — ${probeWord(now || after === null ? p.gain : pa, now || after === null ? 'в базе' : `после расшивки «${names(after!)}»`)}; ускорять его людьми, техникой или маршрутом, не агентом` : `шаг итог не держит — ${probeWord(p.gain, 'в базе')}`);
+    } else {
+      const gaps = verdictGaps(net, st, cls, v.chaos, s, top);
+      const nature = cls === 'agent-candidate' && st.agentFit?.physical === undefined && st.agentFit?.inputKind === undefined;
+      if (gaps.length > 0 || nature) {
+        needs = [
+          ...gaps.map((path) => ({ key: path, what: measureWhat(path) })),
+          ...(nature ? [{ key: `nature:${st.id}`, what: 'что это за работа: с информацией (agentFit.physical: false или agentFit.inputKind) или физическая (agentFit.physical: true)' }] : []),
+        ];
+        cls = 'undetermined';
+        reasons.length = 0;
+        if (gaps.length > 0) reasons.push(`класс опирался бы на незаданные числа (метка gap: в модели заглушка движка, а не число бизнеса): ${gaps.join(', ')} — вывода нет, пока их нет`);
+        if (nature) reasons.push('не сказано, работа шага с информацией или физическая (доставка, сборка руками): годится ли шаг для программного агента, не сказать');
+      }
+    }
 
     // the "hypothesis" gate
     const keyPaths = [...cfg.gate.keyFields.map((f) => `${st.id}.${f}`), 'source.lambda'];
@@ -1049,7 +1127,7 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
     const measure = unmeasured.map((path) => ({ path, what: measureWhat(path) }));
 
     const fit: StepFit = {
-      id: st.id, label, class: cls, classLabel: FIT_CLASS_LABEL[cls], hypothesis: hypothesisWhy.length > 0, hypothesisWhy, measure, reasons,
+      id: st.id, label, class: cls, classLabel: FIT_CLASS_LABEL[cls], ...(needs !== undefined ? { needs } : {}), hypothesis: hypothesisWhy.length > 0, hypothesisWhy, measure, reasons,
       signals: s, chaos: v.chaos, chaosSource,
       load: stBand(base, st.id, (x) => x.rho), queue: stBand(base, st.id, (x) => x.Lq),
       constraint: { now, after, probe: p.gain, probeAfter: pa, how: p.how },
@@ -1099,15 +1177,20 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
         reasons.push(`по признакам — кандидат, но вариант с агентом не собирается: ${why}${st.approval !== undefined || st.meeting !== undefined ? ' — вынесите согласование отдельным шагом людей после этого шага и пересчитайте' : ''}; выигрыш агента не посчитан`);
       }
       fit.action = { kind: 'agent', text: best === undefined ? 'агент на шаге — вариант не собран (причина выше)' : `агент на шаге (${best.label})`, gain: best?.gain ?? null, notes: best?.assumptions ?? fit.agent.variants.map((x) => x.refused ?? '').filter((x) => x !== '') };
+    } else if (cls === 'physical') {
+      fit.action = { kind: 'none', text: isConstraint ? 'агента не ставить: шаг физический; он держит итог — ускорять людьми, техникой или маршрутом и пересчитать' : 'агента не ставить: шаг физический', gain: p.gain, notes: ['выигрыш — проба «шаг быстрее» (см. причины)'] };
+    } else if (cls === 'undetermined') {
+      fit.action = { kind: 'none', text: `пока нельзя сказать — нужно: ${needs!.map((n) => n.key).join(', ')}`, gain: null, notes: [] };
     } else {
       fit.action = { kind: 'none', text: 'агента не ставить; ускорять шаг незачем', gain: p.gain, notes: ['выигрыш — проба «шаг быстрее» (см. причины)'] };
     }
     steps.push(fit);
   }
 
-  // order — by the expected gain for the process from the class's action; no-gain goes last
+  // order — by the expected gain for the process from the class's action; undetermined and no-gain go last
   const idx = new Map(net.stations.map((s, i) => [s.id, i] as const));
-  steps.sort((a, b) => Number(a.class === 'no-gain') - Number(b.class === 'no-gain') || gainOrder(a.action.gain, b.action.gain) || idx.get(a.id)! - idx.get(b.id)!);
+  const tail = (f: StepFit): number => (f.class === 'no-gain' ? 2 : f.class === 'undetermined' ? 1 : 0);
+  steps.sort((a, b) => tail(a) - tail(b) || gainOrder(a.action.gain, b.action.gain) || idx.get(a.id)! - idx.get(b.id)!);
   steps.forEach((f, i) => { f.rank = i + 1; });
 
   const rep: AgentFitReport = {
@@ -1329,8 +1412,9 @@ export function agentFitText(r: AgentFitReport, file?: string): string[] {
   else if ((r.exceptions.classIds ?? []).length > 1) out.push(`   Цена исключения (что особый тип заявок приносит и чего стоит остальному потоку): назовите тип — --exception <${r.exceptions.classIds.join('|')}>.`);
   out.push('Классы шагов (по ожидаемому выигрышу процесса):');
   for (const s of r.steps) {
-    out.push(`${s.rank}. «${s.label}» (${s.id}) — ${s.classLabel.toUpperCase()}${s.hypothesis ? ' — ГИПОТЕЗА' : ''}; загрузка ${b(s.load)}, очередь ${b(s.queue)}`);
+    out.push(`${s.rank}. «${s.label}» (${s.id}) — ${s.classLabel.toUpperCase()}${s.needs !== undefined ? ` (нужно: ${s.needs.map((n) => n.key).join(', ')})` : ''}${s.hypothesis && s.class !== 'physical' && s.class !== 'undetermined' ? ' — ГИПОТЕЗА' : ''}; загрузка ${b(s.load)}, очередь ${b(s.queue)}`);
     out.push(`   потому что: ${s.reasons.join('; ')}.`);
+    if (s.needs !== undefined) out.push(`   нужно: ${s.needs.map((n) => `${n.key} — ${n.what}`).join('; ')}.`);
     if (s.action.kind !== 'none') {
       out.push(`   что делать: ${s.action.text}${s.action.gain !== null ? ` — ${gainText(s.action.gain, r)}` : ''}${s.action.notes.length > 0 ? ` (${s.action.notes.slice(0, s.action.kind === 'agent' ? 0 : 3).join('; ')})`.replace(' ()', '') : ''}.`);
     } else out.push(`   что делать: ${s.action.text}.`);
@@ -1348,7 +1432,8 @@ export function agentFitText(r: AgentFitReport, file?: string): string[] {
       }
     }
     if (s.hypothesis) {
-      out.push(`   гипотеза, не вывод: ${s.hypothesisWhy.join('; ')}.`);
+      // an undetermined step states no class, so there is nothing to call a hypothesis (its needs are printed above)
+      if (s.class !== 'undetermined') out.push(`   гипотеза, не вывод: ${s.hypothesisWhy.join('; ')}.`);
       if (s.measure.length > 0) out.push(`   замерить: ${s.measure.map((m) => `${m.path} — ${m.what}`).join('; ')}; порядок замеров по ценности — ops readiness ${file ?? '<модель>'} <вариант> --voi.`);
     }
   }
