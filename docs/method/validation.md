@@ -1,0 +1,82 @@
+# Validation: metrics, scope, re-checks, and testing the method
+
+*Part of [the Nercy Method](README.md). Status: the protocol is written; no results exist.*
+
+This document answers four questions. How do we know a placement worked? When should the method not be used? When must its findings be re-checked? How will the method itself be tested?
+
+## Success metrics
+
+A placement worked if these move the right way against the forecast. Each metric needs a baseline from before the change, with its source and interval, and a comparable period for the check.
+
+| Metric | How to measure | Where it comes from |
+|---|---|---|
+| **Errors and rework** | Share of items returned, corrected or redone after a step, per week | Returns as edges back in the model; the log or export (status changes, reopened items); a count by hand if neither exists |
+| **Recovery time after a key person's absence** | Time from the start of an absence until the step's error rate and waiting time are back to their usual level | The log, with presence data (rota, leave calendar). Needs reliable presence records; otherwise "no data" |
+| **Flow and time through the process** | Throughput per period; mean and spread of time from entry to exit | `ops run` / `ops explain` on the model; the log via `ops import` |
+| **Silent input repairs by the agent** | Count per week of items where the agent fixed an input instead of returning it | The exception flow of step 2 (every silent repair is a record); planned counter in the tool. Until it exists, a sample check by hand |
+| **Share of forecasts that came true** | Forecasts checked "came true" divided by all checked; "cannot say" reported separately | The forecast registry (`ops forecast check`) |
+
+A metric without a baseline is a gap, not a zero.
+
+## When not to use the method
+
+The method is not needed, or does harm, when:
+
+- **the process has one person** and no handover: there is nobody to compare and nothing to transfer; the question is about that person's own work;
+- **the flow is purely digital, with no people** in it: there are kuse of scripts and agents, but the interview has nobody to ask; use ordinary testing and monitoring;
+- **there is a crisis**, and order must come first: steps 1 and 2 only, and the asobi search later;
+- **there is no access to people for interviews**, or the founder does not accept the rules in [people.md](people.md): the asobi search cannot run, and any result would rest on hidden data;
+- **the value of the agent is outside flow** (quality, night coverage, a new service): the method prices time, throughput and money in an existing process, and says nothing about the rest.
+
+## Re-check triggers
+
+Asobi change. A finding is valid for a carrier, a performer and a volume. Re-check the asobi cards and the asobi-risk of a role when:
+
+1. **the carrier changes**: the person leaves, joins, or moves to another place;
+2. **the agent changes version**: a new model, a new prompt or new tools. Its kuse may be different;
+3. **the flow grows N times**: by default N = 2. A filter that held at one volume may not hold at another. N is a convention;
+4. **a forecast fails**: re-check the cards it was based on, and see whether the failure shows a fault in the method (then an entry in [CHANGES.md](CHANGES.md)).
+
+Plus a **quarterly review**: once a quarter, go through every role sheet in scope, mark which cards are still valid, and check forecasts that came due.
+
+## Testing the method itself
+
+**The method has not been validated.** This section is the protocol for doing it. It states no results.
+
+**Why it is needed.** The only use so far on a real process was a private retrospective pilot with one coder. A retrospective case with one coder shows nothing about whether the method predicts, or whether two people would find the same asobi. It is the reason for the protocol below, not evidence for the method. The lessons it forced are in [CHANGES.md](CHANGES.md).
+
+### 1. Pre-registered forecasts
+
+- **3–5 live processes**, each where a performer is about to change.
+- For each, the method runs at standard or full depth **before** the change.
+- Every decision per asobi, and every negative outcome, is recorded as a forecast ([templates/forecast-record.md](templates/forecast-record.md)) in the registry, before the change.
+- Each forecast names its metric, source, baseline, expected value, comparable period, the condition under which it fails, and a check date **2–4 weeks** after the change.
+- At the check date, the forecast is checked against the facts. "Cannot say" is reported as such, not dropped.
+
+### 2. Inter-rater test
+
+- **Two people** (or two agents of different origin) search for asobi on the **same process**, independently: separate interviews or the same recorded material, no contact until both lists are closed.
+- **Before the test**, they agree the matching rule: two findings match if they name the same carrier, the same point and at least one common function.
+- Report: the number of findings on each list, the number that match, and the findings on only one list. Report raw counts. Any agreement statistic is computed from those counts and shown with them.
+- A low match is a result about the method's definitions, and goes into [CHANGES.md](CHANGES.md).
+
+### 3. Case protocol
+
+For each case, write down before the start:
+
+- the scope (step 1), the depth level, who runs it;
+- consent under [people.md](people.md);
+- which data exists: log fields, presence records, comparable periods;
+- what an ordinary task mapping would conclude (written by someone else, or before the asobi search), so that the method's added value can be seen;
+
+and after the check:
+
+- the honest table: one row per forecast, with what was forecast, what happened, came true / failed / cannot say, and whether the method or the data was at fault.
+
+### What counts as a result
+
+Only checked forecasts and inter-rater counts from this protocol. Retrospective cases, synthetic cases and examples in these documents are illustrations.
+
+## Change log rule
+
+Every change to the steps or the terms of the method names the case that forced it, in [CHANGES.md](CHANGES.md). A change without a case is marked "editorial, no case". This keeps the method from drifting by taste.

@@ -12,6 +12,8 @@ A person tires, is embarrassed, cannot be copied. An agent does not saturate, is
 
 A kuse that, at a specific point of the process, is useful to the work although no instruction mentions it. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it.
 
+In practice an asobi is often not a trait. It can be an **action** (a task someone took on themselves), a **habit**, or a **decision right** (someone who may say "no" and does). Its carrier can be a person, a **group** or a **role**.
+
 Tasks move to a new performer; asobi does not move with them. Without it, the process breaks or stalls.
 
 An asobi has two kinds:
@@ -25,7 +27,7 @@ The kind matters for the forecast. A lost protective asobi shows up as errors, o
 
 A **candidate** becomes an asobi only if all four hold:
 
-1. it is an action or a property of a **specific carrier at a specific point** of the process;
+1. it is an action, a habit, a decision right or a property of a **specific carrier** (a person, a group or a role) **at a specific point** of the process;
 2. it is **not** in the instruction and not in the system;
 3. without it the outcome **observably changes**: an error, a delay, a lost client, growth;
 4. the change is confirmed at least **"medium"**.
@@ -34,14 +36,17 @@ A **candidate** becomes an asobi only if all four hold:
 |---|---|
 | (1) | a general statement about people or agents; make it specific or drop it |
 | (2) | part of the declared work; it moves with the task and needs no decision |
-| (3) | a habit, not an asobi |
+| (3), no effect observed when it was looked for | a habit, not an asobi |
+| (3), the effect was not measured | an **untested candidate**, not a habit |
 | (4) | still a candidate |
 
 Strength of confirmation:
 
-- **strong**: the carrier's absence gives a shift in the data, compared with a similar period (season, holidays, volume);
-- **medium**: in the model the asobi is removed and the consequences diverge; or a shift in the data without a comparable period;
-- **weak**: from words only; recorded as an assumption.
+- **strong**: a natural experiment. The carrier's absence gives a shift in the data, compared with a similar period (season, holidays, volume), and the presence data is reliable. Missing either: medium at best;
+- **medium**: in the model the asobi is removed and the consequences diverge, and the conclusion survives a sensitivity check (vary the assumption that drives it; if the verdict flips, it stays weak); or a shift in the data that lacks a comparable period or reliable presence data;
+- **weak**: from words only, or a model result that flips under the sensitivity check; recorded as an assumption.
+
+Most findings will be medium or weak. That is fine as long as each is labelled.
 
 **The opening test.** The knowledge is passed on, and the benefit stays with the other person. Then it was knowledge, not an asobi of this carrier. It is recorded in the system and the candidate is closed.
 
@@ -53,7 +58,7 @@ A negative outcome is allowed at standard or full depth, not at express depth (s
 
 ## Carrier
 
-The performer in whom an asobi lives: a person, an agent, a rule, an object. An asobi has one carrier at a time unless it has been transferred or doubled.
+The performer in whom an asobi lives: a person, a group, a role, an agent, a rule, an object. An asobi has one carrier at a time unless it has been transferred or doubled.
 
 ## Transfer
 
@@ -77,11 +82,18 @@ A mod is defined by its function: it gives back what the asobi did. The performe
 
 An action that benefits the person but not the process: a shortcut that saves the person effort and costs the flow, or holding on to knowledge so that nobody else can do the work. A workaround is not forbidden. It is made visible as an exception with a reason and an owner. The decision about it comes after the benefit of holding on is removed (see [decisions.md](decisions.md)).
 
-Not every deviation is a workaround. A deviation that benefits the process is a candidate asobi.
+Not every deviation is a workaround. A deviation that benefits the process is a candidate asobi. The line blurs: a task someone takes on themselves can benefit both the person and the process and still spoil the data.
+
+**Workaround of a system defect.** The system lacks a way to do something legitimate, so people do it around the system. The answer is to fix the system, so that the legitimate way exists and is recorded.
+
+**Abuse point.** The default is to make a workaround visible, not to forbid it. Visibility alone is not enough when the workaround starts to pay the person more than it serves the process, or when it hides other work. At an abuse point a restriction or a ban is right. Rules: [decisions.md](decisions.md#before-the-table-holes-and-workarounds).
 
 ## Hole
 
-The person does not know something, or judges it wrongly. A hole is closed with information or feedback, not with a decision about performers. It is not an asobi and not a workaround.
+A gap that is neither an asobi nor a workaround. Two kinds:
+
+- **knowledge hole**: someone does not know something, or judges it wrongly. Closed with information or feedback, not with a decision about performers;
+- **structural hole**: nobody is at the place when needed. Closed by placement (step 4): someone or something is put there.
 
 ## Place
 

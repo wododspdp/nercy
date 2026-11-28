@@ -8,9 +8,18 @@ Step 3 ends with a sorted list: holes, asobi, workarounds. This document says wh
 
 | Item | Handling |
 |---|---|
-| **Hole** (does not know, or judges wrongly) | Give the information or the feedback. Not a decision about performers. Re-check after the next pass. |
+| **Knowledge hole** (does not know, or judges wrongly) | Give the information or the feedback. Not a decision about performers. Re-check after the next pass. |
+| **Structural hole** (nobody is at the place when needed) | A placement: decide who or what is there, by the matching of step 4. |
+| **Workaround of a system defect** (the system lacks a legitimate way) | Fix the system so the legitimate way exists and leaves a record. Until then, record the workaround as an exception. It may serve both the person and the process and still spoil the data. |
 | **Workaround** (benefit to the person, not to the process) | Make it visible (an exception with a reason and an owner). First remove the benefit of holding on: share the knowledge, change what is rewarded, remove the reason the shortcut pays. Then decide again: it may turn out to be an asobi, a hole, or nothing. Never use it to punish ([people.md](people.md)). |
 | **Holding on to knowledge** | A workaround of a special kind. Apply the opening test of step 3c: pass the knowledge on and see if the benefit stays with the other person. If it does, record it in the system. |
+
+**When visibility is not enough.** The default is "make visible, do not forbid". A restriction or a ban is right at an **abuse point**:
+
+- the workaround pays the person more than it serves the process; or
+- it hides other work (it is a cover under which something else goes unrecorded).
+
+Then choose the restriction by the same durable-to-fragile order as a mod, price the ban before imposing it (P20), and record it as a forecast: what work may leave the system because of the ban.
 
 ## The decision table
 

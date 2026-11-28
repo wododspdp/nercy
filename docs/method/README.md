@@ -1,8 +1,8 @@
 # The Nercy Method: placing people and agents
 
-*By Dmitry Nercy. Version 2 (28 Nov 2026). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases only and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
+*By Dmitry Nercy. Version 3 (28 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases and in one private retrospective pilot with one coder, and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
 
-Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**.
+Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**. In practice an asobi is often not a trait at all but an action or a decision right someone holds, and its carrier may be a person, a group or a role.
 
 Tasks move to the agent. Asobi does not. Without it, the process breaks or stalls, and from the outside everything still seems to work. When AI does not pay off, the cause is rarely the AI. A person's work was read as a list of tasks, the tasks were moved, and nobody looked at what the work rested on.
 
@@ -178,15 +178,17 @@ For each candidate, assume the person is rational from the inside. The behaviour
 3. we misread what they gain;
 4. we do not see something hidden.
 
-Cases 1 and 2 point to a **hole**. Cases 3 and 4 point to a possible asobi or a **workaround**.
+Cases 1 and 2 point to a **knowledge hole**. Cases 3 and 4 point to a possible asobi or a **workaround**. A third thing shows up here too: a **structural hole**, where nobody is at the place when needed. It is found from the map and from absences, not from one person's behaviour.
 
 ### 3c. Confirm
 
 | Strength | What counts |
 |---|---|
-| **strong** | The person's absence gives a shift in the data, **compared with a similar period** (same season, same holidays, similar volume). A shift without a comparable period is "medium". |
-| **medium** | In the model the asobi is removed, and the consequences diverge from the base. Or: a shift in the data without a comparable period. |
+| **strong** | A natural experiment: the carrier's absence gives a shift in the data, **compared with a similar period** (same season, same holidays, similar volume), **and** the presence data is reliable (who was actually there, on which days). Missing either condition: medium at best. |
+| **medium** | In the model the asobi is removed, and the consequences diverge from the base, **and the conclusion survives a sensitivity check**: vary the assumption that drives it across its range; if the verdict flips, it stays weak. Or: a shift in the data that lacks a comparable period or reliable presence data. |
 | **weak** | Only from words. Recorded as an assumption. |
+
+**Expect medium and weak.** Strong confirmation is rarely available: absences are confounded by season, and presence records are often unreliable. Most findings will be medium or weak. That is fine as long as each is labelled with its strength.
 
 **The opening test.** The knowledge is passed on, and the benefit stays with the other person. Then it was knowledge, not an asobi of this person. Record it in the system (a rule, a note, a field), and close the candidate.
 
@@ -194,12 +196,12 @@ Cases 1 and 2 point to a **hole**. Cases 3 and 4 point to a possible asobi or a 
 
 A candidate becomes an asobi only if all four hold:
 
-1. it is an action or a property of a **specific carrier at a specific point** of the process;
+1. it is an action, a habit, a decision right or a property of a **specific carrier** (a person, a group or a role) **at a specific point** of the process;
 2. it is **not** in the instruction and not in the system;
-3. without it the outcome **observably changes**: an error, a delay, a lost client, growth;
+3. without it the outcome **observably changes**: an error, a delay, a lost client, growth. "No effect observed" and "effect not measured" are different answers;
 4. the change is confirmed at least **"medium"**.
 
-Fails (3): a habit, not an asobi. Fails (4): it stays a candidate. Details in [terms.md](terms.md#the-asobi-test).
+Fails (3) because no effect was observed when it was looked for: a habit, not an asobi. Fails (3) because the effect was not measured: an **untested candidate**, not a habit. Fails (4): it stays a candidate. Details in [terms.md](terms.md#the-asobi-test).
 
 **The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md). A negative outcome at express depth is not allowed (see "Depth levels").
 
@@ -207,9 +209,13 @@ Fails (3): a habit, not an asobi. Fails (4): it stays a candidate. Details in [t
 
 | What it is | What follows |
 |---|---|
-| **hole**: the person does not know, or judges wrongly | information or feedback; not an asobi decision |
+| **knowledge hole**: someone does not know, or judges wrongly | information or feedback; not an asobi decision |
+| **structural hole**: nobody is at the place when needed | a placement question for step 4: who or what should be there |
 | **asobi**: passed the test | protective (it catches errors) or generative (it gives growth); goes to step 4 |
-| **workaround**, or holding on to knowledge | first remove the benefit of holding on, then review the role |
+| **workaround**, or holding on to knowledge | make it visible; first remove the benefit of holding on, then review the role |
+| **workaround of a system defect**: the system lacks a way to do something legitimate | fix the system so the legitimate way exists; the workaround may benefit both the person and the process and still spoil the data |
+
+**Visible, not forbidden, with one exception.** The default for every workaround is to make it visible, not to forbid it. Visibility alone is not enough at an **abuse point**: the workaround starts to pay the person more than it serves the process, or it hides other work. There a restriction or a ban is right. Rules: [decisions.md](decisions.md#before-the-table-holes-and-workarounds).
 
 **Output.** The asobi list for each step in scope, each with its carrier, point, kind, all its functions, its strength of confirmation, and its test result; the candidate list; the holes and workarounds with what follows.
 
@@ -219,7 +225,7 @@ Fails (3): a habit, not an asobi. Fails (4): it stays a candidate. Details in [t
 
 **Planned / proposed.** Candidates per step from the log: working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals, the effect of an absence. None is implemented.
 
-**Honest limit.** An asobi can always be found in hindsight. The test makes the claim checkable, not true. Without a comparable period, "strong" is not available. What people hide is not found; the safety rules exist to reduce hiding, not to remove it.
+**Honest limit.** An asobi can always be found in hindsight. The test makes the claim checkable, not true. Without a comparable period and reliable presence data, "strong" is not available. A model-based "medium" is only as good as its sensitivity check. What people hide is not found; the safety rules exist to reduce hiding, not to remove it.
 
 ## Step 4. Placement
 
@@ -473,7 +479,7 @@ That review was targeted, not systematic. It ran in English-language search, did
 
 ## Limits
 
-- **No live validation.** No registered live forecasts for agent placements exist. The validation protocol is written ([validation.md](validation.md)); no results exist.
+- **No live validation.** No registered live forecasts for agent placements exist. The only use on a real process was a private retrospective pilot with one coder; it forced the v3 changes ([CHANGES.md](CHANGES.md)) and is not evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
 - **No inter-rater test.** Whether two people find the same asobi on the same process is unknown.
 - **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. The method needs at least one case where the asobi question, asked before a substitution, predicted a loss that an ordinary task mapping missed.
 - **Steps 3 to 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The asobi search, the decision per asobi, the asobi-risk, the matching, the sequential share with the ×2 rule, the stopping rule of the map loop, and the misunderstanding signals are not.
@@ -497,6 +503,8 @@ Version 2 applies seven editorial fixes proposed to the author on 28 Nov 2026. T
 5. **Step 5 says "before the re-placement"**, not "before the replacement".
 6. **"A person is rational from the inside" is linked to local rationality** (Sidney Dekker), checked by search.
 7. **"What the founder gets":** the map of asobi and the asobi-risk are outputs of the method today; in the tool they come in later versions.
+
+Version 3 adds lessons from a private retrospective pilot on a real process (see [CHANGES.md](CHANGES.md)). They are not editorial and are not in this list.
 
 Two further choices were made while writing, also open:
 
