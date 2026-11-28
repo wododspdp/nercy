@@ -504,6 +504,10 @@ function missingOf(x: NextInput, claims: Claim[], bn: string | null): MissingIte
 function questsOf(x: NextInput, c: NextCompleteness, missing: MissingItem[]): Quest[] {
   const q: Quest[] = [];
   const t = x.target;
+  // Paths in the printed commands are relative to the directory the agent runs `ops` from, not to the workspace:
+  // spell the workspace's data/ folder out (a model file target → its own folder).
+  const ws = t.endsWith('.json') ? (/[\\/]/.test(t) ? t.replace(/[\\/][^\\/]*$/, '') : '.') : t.replace(/[\\/]+$/, '');
+  const data = ws === '.' ? 'data' : `${ws}/data`;
   if (x.lint.errors.length > 0) q.push({ title: 'Починить модель — без этого остальное не считается', steps: x.lint.errors.slice(0, 3).map((e) => `${e.path}: ${e.text}${e.hint !== '' ? ` → ${e.hint}` : ''}`), command: `ops validate ${t.endsWith('.json') ? t : `${t}/model.json`}` });
   const part = (id: NextPartId): NextPart => c.parts.find((p) => p.id === id)!;
   const structural = missing.filter((m) => m.key === 'steps' || m.key === 'exceptions' || m.key === 'inputKind');
@@ -515,10 +519,10 @@ function questsOf(x: NextInput, c: NextCompleteness, missing: MissingItem[]): Qu
     const anyExport = nums.some((m) => m.howToGet === 'export' || m.howToGet === 'measure');
     q.push({ title: nums[0]!.valueOfInformation !== undefined ? 'Добыть числа, которые меняют решение' : 'Добыть числа, без которых вывод — оценка',
       steps: [...nums.map((m) => `${m.what}: ${m.askFounder ?? ''}`.trim()), 'Каждое число — с меткой источника (замер / журнал / интервью) в model.json и строкой в sources.md'],
-      ...(anyExport ? { command: `ops import <выгрузка> --adapter csv --map <маппинг.json> --out data/events.csv  →  ops next ${t} --log data/events.csv` } : {}) });
+      ...(anyExport ? { command: `ops import <выгрузка> --adapter csv --map <маппинг.json> --out ${data}/events.csv  →  ops next ${t} --log ${data}/events.csv` } : {}) });
   }
   const log = missing.find((m) => m.key === 'log');
-  if (log !== undefined) q.push({ title: 'Сверить модель с прошлым', steps: [`Спросить: ${log.askFounder ?? log.what}`, 'Положить выгрузку в data/ и прогнать сверку'], command: `ops next ${t} --log data/<журнал.csv>` });
+  if (log !== undefined) q.push({ title: 'Сверить модель с прошлым', steps: [`Спросить: ${log.askFounder ?? log.what}`, `Положить выгрузку в ${data}/ и прогнать сверку`], command: `ops next ${t} --log ${data}/<журнал.csv>` });
   const money = missing.find((m) => m.key === 'money');
   if (money !== undefined) q.push({ title: 'Перевести итог в деньги', steps: [`Спросить: ${money.askFounder ?? money.what}`, 'Записать в model.costs (revenuePerUnit / costOfDelayPerUnitTime) с меткой источника'] });
   return q.slice(0, 3);
