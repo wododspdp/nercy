@@ -307,6 +307,12 @@ export const WHITELIST: readonly WhiteRow[] = [
   { cmd: 'agent-fit', path: '.result.steps[].agent.overproduction[].wipLimit.cap', kind: 'input', why: 'лимит WIP — порог конфига × людей на шаге' },
   // ops next: the completeness score is a documented formula over marks/counts of the model (docs/agent/next.md), not an estimate;
   // the numbers of sticksOut are copied from agent-fit in the provNum form (value + ci | point + source) — covered by the form
+  { cmd: 'next', path: '.result.backtest.rows[].log', kind: 'exact', why: 'факт журнала — точное из данных (n рядом), как у ops backtest' },
+  { cmd: 'next', path: '.result.backtest.rows[].n', kind: 'count', why: 'наблюдений журнала' },
+  { cmd: 'next', path: '.result.backtest.rows[].diffPct', kind: 'part', why: 'расхождение модели и журнала в % — у модели ДИ lo/hi рядом' },
+  { cmd: 'next', path: '.result.backtest.matched', kind: 'count', why: 'строк сверки в допуске' },
+  { cmd: 'next', path: '.result.backtest.total', kind: 'count', why: 'строк сверки' },
+  { cmd: 'next', path: '.result.backtest.tolPct', kind: 'input', why: 'допуск сверки — правило инструмента' },
   { cmd: 'next', path: '.result.completeness.score', kind: 'input', why: 'полнота — формула docs/agent/next.md по меткам и счётам модели (не оценка)' },
   { cmd: 'next', path: '.result.completeness.parts[].score', kind: 'input', why: 'балл части — 100 × среднее проверок (формула docs/agent/next.md)' },
   { cmd: 'next', path: '.result.completeness.parts[].weight', kind: 'input', why: 'вес части — правило методики (NEXT_WEIGHTS), печатается в выводе' },

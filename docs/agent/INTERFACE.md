@@ -35,6 +35,7 @@ Single "where are we" report. Envelope via existing `envelope.ts`, command name 
 - `locked`: claims that cannot be made yet `{claimId, claim, needs: [what]}` (e.g. "recommend agent on step X" needs measured service time and input standard).
 - `quests`: 1–3 next actions for the agent, each `{title, steps: [...], command?}`, phrased so the agent can act or ask the founder directly.
 - `gaps`: passthrough of contract gap statuses.
+- `backtest` (only with `--log`): the check against the past as `ops backtest` gives it — `{log, verdict, matched, total, tolPct, rows: [{metric, label, log, n, model, lo, hi, diffPct, match, lowN?}], notes}`, or `{log, refused}`. The text mode lists every row with ✓/✗, so the agent sees which metric did not match.
 Text mode: a short human summary (same language as the rest of the CLI) ending with the quests.
 
 ### `ops view <model.json|workspace-dir> [--port N] [--no-open]`

@@ -21,7 +21,7 @@ import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.j
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, type AppointmentMetrics } from '@ops/core';
-import { useSandboxStore, SANDBOX_DEFAULTS, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
+import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
 import { hasDepartments, primeDepartmentsRun, clearDepartmentsRun, type RepLogs } from '../logic/departments.js';
@@ -64,7 +64,7 @@ export const OPS_USAGE =
   + '       ops calibrate <net.json> --log <события.csv> --out <report.json> [--holdout д | --windows k [--test-windows i,j]] [--share человек@шаг,шаг[;…]] [--unit sec|min|hour|ms] …   (Б-53: цели из журнала)\n'
   + '         [--fit-weight шаг@человек=мин:макс[;…]]   (Б-502: подгонять вес распределения работы; цель — share.<человек>@<шаг>)\n'
   + '       ops optimize <net.json> --out <table.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--slo-within t --slo-share p] [--recheck k [--recheck-R n]]\n'
-  + '       ops backtest <net.json> --log <журнал.csv> --out <отчёт.json> [--unit sec|min|hour|ms] [--R n] [--seed n] [--warmup t] [--holdout [доля]]\n'
+  + '       ops backtest <net.json|пакет model.json> --log <журнал.csv> --out <отчёт.json> [--unit sec|min|hour|ms] [--R n] [--seed n] [--warmup t] [--holdout [доля]]\n'
   + '       ops discover <журнал.csv> --out <черновик.json> [--unit sec|min|hour|ms] [--tz часы_от_UTC] [--holdout [доля]] [--fit-out <формы.json>] [--plot <формы.svg>]\n'
   + '       ops apply-fit <модель.json> --fits <формы.json> --out <модель-с-формой.json> [--shape auto|best|quantiles] [--steps A,B]   (Б-51/Б-507: форма работы из discover --fit-out в схему)\n'
   + '         [--performers speed|speed+cv [--to-pool]] [--shape none]   (U2-П2/Б-505: скорость по исполнителю из журнала — только если люди различимы)\n'
@@ -1249,10 +1249,15 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
 /**
  * Run window = journal length (in model units, hours): the model looks at the same span as the past.
  * An explicit --horizon for backtest is not silently accepted — the journal sets the window.
+ * The input may be a 1.0 model package (as for ops next --log) or a 0.x designer file.
+ * A checked window shorter than the engine's minimum observed window (MIN_OBSERVED_WINDOW, model hours) is refused
+ * with `windowShort` (the store would silently stretch the horizon and the run would not match the journal span).
  */
-export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number } }> {
+export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number }; windowShort?: { hours: number; need: number } }> {
   let imp: ReturnType<typeof importSandbox>;
-  try { imp = importSandbox(netText); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
+  const t = packageAsSandboxText(netText);
+  if ('error' in t) return { code: 1, error: `пакет модели не годен: ${t.error}` };
+  try { imp = importSandbox(t.text); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
   let parsed;
   try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: `журнал не разобран: ${e instanceof Error ? e.message : String(e)}` }; }
   if (parsed.records.length === 0) return { code: 1, error: 'в журнале нет ни одной распознанной строки — сверять не с чем' };
@@ -1276,6 +1281,18 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   // the store accepts an integer horizon — the window is rounded to a whole model unit (hour)
   const windowLen = Math.round((to - from) / unitSec);
   if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
+  if (windowLen < MIN_OBSERVED_WINDOW) {
+    // the run window must be at least MIN_OBSERVED_WINDOW model hours; a shorter check part cannot be run at its own
+    // length. Suggest the hold-out share that would give that window (from the whole journal span) when it is allowed.
+    let lo = Infinity; let hi = -Infinity;
+    for (const r of parsed.records) { lo = Math.min(lo, r.arrival); hi = Math.max(hi, r.end ?? r.arrival); }
+    const share = Math.ceil(MIN_OBSERVED_WINDOW / ((hi - lo) / unitSec) * 100) / 100;
+    const part = sp !== undefined || guard.kind === 'net-cut' ? 'проверяемая (отложенная) часть журнала' : 'журнал';
+    const hint = sp !== undefined || guard.kind === 'net-cut'
+      ? (share <= 0.5 ? `; возьмите долю отложенной части ≈ ${share} (--holdout ${share} у discover / draft и backtest) или журнал длиннее` : '; журнал короток даже для доли 0.5 — нужен журнал длиннее')
+      : '; нужен журнал длиннее';
+    return { code: 1, error: `${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
+  }
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const { code, doc } = await opsRunScene(exportSandbox(imp.net, imp.positions), 'backtest.json', { ...a, full: true, warmup, horizon: warmup + windowLen });
   if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: `прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}` };
@@ -1313,7 +1330,7 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   // any backtest refusal is about the input (network, journal, window, model run): invalid
   const doc = r.report !== undefined
     ? envelope('ok', opsMeta('backtest', meta), [], r.report.notes.map((n) => warnIssue('E_BACKTEST', n)), { summary, ...r.report })
-    : envelope('invalid', opsMeta('backtest', meta), [issue('E_BACKTEST', r.error ?? '')]);
+    : envelope('invalid', opsMeta('backtest', meta), [issue(r.windowShort !== undefined ? 'E_BACKTEST_WINDOW' : 'E_BACKTEST', r.error ?? '')]);
   const c = emitEnvelope(doc, a.out, log, stdout, summary === undefined ? undefined : `ops: ${summary}`);
   if (c === 3 || r.report === undefined) return c;
   const rep = r.report;

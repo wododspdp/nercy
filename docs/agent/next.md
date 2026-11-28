@@ -33,7 +33,7 @@ function `buildNextReport` (`apps/web/src/logic/next-report.ts`, reused by the U
 | `ops agent-fit` (`--exception` passes through) | boundaries exits, exceptions part, all `sticksOut`, step claims, ranking by step rank |
 | `ops explain --no-levers` | bottleneck fallback when agent-fit refuses |
 | `ops readiness --voi` (only with `--voi`, it costs a set of runs) | ranks `missing` first by EVPPI, fills `valueOfInformation` |
-| `ops backtest --log` (only with `--log`) | validation part, `forecast` and `recommend-variant` claims |
+| `ops backtest --log` (only with `--log`) | validation part, `forecast` and `recommend-variant` claims; its rows (what matched, what did not) go to `result.backtest` and the text |
 
 A refusal of any of them is not a crash: it is listed in `result.inputs` and as a `W_NEXT_INPUT` warning, and the
 parts that need it score 0 with the reason.
