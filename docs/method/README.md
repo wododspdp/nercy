@@ -248,7 +248,7 @@ Five constructions:
 
 **This case is synthetic.** Every number in the model, including all step times, is an assumption of the case author, not a measurement and not client data. It illustrates the mechanics and proves nothing about real businesses. Accordingly the tool prints every class below as a hypothesis ("measured 0 of N key numbers") and names what to measure.
 
-The example covers steps 1–3 and the comparisons of steps 5 and 6. Steps 4 and 5 are mostly interview work, and a synthetic case has nobody to ask.
+The example covers steps 1–3, plus model comparisons that belong to steps 5 and 6 (an entry control, a WIP limit, an agent on a step). Finding asobi (step 4) and choosing among mods are interview work, and a synthetic case has nobody to ask.
 
 The process: 20 requests per hour; a sorting step; a first line of three people answering typical questions; one senior person who approves every answer; a small claims desk; a documents desk. Run settings: seed 1, 5 replications, window 100 to 1100 hours; intervals are 95 % over replications. The CLI text is currently Russian; the numbers below are quoted from the real output of `ops agent-fit` and the meaning is translated.
 
