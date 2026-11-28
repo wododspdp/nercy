@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/gates.schema.json",
+  "title": "NTS 0.1 - Recommendation gates",
+  "description": "Gate configuration and gate results. Normative text: spec/04-recommendation-gates.md. Use the $defs individually.",
+  "$defs": {
+    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+    "gateConfig": {
+      "description": "Thresholds of the recommendation gate. Every threshold is REQUIRED: a gate without a threshold is not a gate.",
+      "type": "object",
+      "required": ["minMeasuredShare", "backtest"],
+      "properties": {
+        "minMeasuredShare": { "description": "Minimum influence-weighted share of measured inputs. MUST NOT be below 0.5.", "type": "number", "minimum": 0.5, "maximum": 1 },
+        "backtest": {
+          "type": "object",
+          "required": ["minScore", "minRows", "requireHoldout"],
+          "properties": {
+            "minScore": { "description": "Minimum share of compared indicators that match. MUST NOT be below 0.5.", "type": "number", "minimum": 0.5, "maximum": 1 },
+            "minRows": { "description": "Fewer compared indicators than this is not a check of the model.", "type": "integer", "minimum": 1 },
+            "requireHoldout": { "description": "MUST be true for NTS Level 2.", "type": "boolean" }
+          }
+        },
+        "influenceRel": { "description": "Relative shift applied to each input when measuring its influence on the conclusion.", "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+      }
+    },
+    "backtestEvidence": {
+      "type": "object",
+      "required": ["score", "matched", "total", "holdout"],
+      "properties": {
+        "verdict": { "type": "string" },
+        "score": { "$ref": "#/$defs/share" },
+        "matched": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "holdout": { "description": "true only if the comparison used a part of the log that was held out from model building.", "type": "boolean" },
+        "ok": { "type": "boolean" }
+      }
+    },
+    "gateResult": {
+      "type": "object",
+      "required": ["passed", "reasons", "threshold", "backtest", "measuredShare"],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "reasons": { "description": "Why the gate is closed. Empty if and only if passed.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "threshold": {
+          "description": "The thresholds actually applied; null if the configuration could not be read (the gate is then closed).",
+          "anyOf": [
+            { "type": "null" },
+            { "type": "object", "required": ["minMeasuredShare", "minScore", "requireHoldout"], "properties": { "minMeasuredShare": { "type": "number" }, "minScore": { "type": "number" }, "requireHoldout": { "type": "boolean" } } }
+          ]
+        },
+        "backtest": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/backtestEvidence" }] },
+        "measuredShare": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/share" }] },
+        "heaviestUnmeasured": {
+          "description": "What to measure for the gate to open.",
+          "type": "array",
+          "items": { "type": "object", "required": ["path", "share"], "properties": { "path": { "type": "string" }, "share": { "$ref": "#/$defs/share" } } }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "passed": { "const": true } } }, "then": { "properties": { "reasons": { "maxItems": 0 } } } },
+        { "if": { "properties": { "passed": { "const": false } } }, "then": { "properties": { "reasons": { "minItems": 1 } } } }
+      ]
+    },
+    "optionStatus": {
+      "description": "recommended = the single best option, gate passed; alternative = also holds, smaller gain, gate passed; hypothesis = better than baseline but the gate is closed; on-assumption = the verdict flips inside the range of some input, or robustness is not proven; no-gain = not better than baseline.",
+      "enum": ["recommended", "alternative", "hypothesis", "on-assumption", "no-gain"]
+    },
+    "option": {
+      "type": "object",
+      "required": ["id", "status", "why"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/optionStatus" },
+        "why": { "type": "string", "minLength": 1 },
+        "effect": { "description": "Difference to baseline as a provenanced number.", "$ref": "provenanced-number.schema.json" }
+      }
+    },
+    "priorGateResult": {
+      "type": "object",
+      "required": ["ok", "class", "real", "synthetic", "counted", "need", "syntheticUsed", "why"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "class": { "description": "Reference class (industry).", "type": "string" },
+        "real": { "type": "integer", "minimum": 0 },
+        "synthetic": { "type": "integer", "minimum": 0 },
+        "counted": { "description": "Cases counted toward the threshold. Equals real unless synthetic cases were explicitly allowed for demonstration.", "type": "integer", "minimum": 0 },
+        "need": { "type": "integer", "minimum": 1 },
+        "syntheticUsed": { "type": "boolean" },
+        "why": { "type": "string", "minLength": 1 }
+      }
+    },
+    "twinGateResult": {
+      "type": "object",
+      "required": ["since", "afterRollout", "text"],
+      "properties": {
+        "since": { "description": "Declared deployment / last calibration instant; null if not declared.", "type": ["string", "null"] },
+        "afterRollout": { "description": "true only if every compared window starts at or after 'since'.", "type": "boolean" },
+        "text": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

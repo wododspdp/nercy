@@ -1,0 +1,9 @@
+# Lead magnet: the page should be indexed in full, there is nothing to hide —
+# no user accounts, no data, no parameters in the URL.
+#
+# The file exists physically instead of being served by the SPA fallback: without it
+# nginx returned the index.html markup for /robots.txt, and the crawler got "syntax not understood".
+User-agent: *
+Allow: /
+
+Sitemap: https://diagnost.example.com/sitemap.xml

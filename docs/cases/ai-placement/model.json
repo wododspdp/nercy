@@ -1,0 +1,405 @@
+{
+  "kind": "ops-architect/sandbox-net",
+  "version": 1,
+  "net": {
+    "source": {
+      "lambda": 20,
+      "cv": 1,
+      "classes": [
+        {
+          "id": "VIP",
+          "share": 0.05,
+          "priority": 0
+        },
+        {
+          "id": "TYP",
+          "share": 0.75,
+          "priority": 1
+        },
+        {
+          "id": "CLAIM",
+          "share": 0.08,
+          "priority": 1
+        },
+        {
+          "id": "DOC",
+          "share": 0.12,
+          "priority": 1
+        }
+      ]
+    },
+    "stations": [
+      {
+        "id": "SORT",
+        "label": "Сортировка обращений",
+        "serviceMean": 0.02,
+        "serviceCv": 0.2,
+        "servers": 1,
+        "rate": 600,
+        "out": [
+          {
+            "to": "ANSWER",
+            "prob": 0.8,
+            "classes": [
+              "TYP",
+              "VIP"
+            ]
+          },
+          {
+            "to": "CLAIM",
+            "prob": 0.08,
+            "classes": [
+              "CLAIM"
+            ]
+          },
+          {
+            "to": "DOCS",
+            "prob": 0.12,
+            "classes": [
+              "DOC"
+            ]
+          }
+        ],
+        "agentFit": {
+          "physical": false
+        }
+      },
+      {
+        "id": "ANSWER",
+        "label": "Ответ на типовой вопрос (первая линия)",
+        "serviceMean": 0.25,
+        "serviceCv": 0.8,
+        "servers": 3,
+        "rate": 600,
+        "patienceMean": 1.5,
+        "out": [
+          {
+            "to": "APPROVE",
+            "prob": 0.97
+          },
+          {
+            "to": "SINK",
+            "prob": 0.03,
+            "tag": "messenger"
+          }
+        ],
+        "agentFit": {
+          "physical": false
+        }
+      },
+      {
+        "id": "APPROVE",
+        "label": "Согласование ответа старшим",
+        "serviceMean": 0.07,
+        "serviceCv": 0.7,
+        "servers": 1,
+        "rate": 1100,
+        "patienceMean": 6,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.95
+          },
+          {
+            "to": "ANSWER",
+            "prob": 0.05
+          }
+        ],
+        "agentFit": {
+          "physical": false
+        }
+      },
+      {
+        "id": "CLAIM",
+        "label": "Разбор нестандартной претензии",
+        "serviceMean": 0.6,
+        "serviceCv": 1.6,
+        "servers": 2,
+        "rate": 600,
+        "out": [
+          {
+            "to": "LEGAL",
+            "prob": 0.24
+          },
+          {
+            "to": "TECH",
+            "prob": 0.23
+          },
+          {
+            "to": "REFUND",
+            "prob": 0.22
+          },
+          {
+            "to": "CLARIFY",
+            "prob": 0.25
+          },
+          {
+            "to": "SINK",
+            "prob": 0.06,
+            "tag": "no_ticket"
+          }
+        ],
+        "agentFit": {
+          "physical": false
+        }
+      },
+      {
+        "id": "DOCS",
+        "label": "Выписка документов",
+        "serviceMean": 0.2,
+        "serviceCv": 0.6,
+        "servers": 1,
+        "rate": 600,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.97
+          },
+          {
+            "to": "SINK",
+            "prob": 0.03,
+            "tag": "verbal"
+          }
+        ],
+        "agentFit": {
+          "physical": false
+        }
+      }
+    ],
+    "transits": [
+      {
+        "id": "LEGAL",
+        "label": "У юриста",
+        "meanTime": 8,
+        "cv": 0.8,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "TECH",
+        "label": "У техотдела",
+        "meanTime": 4,
+        "cv": 0.8,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "CLARIFY",
+        "label": "Уточнение у клиента (заявка неполная)",
+        "meanTime": 6,
+        "cv": 1,
+        "out": [
+          {
+            "to": "CLAIM",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "REFUND",
+        "label": "Возврат денег",
+        "meanTime": 2,
+        "cv": 0.5,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "costs": {
+      "revenuePerUnit": 300,
+      "bypass": {
+        "messenger": {
+          "label": "ответили клиенту в мессенджере, мимо согласования"
+        },
+        "verbal": {},
+        "no_ticket": {
+          "label": "претензию «решили по телефону» без заявки",
+          "risks": [
+            {
+              "label": "повторная претензия с эскалацией",
+              "p": [
+                0.1,
+                0.3
+              ],
+              "cost": [
+                1000,
+                5000
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "params": {
+      "source.lambda": {
+        "tag": "assumed",
+        "lo": 18,
+        "hi": 22,
+        "source": "допущение автора кейса"
+      },
+      "SORT.serviceMean": {
+        "tag": "assumed",
+        "lo": 0.016,
+        "hi": 0.024,
+        "source": "допущение автора кейса"
+      },
+      "SORT.serviceCv": {
+        "tag": "assumed",
+        "lo": 0.16,
+        "hi": 0.24,
+        "source": "допущение автора кейса"
+      },
+      "SORT.servers": {
+        "tag": "assumed",
+        "source": "допущение автора кейса"
+      },
+      "SORT.to.ANSWER": {
+        "tag": "assumed",
+        "lo": 0.64,
+        "hi": 0.96,
+        "source": "допущение автора кейса"
+      },
+      "SORT.to.CLAIM": {
+        "tag": "assumed",
+        "lo": 0.064,
+        "hi": 0.096,
+        "source": "допущение автора кейса"
+      },
+      "SORT.to.DOCS": {
+        "tag": "assumed",
+        "lo": 0.096,
+        "hi": 0.144,
+        "source": "допущение автора кейса"
+      },
+      "ANSWER.serviceMean": {
+        "tag": "assumed",
+        "lo": 0.2,
+        "hi": 0.3,
+        "source": "допущение автора кейса"
+      },
+      "ANSWER.serviceCv": {
+        "tag": "assumed",
+        "lo": 0.64,
+        "hi": 0.96,
+        "source": "допущение автора кейса"
+      },
+      "ANSWER.servers": {
+        "tag": "assumed",
+        "source": "допущение автора кейса"
+      },
+      "ANSWER.to.APPROVE": {
+        "tag": "assumed",
+        "lo": 0.776,
+        "hi": 1.164,
+        "source": "допущение автора кейса"
+      },
+      "ANSWER.to.SINK": {
+        "tag": "assumed",
+        "lo": 0.024,
+        "hi": 0.036,
+        "source": "допущение автора кейса"
+      },
+      "APPROVE.serviceMean": {
+        "tag": "assumed",
+        "lo": 0.056,
+        "hi": 0.084,
+        "source": "допущение автора кейса"
+      },
+      "APPROVE.serviceCv": {
+        "tag": "assumed",
+        "lo": 0.56,
+        "hi": 0.84,
+        "source": "допущение автора кейса"
+      },
+      "APPROVE.servers": {
+        "tag": "assumed",
+        "source": "допущение автора кейса"
+      },
+      "APPROVE.to.SINK": {
+        "tag": "assumed",
+        "lo": 0.76,
+        "hi": 1.14,
+        "source": "допущение автора кейса"
+      },
+      "APPROVE.to.ANSWER": {
+        "tag": "assumed",
+        "lo": 0.04,
+        "hi": 0.06,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.serviceMean": {
+        "tag": "assumed",
+        "lo": 0.48,
+        "hi": 0.72,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.serviceCv": {
+        "tag": "assumed",
+        "lo": 1.28,
+        "hi": 1.92,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.servers": {
+        "tag": "assumed",
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.to.LEGAL": {
+        "tag": "assumed",
+        "lo": 0.192,
+        "hi": 0.288,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.to.TECH": {
+        "tag": "assumed",
+        "lo": 0.184,
+        "hi": 0.276,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.to.REFUND": {
+        "tag": "assumed",
+        "lo": 0.176,
+        "hi": 0.264,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.to.CLARIFY": {
+        "tag": "assumed",
+        "lo": 0.2,
+        "hi": 0.3,
+        "source": "допущение автора кейса"
+      },
+      "CLAIM.to.SINK": {
+        "tag": "assumed",
+        "lo": 0.048,
+        "hi": 0.072,
+        "source": "допущение автора кейса"
+      },
+      "DOCS.serviceMean": {
+        "tag": "assumed",
+        "lo": 0.16,
+        "hi": 0.24,
+        "source": "допущение автора кейса"
+      },
+      "DOCS.serviceCv": {
+        "tag": "assumed",
+        "lo": 0.48,
+        "hi": 0.72,
+        "source": "допущение автора кейса"
+      },
+      "DOCS.servers": {
+        "tag": "assumed",
+        "source": "допущение автора кейса"
+      }
+    }
+  }
+}

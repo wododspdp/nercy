@@ -1,0 +1,783 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "case-autoservice",
+    "title": "Кейс универсальности: автосервис (подъёмники, запчасти, мойка)",
+    "createdAt": "2026-11-25T00:00:00Z",
+    "hashes": {
+      "model": "fnv64:2dccfdff1248eae5",
+      "parameters": "fnv64:e53c305bcd6ada51"
+    },
+    "anonymized": true
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 0.94,
+      "cv": 0.7,
+      "route": "RECV",
+      "profile": {
+        "kind": "piecewise",
+        "steps": [
+          {
+            "until": 8,
+            "rate": 0
+          },
+          {
+            "until": 10,
+            "rate": 1.5
+          },
+          {
+            "until": 18,
+            "rate": 0.8
+          },
+          {
+            "until": 24,
+            "rate": 0
+          }
+        ],
+        "after": "repeat"
+      },
+      "classes": [
+        {
+          "id": "ТО",
+          "share": 0.4,
+          "priority": 2,
+          "appointment": {
+            "lateness": {
+              "kind": "empirical",
+              "points": [
+                [
+                  0,
+                  -0.5
+                ],
+                [
+                  0.5,
+                  0
+                ],
+                [
+                  0.9,
+                  0.5
+                ],
+                [
+                  1,
+                  1.5
+                ]
+              ]
+            },
+            "measureAt": {
+              "station": "LIFT_TO",
+              "at": "start"
+            }
+          }
+        },
+        {
+          "id": "ремонт",
+          "share": 0.45,
+          "priority": 2
+        },
+        {
+          "id": "шины",
+          "share": 0.15,
+          "priority": 2
+        }
+      ]
+    },
+    "stations": [
+      {
+        "id": "RECV",
+        "serviceMean": 0.25,
+        "serviceCv": 0.6,
+        "servers": 1,
+        "out": [
+          {
+            "to": "LIFT_TO",
+            "prob": 0.372,
+            "probByClass": {
+              "ТО": 0.93,
+              "ремонт": 0,
+              "шины": 0
+            }
+          },
+          {
+            "to": "DIAG",
+            "prob": 0.4185,
+            "probByClass": {
+              "ТО": 0,
+              "ремонт": 0.93,
+              "шины": 0
+            }
+          },
+          {
+            "to": "TIRE",
+            "prob": 0.1395,
+            "probByClass": {
+              "ТО": 0,
+              "ремонт": 0,
+              "шины": 0.93
+            }
+          },
+          {
+            "to": "SINK",
+            "prob": 0.07,
+            "tag": "не приехал / отменил запись"
+          }
+        ],
+        "label": "Приёмка: осмотр, заказ-наряд",
+        "department": "front",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "DIAG",
+        "serviceMean": 0.75,
+        "serviceCv": 0.6,
+        "servers": 1,
+        "out": [
+          {
+            "to": "APPROVE",
+            "prob": 0.85
+          },
+          {
+            "to": "SINK",
+            "prob": 0.15,
+            "tag": "отказ от ремонта после диагностики"
+          }
+        ],
+        "label": "Диагностика на подъёмнике",
+        "department": "shop",
+        "queueUntilShift": "машины приезжают с 8, механики с 9 — утренняя очередь норма",
+        "needs": [
+          "lift"
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "LIFT_TO",
+        "serviceMean": 1.5,
+        "serviceCv": 0.4,
+        "servers": 1,
+        "out": [
+          {
+            "to": "QC",
+            "prob": 1
+          }
+        ],
+        "label": "ТО на подъёмнике",
+        "department": "shop",
+        "queueUntilShift": "машины приезжают с 8, механики с 9 — утренняя очередь норма",
+        "needs": [
+          "lift"
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "LIFT_REP",
+        "serviceMean": 3.5,
+        "serviceCv": 0.9,
+        "servers": 1,
+        "out": [
+          {
+            "to": "QC",
+            "prob": 1
+          }
+        ],
+        "label": "Ремонт на подъёмнике",
+        "department": "shop",
+        "queueUntilShift": "запчасти и согласования приходят в любое время — ремонт ждёт смены",
+        "needs": [
+          "lift"
+        ],
+        "staffedBy": "pool"
+      },
+      {
+        "id": "TIRE",
+        "serviceMean": 0.75,
+        "serviceCv": 0.4,
+        "servers": 1,
+        "out": [
+          {
+            "to": "WASH",
+            "prob": 1
+          }
+        ],
+        "label": "Шиномонтаж",
+        "department": "aux",
+        "queueUntilShift": "приезд с 8, шиномонтажник с 9",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        },
+        "needs": [
+          "tire_bay"
+        ]
+      },
+      {
+        "id": "QC",
+        "serviceMean": 0.25,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "out": [
+          {
+            "to": "WASH",
+            "prob": 0.9
+          },
+          {
+            "to": "LIFT_REP",
+            "prob": 0.1,
+            "tag": "переделка после контроля"
+          }
+        ],
+        "label": "Контроль мастера, тест-драйв",
+        "department": "shop",
+        "staffedBy": "pool"
+      },
+      {
+        "id": "WASH",
+        "serviceMean": 0.5,
+        "serviceCv": 0.3,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PICKUP",
+            "prob": 1
+          }
+        ],
+        "label": "Мойка (один пост)",
+        "department": "aux",
+        "inputCap": 0,
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      }
+    ],
+    "resources": [
+      {
+        "id": "adv",
+        "skills": {
+          "RECV": 1,
+          "QC": 1
+        },
+        "label": "Мастер-приёмщик",
+        "department": "front",
+        "staffing": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "foreman",
+        "skills": {
+          "QC": 1,
+          "DIAG": 1.2
+        },
+        "label": "Мастер цеха",
+        "department": "shop",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      },
+      {
+        "id": "mech1",
+        "skills": {
+          "DIAG": 0.8,
+          "LIFT_TO": 1,
+          "LIFT_REP": 1
+        },
+        "label": "Механик 1",
+        "department": "shop",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24,
+          "breaks": [
+            {
+              "from": 13,
+              "to": 14
+            }
+          ]
+        }
+      },
+      {
+        "id": "mech2",
+        "skills": {
+          "DIAG": 0.8,
+          "LIFT_TO": 1,
+          "LIFT_REP": 1
+        },
+        "label": "Механик 2",
+        "department": "shop",
+        "staffing": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24,
+          "breaks": [
+            {
+              "from": 13,
+              "to": 14
+            }
+          ]
+        }
+      },
+      {
+        "id": "mech3",
+        "skills": {
+          "LIFT_TO": 1,
+          "LIFT_REP": 1
+        },
+        "label": "Механик 3",
+        "department": "shop",
+        "staffing": {
+          "period": 24,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 21,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "breaks": [
+            {
+              "from": 14,
+              "to": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "elec",
+        "skills": {
+          "DIAG": 1.3,
+          "LIFT_REP": 0.8
+        },
+        "label": "Автоэлектрик-диагност",
+        "department": "shop",
+        "staffing": {
+          "steps": [
+            {
+              "until": 10,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      }
+    ],
+    "assets": [
+      {
+        "id": "lift",
+        "capacity": 3,
+        "schedule": {
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 20,
+              "servers": 3
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        },
+        "failure": {
+          "up": {
+            "kind": "exponential",
+            "mean": 336
+          },
+          "down": {
+            "kind": "exponential",
+            "mean": 8
+          }
+        }
+      },
+      {
+        "id": "tire_bay",
+        "capacity": 1,
+        "schedule": {
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 19,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            }
+          ],
+          "period": 24
+        }
+      }
+    ],
+    "transits": [
+      {
+        "id": "APPROVE",
+        "meanTime": 3,
+        "cv": 1,
+        "out": [
+          {
+            "to": "PARTS",
+            "prob": 0.35
+          },
+          {
+            "to": "LIFT_REP",
+            "prob": 0.65
+          }
+        ],
+        "external": {
+          "party": "владелец машины"
+        },
+        "label": "Клиент согласует смету по телефону"
+      },
+      {
+        "id": "PARTS",
+        "meanTime": 36,
+        "cv": 0.6,
+        "out": [
+          {
+            "to": "LIFT_REP",
+            "prob": 1,
+            "tag": "после запчастей"
+          }
+        ],
+        "external": {
+          "party": "поставщик запчастей",
+          "contractTime": 48,
+          "risk": "нет на складе — неделя"
+        },
+        "capacity": 10,
+        "label": "Ожидание запчастей от поставщика (машина на стоянке)"
+      },
+      {
+        "id": "PICKUP",
+        "meanTime": 6,
+        "cv": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ],
+        "external": {
+          "party": "владелец машины"
+        },
+        "label": "Машина готова, ждёт владельца"
+      }
+    ],
+    "departments": [
+      {
+        "id": "front",
+        "title": "Приёмка и выдача"
+      },
+      {
+        "id": "shop",
+        "title": "Цех"
+      },
+      {
+        "id": "aux",
+        "title": "Шиномонтаж и мойка"
+      }
+    ],
+    "costs": {
+      "currency": "RUB",
+      "unitsPerWeek": 168,
+      "waitPerHour": {
+        "*": 200
+      },
+      "revenuePerUnit": 9000
+    },
+    "levers": [
+      {
+        "id": "hire_mech",
+        "label": "Четвёртый механик 9–18",
+        "cost": 25000,
+        "ops": [
+          {
+            "hire": {
+              "id": "mech4",
+              "like": "mech3",
+              "hours": [
+                [
+                  9,
+                  18
+                ]
+              ],
+              "daily": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "late_shift",
+        "label": "Механик 3 работает 12–21",
+        "cost": 5000,
+        "ops": [
+          {
+            "resource": "mech3",
+            "hours": [
+              [
+                12,
+                21
+              ]
+            ],
+            "daily": true,
+            "mode": "present"
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 0.94
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: ≈10 машин в день (профиль 8–10: 1,5/ч, 10–18: 0,8/ч; λ — средняя за 8–18 ≈ 0,94); данных сервиса нет"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 0.7
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: запись ровнее случайного"
+    },
+    "RECV.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.25
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: приёмка 15 мин"
+    },
+    "DIAG.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.75
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: диагностика 45 мин (0,75 норма-часа)"
+    },
+    "LIFT_TO.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1.5
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: ТО 1,5 норма-часа"
+    },
+    "LIFT_REP.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 3.5
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: ремонт в среднем 3,5 ч, разброс большой (cv 0,9)"
+    },
+    "TIRE.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.75
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: шиномонтаж 4 колёс 45 мин"
+    },
+    "QC.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.25
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: контроль и тест-драйв 15 мин"
+    },
+    "WASH.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: мойка 30 мин"
+    },
+    "DIAG.to.SINK": {
+      "value": {
+        "kind": "point",
+        "value": 0.15
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: 15 % отказываются от ремонта после диагностики"
+    },
+    "QC.to.LIFT_REP": {
+      "value": {
+        "kind": "point",
+        "value": 0.1
+      },
+      "source": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "note": "ДОПУЩЕНИЕ: 10 % возвращают на переделку"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a1",
+      "text": "ДОПУЩЕНИЕ: все числа — типичные значения для небольшого сервиса (3 подъёмника, 3 механика + электрик); данных реального сервиса нет; кейс проверяет выразимость",
+      "origin": "human"
+    },
+    {
+      "id": "a2",
+      "text": "ДОПУЩЕНИЕ: профиль прихода 8–18, утренний пик 8–10; без выходных",
+      "paths": [
+        "source.lambda"
+      ],
+      "origin": "human"
+    },
+    {
+      "id": "a3",
+      "text": "ДОПУЩЕНИЕ: смены — приёмщик 8–19, мастер 9–18, механики 9–18 с обедом, электрик 10–19, шиномонтаж 9–19, мойка 9–20",
+      "origin": "human"
+    },
+    {
+      "id": "a4",
+      "text": "ДОПУЩЕНИЕ: подъёмник ломается в среднем раз в 2 недели (MTBF 336 ч) на 8 ч",
+      "origin": "human"
+    },
+    {
+      "id": "a5",
+      "text": "ДОПУЩЕНИЕ: 35 % согласованных ремонтов ждут запчасти ~1,5 суток; стоянка на 10 машин; согласование сметы ~3 ч; владелец забирает готовую машину в среднем через 6 ч",
+      "origin": "human"
+    },
+    {
+      "id": "a6",
+      "text": "ДОПУЩЕНИЕ (обход): ТО и ремонт — разные шаги (LIFT_TO, LIFT_REP) на общем подъёмнике: своё время класса движок берёт только на входном шаге",
+      "origin": "human"
+    },
+    {
+      "id": "a7",
+      "text": "ДОПУЩЕНИЕ: средний чек 9000 ₽ на машину одинаков для ТО, ремонта и шин",
+      "origin": "human"
+    }
+  ]
+}

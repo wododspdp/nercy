@@ -1,0 +1,311 @@
+{
+ "contract/examples/invalid/agent-version-without-expiry.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/agent-without-agent-block.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/block-without-entry.json": "ERR составные блоки не раскрыты: L019_BLOCK_BROKEN /blocks/0/entry: блок «triage@1.0.0»: вход «undefined» — не узел блока",
+ "contract/examples/invalid/conflict-without-statements.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/contract-major-2.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/gap-with-value.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/legacy-0x-kind.json": "ERR нет поля net.source {lambda, cv}",
+ "contract/examples/invalid/no-time-unit.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/null-value-not-gap.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/status-missing.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/invalid/vendor-promise-without-vendor.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/modules/funnel-agency.json": "не модель",
+ "contract/examples/modules/inventory-bakery.json": "не модель",
+ "contract/examples/modules/project-portfolio.json": "не модель",
+ "contract/examples/modules/staff-support.json": "не модель",
+ "contract/examples/valid/blocks-triage.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "ec3f44dfb08d5749",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "fdf2acb3daa69278",
+  "run": "5171599f11e1a2ea"
+ },
+ "contract/examples/valid/clinic-full.json": {
+  "issues": "b00e182c6de1f587",
+  "overlay": "e2ea3f0265666185",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "166ffcd11ce3ec62",
+  "run": "719c346a6362846a"
+ },
+ "contract/examples/valid/labelled-numbers.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "771046e11595fa20",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "b60aad9a1e0952af",
+  "run": "1b678519baedd3e3"
+ },
+ "contract/examples/valid/minimal.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "39f1e3b8d0eb9542",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "d0af569a6aad8c0c",
+  "run": "f43e3b803a3bcabd"
+ },
+ "docs/cases/ai-placement/model-measured.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "d9d264bbe2e8149b",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "e768061e75d4c613",
+  "run": "74b6c44339ac446f"
+ },
+ "docs/cases/ai-placement/model.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "d9d264bbe2e8149b",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "e768061e75d4c613",
+  "run": "74b6c44339ac446f"
+ },
+ "docs/cases/autoservice/model.json": {
+  "issues": "6343f2ac131443f7",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "57780acbb47b67da",
+  "cfg": "f9fed4c952945ef0",
+  "run": "5195b996770eae5e"
+ },
+ "docs/cases/b2b-sales/funnel.json": "не модель",
+ "docs/cases/b2b-sales/net-ae4.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "0742029171efbc6e",
+  "run": "579a39ed73e11d00"
+ },
+ "docs/cases/b2b-sales/net-daily-meeting.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "6999e5c2032725e8",
+  "run": "8baa17521dad118e"
+ },
+ "docs/cases/b2b-sales/net-nopatience.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "2924a331b4c824e0",
+  "cfg": "f7565c7fa6df6070",
+  "run": "03b3e05ab10adaf3"
+ },
+ "docs/cases/b2b-sales/net-prop_tpl.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "c4e1ec7c92da0e42",
+  "run": "46543e58f353c022"
+ },
+ "docs/cases/b2b-sales/net-sdr3.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "316e3dbfb37dbfb6",
+  "run": "32a48c1ad1a12cb5"
+ },
+ "docs/cases/b2b-sales/net.json": {
+  "issues": "e88d248092aa8371",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "f069d863bfff02e7",
+  "run": "8baa17521dad118e"
+ },
+ "docs/cases/clinic/model.json": {
+  "issues": "891cb105fd527537",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "2024454179cb51a0",
+  "cfg": "62dc9ad656736660",
+  "run": "7da84e2de0bc6e52"
+ },
+ "docs/cases/manufacturing/net-asm5.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "d48c95796ddf6bae",
+  "run": "508a18b0c90c47c4"
+ },
+ "docs/cases/manufacturing/net-cut_fast.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "478f02613fbc9a92",
+  "run": "36bb9bea65b521f6"
+ },
+ "docs/cases/manufacturing/net-preempt.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "dff2e341eeeb328e",
+  "run": "ERR станция «CUT»: совместные ресурсы вместе с вытеснением (preemption) не поддержаны"
+ },
+ "docs/cases/manufacturing/net-saturday.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "b8084b9e4733d046",
+  "run": "0690fc16cbeb2f92"
+ },
+ "docs/cases/manufacturing/net-stock.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "00a45c016e0cfe6c",
+  "run": "9319e79d7d6d9274"
+ },
+ "docs/cases/manufacturing/net.json": {
+  "issues": "69ad129f453052f2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "58037fe4497176a3",
+  "cfg": "4247ad620473ad53",
+  "run": "239f44b8af663d8d"
+ },
+ "docs/cases/restaurant/model.json": {
+  "issues": "42f86c3c521a9598",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "64692fe810be7198",
+  "cfg": "853bea2466fb43b5",
+  "run": "fc2f7926b7a3b00e"
+ },
+ "docs/cases/sales-team/case-figures.json": "не модель",
+ "docs/cases/sales-team/net-branches.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "b478b30fee7c0105",
+  "run": "858b92c6f07f587b"
+ },
+ "docs/cases/sales-team/net-front.json": {
+  "issues": "f68800aa0cebd45f",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "0d677fd838c823f8",
+  "run": "60d5a1a2892f8677"
+ },
+ "docs/cases/sales-team/net-funnel.json": {
+  "issues": "66d113f87cdca5bf",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "2924a331b4c824e0",
+  "cfg": "35e2d9f25682710b",
+  "run": "fe55619161e2be80"
+ },
+ "docs/cases/sales-team/net-live.json": {
+  "issues": "a58edf673e6c0601",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "e8eecaf9572d32a5",
+  "run": "102304534290d1d1"
+ },
+ "docs/cases/sales-team/net-shifts.json": {
+  "issues": "66d113f87cdca5bf",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "2924a331b4c824e0",
+  "cfg": "8e1af1b20931f8e5",
+  "run": "3af00fa36d828c69"
+ },
+ "docs/cases/sales-team/net-split.json": {
+  "issues": "debc73a57d752ded",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "2924a331b4c824e0",
+  "cfg": "476729d16117180b",
+  "run": "84487364580d670d"
+ },
+ "docs/cases/sales-team/net-wait.json": {
+  "issues": "97185ec5d7e788e2",
+  "overlay": "c13f2288d065ccf8",
+  "refs": "5690bbf3eb816246",
+  "cfg": "fc8178313ca6bb1b",
+  "run": "f3546109ded2c5ed"
+ },
+ "docs/cases/sales-team/net.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "2202f69df0a0224a",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "c18c25f26275c749",
+  "run": "7bb06187f6ec7f66"
+ },
+ "docs/cases/synthetic-log/net.json": {
+  "issues": "a21ecb1a0fdf221d",
+  "overlay": "4b6623524f4cb40c",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "ce20783e52748f1d",
+  "run": "240dd59b7e42eb4d"
+ },
+ "docs/cases/warehouse-delivery/net-3waves.json": {
+  "issues": "26fdf43b510f6467",
+  "overlay": "5d93d18a348608f3",
+  "refs": "2924a331b4c824e0",
+  "cfg": "c2d66e5557555953",
+  "run": "9793e4202a0f4744"
+ },
+ "docs/cases/warehouse-delivery/net-am7.json": {
+  "issues": "e51415d1de85da00",
+  "overlay": "5d93d18a348608f3",
+  "refs": "2924a331b4c824e0",
+  "cfg": "ef564d06a77b2db7",
+  "run": "49e1e30fbc48f3d6"
+ },
+ "docs/cases/warehouse-delivery/net-night3.json": {
+  "issues": "202852c2476b66eb",
+  "overlay": "5d93d18a348608f3",
+  "refs": "2924a331b4c824e0",
+  "cfg": "139f33c7f67130c7",
+  "run": "b8af8d1ee536ed25"
+ },
+ "docs/cases/warehouse-delivery/net.json": {
+  "issues": "e51415d1de85da00",
+  "overlay": "5d93d18a348608f3",
+  "refs": "2924a331b4c824e0",
+  "cfg": "f2c5cb5b7ca8a31f",
+  "run": "0d8a9be466b3b3fe"
+ }
+}

@@ -1,0 +1,140 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops inventory",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "inventory-bakery.json",
+    "module": "inventory",
+    "seed": 7,
+    "replications": 20,
+    "inputHash": "5d59bccc68cf042a"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "E_ASSUMPTION",
+      "level": "warn",
+      "path": "/",
+      "text": "reviewEvery = 1 (условно: пересмотр каждый период)"
+    },
+    {
+      "code": "E_ASSUMPTION",
+      "level": "warn",
+      "path": "/",
+      "text": "initialStock = 260 (условно: S)"
+    },
+    {
+      "code": "E_ASSUMPTION",
+      "level": "warn",
+      "path": "/",
+      "text": "money.backorderPenaltyPerUnitPeriod = 0 (условно: не задано)"
+    },
+    {
+      "code": "E_ASSUMPTION",
+      "level": "warn",
+      "path": "/",
+      "text": "money.writeOffCost = unitCost (условно)"
+    }
+  ],
+  "result": {
+    "policy": {
+      "kind": "sS",
+      "s": 120,
+      "S": 260
+    },
+    "shortage": "lost",
+    "periodsCounted": 3620,
+    "replications": 20,
+    "seed": 7,
+    "demandMean": 40,
+    "leadTimeMean": 1.6,
+    "metrics": {
+      "avgOnHandEnd": {
+        "mean": 98.28269337016573,
+        "se": 0.15760763780657175
+      },
+      "avgOnHandMid": {
+        "mean": 117.51183701657457,
+        "se": 0.16810331967804307
+      },
+      "avgBacklog": {
+        "mean": 0,
+        "se": 0
+      },
+      "ordersPerPeriod": {
+        "mean": 0.24048342541436457,
+        "se": 0.0002106428072989913
+      },
+      "unitsOrderedPerPeriod": {
+        "mean": 38.572348066298346,
+        "se": 0.032373899841009315
+      },
+      "demandPerPeriod": {
+        "mean": 40.01205801104972,
+        "se": 0.020084184555070866
+      },
+      "fillRate": {
+        "mean": 0.9611695820511775,
+        "se": 0.0008373493146670297
+      },
+      "readyRate": {
+        "mean": 0.944475138121547,
+        "se": 0.0010222762592366167
+      },
+      "noBacklogShare": {
+        "mean": 1,
+        "se": 0
+      },
+      "lostPerPeriod": {
+        "mean": 1.5537707182320444,
+        "se": 0.033773818577280255
+      },
+      "writeOffPerPeriod": {
+        "mean": 0.11791436464088396,
+        "se": 0.004261165481307543
+      },
+      "costHolding": {
+        "mean": 235.02367403314915,
+        "se": 0.33620663935608613
+      },
+      "costOrdering": {
+        "mean": 360.72513812154705,
+        "se": 0.3159642109484882
+      },
+      "costPurchase": {
+        "mean": 3471.5113259668515,
+        "se": 2.913650985690859
+      },
+      "costWriteOff": {
+        "mean": 10.612292817679556,
+        "se": 0.38350489331767884
+      },
+      "costShortage": {
+        "mean": 93.22624309392265,
+        "se": 2.0264291146368154
+      },
+      "costTotal": {
+        "mean": 4171.098674033149,
+        "se": 2.0982536703534715
+      },
+      "capital": {
+        "mean": 10576.06533149171,
+        "se": 15.12929877102385
+      }
+    },
+    "assumptions": [
+      "reviewEvery = 1 (условно: пересмотр каждый период)",
+      "initialStock = 260 (условно: S)",
+      "money.backorderPenaltyPerUnitPeriod = 0 (условно: не задано)",
+      "money.writeOffCost = unitCost (условно)"
+    ],
+    "marks": {
+      "/demand/mean": {
+        "source": "условно",
+        "confidence": "low"
+      }
+    }
+  }
+}

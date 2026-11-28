@@ -1,0 +1,253 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops staff-dynamics",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "staff-support.json",
+    "seed": 1,
+    "runs": 400
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "E_ASSUMED",
+      "level": "warn",
+      "path": "/",
+      "text": "чисел без метки источника: 6 — считаются «условно» (result.assumptions)"
+    }
+  ],
+  "result": {
+    "stationary": {
+      "positions": 12,
+      "vacancyShare": 0.03474903474903475,
+      "vacancies": 0.416988416988417,
+      "employed": 11.583011583011583,
+      "hiresPerTime": 0.0694980694980695,
+      "rampLossPerHire": 3.149408548624251,
+      "rampEfficiency": 0.9811035487082544,
+      "absenceShare": 0.11,
+      "overtime": 0.05,
+      "effective": 10.619783006963674,
+      "waterfall": {
+        "nominal": 12,
+        "vacancies": 0.416988416988417,
+        "ramp": 0.21887781419010294,
+        "absence": 1.2500547145703629,
+        "overtime": 0.5057039527125559,
+        "effective": 10.619783006963674
+      }
+    },
+    "path": {
+      "horizon": 104,
+      "step": 4,
+      "runs": 400,
+      "seed": 1,
+      "series": [
+        {
+          "from": 0,
+          "to": 4,
+          "employed": 11.865619331412324,
+          "effective": 11.084831573212494
+        },
+        {
+          "from": 4,
+          "to": 8,
+          "employed": 11.662710143925226,
+          "effective": 10.849442917554175
+        },
+        {
+          "from": 8,
+          "to": 12,
+          "employed": 11.615155662092102,
+          "effective": 10.70807119043941
+        },
+        {
+          "from": 12,
+          "to": 16,
+          "employed": 11.591787453352776,
+          "effective": 10.66035979751056
+        },
+        {
+          "from": 16,
+          "to": 20,
+          "employed": 11.551986595941898,
+          "effective": 10.600054937304261
+        },
+        {
+          "from": 20,
+          "to": 24,
+          "employed": 11.5964793544923,
+          "effective": 10.614689345944898
+        },
+        {
+          "from": 24,
+          "to": 28,
+          "employed": 11.624276167176438,
+          "effective": 10.65394458247527
+        },
+        {
+          "from": 28,
+          "to": 32,
+          "employed": 11.598914158656733,
+          "effective": 10.647499989019698
+        },
+        {
+          "from": 32,
+          "to": 36,
+          "employed": 11.561071820142036,
+          "effective": 10.61947066166245
+        },
+        {
+          "from": 36,
+          "to": 40,
+          "employed": 11.595048955586728,
+          "effective": 10.635321788134421
+        },
+        {
+          "from": 40,
+          "to": 44,
+          "employed": 11.571086284629763,
+          "effective": 10.61974706727058
+        },
+        {
+          "from": 44,
+          "to": 48,
+          "employed": 11.599551841174438,
+          "effective": 10.640842855804788
+        },
+        {
+          "from": 48,
+          "to": 52,
+          "employed": 11.601123623597758,
+          "effective": 10.634306722121678
+        },
+        {
+          "from": 52,
+          "to": 56,
+          "employed": 11.561964853653306,
+          "effective": 10.606177030888311
+        },
+        {
+          "from": 56,
+          "to": 60,
+          "employed": 11.524839527416223,
+          "effective": 10.58421168958061
+        },
+        {
+          "from": 60,
+          "to": 64,
+          "employed": 11.618043125837412,
+          "effective": 10.622245320051062
+        },
+        {
+          "from": 64,
+          "to": 68,
+          "employed": 11.607276109213165,
+          "effective": 10.641838893549137
+        },
+        {
+          "from": 68,
+          "to": 72,
+          "employed": 11.606117229595917,
+          "effective": 10.644904128621683
+        },
+        {
+          "from": 72,
+          "to": 76,
+          "employed": 11.588673142072684,
+          "effective": 10.625740025068032
+        },
+        {
+          "from": 76,
+          "to": 80,
+          "employed": 11.620559087314144,
+          "effective": 10.648631421817075
+        },
+        {
+          "from": 80,
+          "to": 84,
+          "employed": 11.649653314358941,
+          "effective": 10.689415670117071
+        },
+        {
+          "from": 84,
+          "to": 88,
+          "employed": 11.628159745068047,
+          "effective": 10.685651803634107
+        },
+        {
+          "from": 88,
+          "to": 92,
+          "employed": 11.576105306291202,
+          "effective": 10.637362941746067
+        },
+        {
+          "from": 92,
+          "to": 96,
+          "employed": 11.568249444326032,
+          "effective": 10.595925047926375
+        },
+        {
+          "from": 96,
+          "to": 100,
+          "employed": 11.562844172531106,
+          "effective": 10.591115497400947
+        },
+        {
+          "from": 100,
+          "to": 104,
+          "employed": 11.564666282728329,
+          "effective": 10.58513674879964
+        }
+      ],
+      "staffing": {
+        "steps": [
+          {
+            "until": 104,
+            "servers": 11
+          }
+        ]
+      },
+      "serversMax": 11,
+      "meanEffective": 10.658728447986723
+    },
+    "marks": {
+      "/attrition/rate": {
+        "status": "журнал",
+        "source": "кадровый учёт, 2 года"
+      },
+      "/hiring": {
+        "status": "эксперт",
+        "source": "HR"
+      }
+    },
+    "assumptions": [
+      {
+        "path": "/positions",
+        "status": "условно"
+      },
+      {
+        "path": "/rampUp/time",
+        "status": "условно"
+      },
+      {
+        "path": "/rampUp/start",
+        "status": "условно"
+      },
+      {
+        "path": "/absence/vacation",
+        "status": "условно"
+      },
+      {
+        "path": "/absence/sick",
+        "status": "условно"
+      },
+      {
+        "path": "/overtime",
+        "status": "условно"
+      }
+    ]
+  }
+}

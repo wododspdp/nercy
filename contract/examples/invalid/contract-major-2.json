@@ -1,0 +1,314 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "2.0.0",
+  "manifest": {
+    "packageId": "clinic-demo",
+    "title": "Клиника: регистратура -> врач",
+    "createdAt": "2026-11-16T10:00:00Z",
+    "generator": {
+      "name": "migrate-0x",
+      "version": "0.1.0"
+    },
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "migratedFrom": {
+      "kind": "ops-architect/sandbox-net",
+      "version": 1,
+      "notes": [
+        "timeUnit в 0.x не было — поставлено hour как допущение a2",
+        "хэши в примере — заглушки"
+      ]
+    },
+    "period": {
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "slice": "before"
+    },
+    "anonymized": true
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 6,
+      "cv": 1,
+      "route": "S1"
+    },
+    "stations": [
+      {
+        "id": "S1",
+        "label": "Регистратура",
+        "serviceMean": 0.1,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "out": [
+          {
+            "to": "S2",
+            "prob": 1,
+            "key": "e1"
+          }
+        ]
+      },
+      {
+        "id": "S2",
+        "label": "Приём врача",
+        "serviceMean": 0.3,
+        "serviceCv": 0.8,
+        "servers": 2,
+        "staffedBy": "pool",
+        "subtasks": [
+          {
+            "id": "t1",
+            "label": "Сбор анамнеза",
+            "timeShare": 0.4,
+            "kind": "prepare",
+            "executor": "either"
+          },
+          {
+            "id": "t2",
+            "label": "Осмотр и решение",
+            "timeShare": 0.6,
+            "kind": "decide",
+            "executor": "human"
+          }
+        ],
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.9,
+            "key": "e2"
+          },
+          {
+            "to": "S1",
+            "prob": 0.1,
+            "key": "e3"
+          }
+        ],
+        "agentFit": {
+          "inputKind": "digital",
+          "errorCost": 3000,
+          "hasRulesKb": true
+        }
+      }
+    ],
+    "resources": [
+      {
+        "id": "P1",
+        "label": "Врач",
+        "skills": {
+          "S2": 1
+        }
+      },
+      {
+        "id": "A1",
+        "label": "Агент-анамнез",
+        "skills": {
+          "S2": 1
+        },
+        "executorType": "agent",
+        "agent": {
+          "vendor": "ExampleVendor",
+          "version": "2026.10"
+        }
+      }
+    ],
+    "costs": {
+      "currency": "RUB",
+      "unitsPerWeek": 168,
+      "waitPerHour": {
+        "*": 500
+      }
+    },
+    "counters": {
+      "idSeq": 2,
+      "edgeSeq": 3,
+      "personSeq": 2
+    }
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 6
+      },
+      "source": "log",
+      "confidence": "confirmed",
+      "date": "2026-11-01",
+      "sources": [
+        {
+          "kind": "log",
+          "note": "журнал: n=840"
+        }
+      ],
+      "measuredAtValue": 6,
+      "evidence": [
+        "ev-log-1"
+      ],
+      "status": "confirmed",
+      "claimType": "seen_in_data",
+      "sampleSize": 840
+    },
+    "S1.serviceMean": {
+      "value": {
+        "kind": "range",
+        "min": 0.05,
+        "likely": 0.1,
+        "max": 0.2
+      },
+      "source": "interview",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "администратор",
+          "date": "2026-11-03"
+        }
+      ],
+      "evidence": [
+        "ev-int-1"
+      ],
+      "status": "assumed"
+    },
+    "S2.serviceMean": {
+      "value": {
+        "kind": "dist",
+        "shape": "lognormal",
+        "mean": 0.3,
+        "cv": 0.8
+      },
+      "source": "measurement",
+      "confidence": "decided",
+      "date": "2026-11-05",
+      "confirmedBy": "главврач",
+      "status": "confirmed",
+      "claimType": "measured"
+    },
+    "S2.to.S1": {
+      "value": {
+        "kind": "point",
+        "value": 0.1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "note": "доля повторного визита не мерялась",
+      "status": "assumed"
+    },
+    "A1.S2.speedup": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "vendor_promise",
+      "vendor": "ExampleVendor",
+      "confidence": "draft",
+      "date": "2026-11-10",
+      "expiresAt": "2027-02-10",
+      "agentVersion": "2026.10",
+      "status": "assumed"
+    },
+    "S2.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Насколько разнится длительность приёма?",
+      "askWhom": "главврач"
+    },
+    "S1.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "interview",
+      "status": "conflict",
+      "confidence": "draft",
+      "statements": [
+        {
+          "value": {
+            "kind": "point",
+            "value": 1
+          },
+          "claimType": "said",
+          "practice": "formal",
+          "who": "администратор"
+        },
+        {
+          "value": {
+            "kind": "point",
+            "value": 2
+          },
+          "claimType": "seen_in_data",
+          "practice": "actual"
+        }
+      ]
+    }
+  },
+  "eventLog": {
+    "format": "ocel-2.0",
+    "ref": "log/clinic.ocel.json",
+    "events": 840,
+    "quality": {
+      "origin": "recorded"
+    }
+  },
+  "evidence": [
+    {
+      "id": "ev-log-1",
+      "kind": "log",
+      "title": "Выгрузка МИС за октябрь",
+      "date": "2026-11-01"
+    },
+    {
+      "id": "ev-int-1",
+      "kind": "interview",
+      "title": "Интервью с администратором",
+      "date": "2026-11-03"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "a1",
+      "text": "Повторный визит — 10% приёмов",
+      "paths": [
+        "S2.to.S1"
+      ],
+      "origin": "human"
+    },
+    {
+      "id": "a2",
+      "text": "Единица времени модели — час (в файле 0.x не записана)",
+      "origin": "migration"
+    }
+  ],
+  "report": {
+    "solutionSeller": {
+      "name": "ExampleVendor",
+      "relation": "vendor"
+    }
+  },
+  "view": {
+    "positions": {
+      "S1": {
+        "x": 0,
+        "y": 0
+      },
+      "S2": {
+        "x": 210,
+        "y": 0
+      }
+    },
+    "people": {
+      "S2": {
+        "critical": true
+      }
+    }
+  },
+  "informalPaths": [
+    {
+      "id": "ip1",
+      "description": "Знакомых пациентов врач принимает без регистратуры",
+      "decision": "risk"
+    }
+  ]
+}

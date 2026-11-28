@@ -1,0 +1,35 @@
+{
+  "status": "invalid",
+  "code": 1,
+  "meta": {
+    "tool": "ops explain",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "over.json",
+    "seed": 3,
+    "replications": 3,
+    "warmup": 100,
+    "horizon": 3000,
+    "budgetParallel": 8,
+    "importWarnings": [],
+    "netHash": "1b7ed062082a6418"
+  },
+  "errors": [
+    {
+      "code": "L006_OVERLOAD",
+      "level": "error",
+      "path": "/model/stations/0",
+      "text": "«S1»: загрузка ρ = 1.80 ≥ 1",
+      "hint": "добавь исполнителя, сократи время шага или снизь поток — при ρ ≥ 1 очередь растёт без предела"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters",
+      "text": "у 5 чисел нет метки источника (source.lambda, source.cv, S1.serviceMean, S1.serviceCv, S1.servers); поштучно — ops validate",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ]
+}

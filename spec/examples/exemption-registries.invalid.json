@@ -1,0 +1,32 @@
+[
+  {
+    "why": "gap without a tracker reference",
+    "doc": {
+      "kind": "nts/exemption-registry",
+      "v": 1,
+      "rows": [
+        {
+          "tool": "x",
+          "path": ".result.a",
+          "kind": "gap",
+          "why": "no interval yet"
+        }
+      ]
+    }
+  },
+  {
+    "why": "row without a reason",
+    "doc": {
+      "kind": "nts/exemption-registry",
+      "v": 1,
+      "rows": [
+        {
+          "tool": "x",
+          "path": ".result.a",
+          "kind": "count",
+          "why": ""
+        }
+      ]
+    }
+  }
+]

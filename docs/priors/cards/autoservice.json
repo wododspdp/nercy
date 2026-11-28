@@ -1,0 +1,22 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-autoservice",
+ "industry": "autoservice",
+ "origin": "synthetic",
+ "model": "../../cases/autoservice/model.json",
+ "stepTypes": {
+  "RECV": "reception",
+  "DIAG": "diagnostics",
+  "LIFT_TO": "maintenance",
+  "LIFT_REP": "repair",
+  "TIRE": "tire-service",
+  "QC": "quality-check",
+  "WASH": "wash"
+ },
+ "routeTypes": {
+  "RECV.to.SINK": "no-show",
+  "DIAG.to.SINK": "refuse-after-diagnostics",
+  "QC.to.LIFT_REP": "rework"
+ }
+}

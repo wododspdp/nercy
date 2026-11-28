@@ -1,0 +1,1140 @@
+/*
+ * The token layer. Roles, not hex values: this file is the only place where colour,
+ * scale and rhythm live. The contrast numbers in comments are measured
+ * (WCAG 2.1 relative luminance), not picked by eye.
+ *
+ * Threshold: text ≥4.5:1, large text ≥3:1. A status colour is NEVER the only
+ * carrier of meaning (WCAG 1.4.1) — an icon and a label next to it are mandatory.
+ *
+ * The 15px base size and the 13px minimum in the interface are a requirement of the only
+ * user (dyslexia), not taste. 11px stays nowhere in the product.
+ */
+
+:root {
+  /* ── surfaces ── */
+  --plane: #f4f5f2;          /* app background */
+  --surface: #fcfcfb;        /* sheet, panel */
+  --surface-sunken: #eeefea; /* nested block, backing strip */
+  --surface-raised: #ffffff;
+
+  /* ── ink ── contrast against --surface */
+  --ink: #131313;            /* 18.10:1 */
+  --ink-2: #4a4a46;          /* 8.67:1 — secondary text */
+  --ink-3: #6e6c66;          /* 5.11:1 — muted, still ≥4.5 */
+
+  /* ── lines ── */
+  --line: #dedcd4;           /* hairline: a divider, carries no meaning */
+  --line-strong: #b6b3a8;    /* input field border: 2.2:1, shape + focus carry the meaning */
+
+  /* ── accent: exactly one ── */
+  --accent: #1c5cab;         /* 6.46:1 as text, 6.63:1 for white on it */
+  --accent-ink: #ffffff;
+  --accent-wash: #e8f0fb;    /* backing of the selected item */
+  --accent-line: #a9c6ea;
+
+  /* ── status: text (≥4.5:1) ── */
+  --good-text: #046904;      /* 6.76:1 */
+  --caution-text: #8a6d00;   /* 4.79:1 — the step between "normal" and "warning" */
+  --warn-text: #7a5a06;      /* 6.21:1 */
+  --serious-text: #9a4a10;   /* 6.09:1 */
+  --crit-text: #b02020;      /* 6.66:1 */
+
+  /* ── status: mark/fill (≥3:1, always with an icon) ── */
+  --good-mark: #0ca30c;
+  --warn-mark: #d99400;
+  --serious-mark: #ec835a;
+  --crit-mark: #d03b3b;
+
+  /* ── status: badge backings ── */
+  --good-wash: #eaf6ea;   --good-line: #b9dfb9;
+  --warn-wash: #fdf6e3;   --warn-line: #e8d49a;
+  --crit-wash: #fdeeee;   --crit-line: #efc0c0;
+  --info-wash: #eef1f6;   --info-line: #d3d9e4;
+
+  /* ── data series: a fixed order, no cycling ── */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+
+  /* ── type scale ── */
+  --t-note: 13px;   /* minimum in the product */
+  --t-body: 15px;
+  --t-lead: 17px;
+  --t-h3: 17px;
+  --t-h2: 22px;
+  --t-num: 26px;    /* the number the screen exists for */
+  --t-hero: 34px;
+
+  /* ── rhythm ── */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  /* Radii are one step larger: 6/10/14 read as a "2015 grid".
+     The scale stays single — no one-off values in components. */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* tap target: the project minimum */
+  --tap: 34px;
+
+  /* A shadow with an OFFSET and a soft blur (a halo without an offset is decoration). */
+  --shadow-1: 0 1px 2px rgba(19, 19, 19, 0.05), 0 6px 16px rgba(19, 19, 19, 0.05);
+  --shadow-2: 0 2px 6px rgba(19, 19, 19, 0.06), 0 12px 32px rgba(19, 19, 19, 0.08);
+  --ring: 0 0 0 3px rgba(28, 92, 171, 0.22);   /* focus: a ring, not a jump of the border */
+
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--t-body);
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--plane);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── typography ────────────────────────────────────────────────── */
+
+h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 var(--sp-2); font-weight: 650; }
+h2 { font-size: var(--t-h2); letter-spacing: -0.01em; }
+h3 { font-size: var(--t-h3); }
+p { margin: 0 0 var(--sp-2); }
+
+/* An explanation of an element. Smaller than body text, but not below 13px. */
+.note { font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
+.muted { color: var(--ink-3); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--ink-2); max-width: 68ch; }
+.big { font-size: var(--t-num); font-weight: 700; letter-spacing: -0.02em; }
+/* Number columns align by digit position — otherwise there is nothing to compare. */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Panel heading: normal case. All caps lose the word shape and read
+   slower — with dyslexia that is not a detail. */
+.panel h3, .sec-title {
+  font-size: var(--t-note);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  margin: 0 0 var(--sp-2);
+  text-transform: none;
+}
+
+/* ── controls ───────────────────────────────────────────────────── */
+
+button {
+  font: inherit;
+  font-size: var(--t-note);
+  font-weight: 560;
+  cursor: pointer;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  /* The secondary button is flat: a hard border on every button produced a ripple of
+     rectangles. The border stays a hairline, the background carries the weight. */
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+button:hover:not(:disabled) { background: var(--surface-raised); border-color: var(--line-strong); box-shadow: var(--shadow-1); }
+button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+button:disabled { opacity: 0.42; cursor: not-allowed; }
+button:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: var(--ring);
+}
+
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: var(--shadow-1); }
+button.primary:hover:not(:disabled) { background: #164a8c; border-color: #164a8c; }
+button.go { background: var(--good-text); color: #fff; border-color: var(--good-text); box-shadow: var(--shadow-1); }
+button.go:hover:not(:disabled) { background: #035303; border-color: #035303; }
+button.sel { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
+/* A compact button inside dense rows — but not below the tap target. */
+button.tiny { min-height: 28px; padding: 0 8px; font-size: var(--t-note); }
+
+input, select, textarea {
+  font: inherit;
+  font-size: var(--t-note);
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 10px;
+  min-height: var(--tap);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+input:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--line-strong); }
+textarea { min-height: 0; line-height: 1.45; }
+input[type='file'] { padding: 4px; border: none; }
+input[type='range'] { min-height: 0; padding: 0; border: none; background: none; }
+input[type='checkbox'], input[type='radio'] { min-height: 0; width: 17px; height: 17px; accent-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+
+label { font-size: var(--t-note); }
+
+/* ── layout ──────────────────────────────────────────────────── */
+
+.app {
+  display: grid;
+  grid-template-columns: 268px 1fr 340px;
+  grid-template-rows: 1fr 156px;
+  height: 100%;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+}
+.left { grid-row: 1 / 3; overflow: auto; }
+.center { position: relative; background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden; }
+.right { overflow: auto; }
+.feed { grid-column: 2 / 4; background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--line); padding: var(--sp-3); overflow: auto; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-2);
+  box-shadow: var(--shadow-1);
+}
+.row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0; }
+.stack { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* Document sheet: reading width, not column width. */
+.sheet {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── badges: backing + line + icon, colour is never alone ─────── */
+
+.callout {
+  border-radius: var(--r-md);
+  border: 1px solid var(--info-line);
+  background: var(--info-wash);
+  padding: var(--sp-3);
+  font-size: var(--t-note);
+  line-height: 1.5;
+}
+.callout--good { border-color: var(--good-line); background: var(--good-wash); }
+.callout--warn { border-color: var(--warn-line); background: var(--warn-wash); }
+.callout--crit { border-color: var(--crit-line); background: var(--crit-wash); }
+
+.t-good { color: var(--good-text); }
+.t-warn { color: var(--warn-text); }
+.t-serious { color: var(--serious-text); }
+.t-crit { color: var(--crit-text); }
+
+.tag {
+  display: inline-block;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin: 1px;
+  font-size: var(--t-note);
+  color: var(--ink-2);
+}
+
+/* ── data tables ─────────────────────────────────────────────── */
+
+table.data { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
+table.data th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-size: var(--t-note);
+  padding: 0 var(--sp-2) var(--sp-1);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.data td { padding: 7px var(--sp-2); border-bottom: 1px solid var(--line); vertical-align: baseline; }
+table.data tr:last-child td { border-bottom: none; }
+table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+ul { margin: var(--sp-1) 0; padding-left: 20px; }
+li { margin: 3px 0; }
+
+/* ── canvas nodes ────────────────────────────────────────────────── */
+
+.stnode { border: 2px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-raised); min-width: 138px; padding: var(--sp-2) var(--sp-3); box-shadow: var(--shadow-1); }
+.stnode.sel { outline: 3px solid var(--accent); }
+.stnode .name { font-weight: 700; margin-bottom: var(--sp-1); }
+.stnode .m { font-size: var(--t-note); color: var(--ink-2); }
+.stepper { display: inline-flex; gap: var(--sp-1); align-items: center; }
+.stepper button { min-height: 28px; padding: 0 9px; }
+.io { padding: var(--sp-2) var(--sp-3); border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-strong); font-size: var(--t-note); }
+.status { font-weight: 600; }
+
+/* ── app navigation ───────────────────────────────────────── */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.navgroup { display: flex; align-items: center; gap: var(--sp-1); }
+/* The tab group label — what makes a row of 11 readable. */
+.navgroup > .navgroup-label {
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  margin-right: var(--sp-1);
+  white-space: nowrap;
+}
+.navgroup + .navgroup { border-left: 1px solid var(--line); padding-left: var(--sp-4); }
+.navtab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--r-sm);
+  padding: 0 10px;
+}
+.navtab:hover:not(:disabled) { background: var(--surface-sunken); border-color: transparent; }
+.navtab[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 650;
+}
+
+/* On the left — the product name (leads to the scheme) and the open network; there is no workspace tab. */
+.brand {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent;
+  padding: 0 6px; min-height: 32px; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; cursor: pointer;
+}
+.brand:hover { background: var(--surface-sunken); }
+.brand__mark { color: var(--accent); font-size: 14px; }
+.brand__net {
+  color: var(--ink-3); font-size: var(--t-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 40ch; padding-left: 10px; border-left: 1px solid var(--line);
+}
+.back-to-schema { color: var(--accent); font-weight: 600; }
+
+/* On the right — hints and the "📖 Reference ▾" menu; one workspace on the left. */
+.topbar__right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+.navmenu { position: relative; }
+.navmenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; white-space: nowrap; }
+.navmenu > summary::-webkit-details-marker { display: none; }
+.navmenu[open] > summary { background: var(--surface-sunken); }
+.navmenu__btn--active { color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px 0 var(--accent); }
+.navmenu__body {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50;
+  min-width: 240px; max-height: 70vh; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: var(--shadow-2); padding: var(--sp-2);
+}
+.navmenu__group + .navmenu__group { border-top: 1px solid var(--line); margin-top: var(--sp-1); padding-top: var(--sp-1); }
+.navmenu__label { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); padding: 4px 8px; }
+.navmenu__item {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  color: var(--ink-2); border-radius: var(--r-sm); padding: 6px 8px; min-height: 32px;
+}
+.navmenu__item:hover { background: var(--surface-sunken); }
+.navmenu__item[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+
+/* Checked in live Chrome at 390px: wrapping by groups, the menu took
+   ≈56 % of the first screen — one had to scroll to reach the task. On a narrow screen the menu is
+   ONE row that scrolls INSIDE itself; the page does not move sideways (min-width: 0 +
+   overflow-x on the menu itself), the group labels stay. */
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    max-width: 100vw;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
+    scrollbar-width: thin;
+  }
+  .navgroup { flex: 0 0 auto; }
+  .navgroup + .navgroup { padding-left: var(--sp-2); }
+  .navtab { white-space: nowrap; }
+  /* on a phone the header has no long labels — the menu button does not go off the edge */
+  .topbar__wide { display: none; }
+  .navmenu__body { position: fixed; top: 44px; right: 8px; left: auto; max-width: calc(100vw - 16px); }
+}
+
+/* ── Constructor layout ─────────────────────────────────────────
+   The columns used to be set inline in fixed pixels and
+   had no breakpoint at all. At 768px the network canvas was left with 116px —
+   the constructor was physically unusable, and the measurement did not see it because it measured
+   only 1280 and 1920. The layout is moved here so that the breakpoints are one
+   place, not a property of a particular JSX. */
+
+.sandbox-grid {
+  display: grid;
+  /* On the left — what I configure (task, nodes, node fields), on the right — what came out
+     (metrics and charts), in the centre — the scheme. Earlier settings and reports shared
+     one right column, and it was a ribbon of eighteen panels. */
+  grid-template-columns: 300px minmax(0, 1fr) 392px;
+  /* Explicit areas instead of auto-flow: on the left the task is ABOVE the settings, the scheme and
+     the metrics span both rows. Auto-flow would scatter them in markup
+     order, and any new panel on top would shift the whole grid. */
+  grid-template-areas:
+    'bar bar bar'
+    'chal chal chal'
+    'extra extra extra'
+    'left canvas results';
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  height: 100%;
+  min-height: 0;
+}
+@media (max-width: 1240px) {
+  .sandbox-grid { grid-template-columns: 208px minmax(0, 1fr) 320px; }
+}
+/* Below this width there are no three columns: the canvas needs width, not a remainder.
+   The panels move under the canvas, the page starts to scroll vertically.
+   `grid-column: 1 / -1` is mandatory: the top panels are set as `1 / 4`, and without
+   the reset they stretch non-existing columns, collapsing the canvas to 2px —
+   a measurement caught exactly this. */
+
+/* ── interval: geometry, not brackets ───────────────────────────── */
+
+.interval { display: inline-flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.interval-plot { display: block; flex: none; }
+
+/* ── the explanation layer ──────────────────────────────────────────────────
+   The owner: hints are very useful, but once you understand how it works they
+   get in the way. An explanation is a separate LAYER (`.hint`) that is switched off as a whole
+   by the toggle in the header. Only EXPLANATIONS go dark: warnings, errors and
+   caveats to the verdict do not carry the `hint` class and always stay on screen. */
+:root[data-hints='off'] .hint { display: none; }
+.hints-toggle { margin-left: auto; }
+@media (max-width: 640px) { .hints-toggle { margin-left: var(--sp-2); } }
+
+/* ── metric tabs ─────────────────────────────────────────────
+   The right column was a ribbon of 18 panels: to find a chart one had to
+   read everything. A tab is a landmark; a panel outside the active tab is not
+   mounted, so charts are not computed for a column nobody looks at. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;   /* a tab that scrolled away is a lost tab (measured via CDP: the export tab was cut off) */
+  gap: 2px;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin-bottom: var(--sp-2);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.tab {
+  flex: 0 0 auto;
+  min-height: var(--tap);   /* tap target: 30px was below the project threshold */
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: var(--r-sm);
+  white-space: nowrap;
+}
+.tab:hover:not(:disabled) { background: var(--surface-raised); border-color: transparent; }
+.tab--on {
+  background: var(--surface-raised);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: var(--shadow-1);
+  font-weight: 650;
+}
+
+/* ── node setting row ───────────────────────────────────────────
+   A field is a pair "what we turn" + "what it is measured in", not a label made from the name of an object
+   field. The grid keeps the column of controls even: numbers under numbers. */
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label control' 'code control';
+  align-items: center;
+  gap: 2px var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--line);
+}
+.field:last-of-type { border-bottom: 0; }
+.field__label { grid-area: label; display: flex; flex-direction: column; min-width: 0; }
+.field__name { font-size: var(--t-note); font-weight: 600; color: var(--ink); }
+.field__unit { font-size: var(--t-note); line-height: 1.35; color: var(--ink-3); }
+.field__control { grid-area: control; display: flex; align-items: center; gap: var(--sp-2); justify-self: end; }
+.field__code {
+  grid-area: code;
+  justify-self: start;
+  /* 12px is below the product minimum (13px, dyslexia) — and this is the FIELD NAME in the export,
+     not a label for reading: it lives in the hover hint. */
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  background: var(--surface-sunken);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+/* ── task header: goal and step ────────────────────────────────────────
+   The panel used to start with a dropdown and the statement text: "what to do now"
+   had to be worked out by the reader. The heading, the goal in numbers and the step are the first thing
+   read from the top. */
+.task-head { margin-top: var(--sp-3); }
+.task-head__title { font-size: var(--t-h3); line-height: 1.3; margin: 0 0 var(--sp-2); font-weight: 700; }
+.goal { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--t-note); color: var(--ink-2); }
+.goal__item { white-space: nowrap; }
+.goal__item b { color: var(--ink); }
+
+.steps {
+  margin: var(--sp-3) 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-sunken);
+  border-radius: var(--r-md);
+}
+.steps__list { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); list-style: none; margin: 0; padding: 0; }
+.steps__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-note);
+  color: var(--ink-3);
+}
+.steps__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.steps__item--done { color: var(--ink-2); }
+.steps__item--done .steps__num { background: var(--surface-raised); border-color: var(--line-strong); }
+.steps__item--on { color: var(--ink); font-weight: 650; }
+.steps__item--on .steps__num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.steps__hint { margin-top: var(--sp-2); font-size: var(--t-note); line-height: 1.45; color: var(--ink-2); }
+
+/* The task statement is text for reading: line length and line spacing as for prose. */
+.task-narrative {
+  margin-top: var(--sp-3);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  max-width: 62ch;
+  color: var(--ink);
+}
+
+/* Empty state: says WHAT will appear and HOW to trigger it. */
+.empty { border-style: dashed; background: var(--surface-sunken); }
+.empty b { font-size: var(--t-note); }
+
+/* The top strips of the workspace: this is a tool, not a section heading —
+   before the rework they consumed 200px of the first screen (measured via CDP at 1512×900). */
+.sandbox-grid > .panel { padding: var(--sp-2) var(--sp-3); }
+.sandbox-grid > .panel .row { margin: 0; }
+
+/* ── narrow screen: first the TASK, then the scheme, then the metrics ───────
+   Measured via CDP at 390px: the first screen showed seed/replications and the challenge
+   strip, while the task statement and the step went below them. The reading order on a phone
+   is set not by markup order (it follows the desktop grid) but by `order`. */
+/* Narrow screen: one column. Two blocks with this same breakpoint were merged —
+   separate rules for one width hid each other (one set the grid,
+   the other the order), and the lock test read the first of them without seeing the order. */
+@media (max-width: 1020px) {
+  .sandbox-grid {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow-y: auto;
+  }
+  .sandbox-grid > .sandbox-side { overflow: visible; }
+  /* the column dissolves: its children become items of the common order */
+  .sandbox-grid > .sandbox-left { display: contents; }
+  .sandbox-grid > .sandbox-left > .sandbox-side--task { order: 1; }
+  .sandbox-grid > .center { order: 2; height: 58vh; }
+  /* The run tools stand RIGHT AFTER THE SCHEME: a measurement showed that with
+     the "metrics before tools" order the scheme run button went
+     597px below the scheme, while the empty state told the user to press it "at the top". */
+  .sandbox-grid > .work-bar { order: 3; }
+  .sandbox-grid > .sandbox-left > .sandbox-side--settings { order: 4; }
+  .sandbox-grid > .sandbox-side--results { order: 5; }
+  .sandbox-grid > .panel { order: 6; }
+  .sandbox-grid > .challenge-bar { order: 7; }
+  /* the hints toggle on a phone was beyond the right edge of the menu scroll (x=1082 on a 390 screen) */
+  .hints-toggle { order: -1; }
+}
+
+/* The grid areas of the workspace (desktop). Markup order no longer decides
+   anything — the role of the block does. */
+@media (min-width: 1021px) {
+  .sandbox-grid > .work-bar { grid-area: bar; }
+  /* the other strips ("what the join was paid with") — as a NAMED row above the working area.
+     Without it auto-placement moved the panel into an implicit row BELOW the canvas: measured —
+     assembly.top=844 at a window height of 900, i.e. at the very edge. */
+  .sandbox-grid > .panel:not(.work-bar):not(.challenge-bar) { grid-area: extra; }
+  .sandbox-grid > .challenge-bar { grid-area: chal; }
+  /* On the left one scrollable column: the task ON TOP, the settings under it.
+     As two grid rows this broke — the settings row collapsed to 0
+     (measured via CDP: height 0 with a 581px task), because the task consumed `auto`. */
+  .sandbox-grid > .sandbox-left {
+    grid-area: left;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .sandbox-grid > .center { grid-area: canvas; }
+  .sandbox-grid > .sandbox-side--results { grid-area: results; }
+}
+
+/* A table in the narrow metrics column: headings wrap, paddings are narrower —
+   measured via CDP: the result table (DES | analytics) went beyond the 392px edge. */
+.sandbox-side--results table.data th { padding: 4px var(--sp-1); white-space: normal; line-height: 1.25; }
+.sandbox-side--results table.data td { padding: 5px var(--sp-1); }
+/* A table cell in the hints layer goes dark as a cell, not as a block: `display:none`
+   on a `td` collapses the whole column together with its heading — which is what is needed. */
+:root[data-hints='off'] td.hint, :root[data-hints='off'] th.hint { display: none; }
+
+/* ── control header ────────────────────────────────────────────────
+   One row of controls instead of four tiers (measured via CDP: 295px down to the content).
+   The run numbers stand IN THE ROW, not a line below: earlier they were read apart from
+   the button that produced them. */
+.appbar { padding: var(--sp-2) var(--sp-3); }
+.appbar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+/* The status is ONE line: a long message used to wrap the row of controls (measured:
+   34→76px, minus 111px of working height). The full text is in the hint. */
+.appbar__status {
+  color: var(--ink-2);
+  font-weight: 600;
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the run numbers — on their own line across the full width of the header */
+.appbar__numbers { min-width: 0; margin-top: var(--sp-1); }
+.appbar__numbers > div { margin: 0; }
+.appbar__issues { margin-top: var(--sp-1); }
+.appbar__more {
+  display: inline;
+  cursor: pointer;
+  margin-left: var(--sp-2);
+  text-decoration: underline dotted;
+}
+
+/* Secondary controls: the same tap target size, less visual weight. */
+button.icon { background: transparent; border-color: transparent; color: var(--ink-2); padding: 0 8px; }
+button.icon:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line); box-shadow: none; }
+
+/* ── settings popup block (details/summary, no library) ──────
+   Run parameters change rarely: in the row they took space permanently, while
+   they are needed once a session. Opens with one click and closes with the same one. */
+.pop { position: relative; }
+.pop__btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: var(--t-note);
+  font-weight: 560;
+  cursor: pointer;
+  list-style: none;
+}
+.pop__btn::-webkit-details-marker { display: none; }
+.pop__btn:hover { background: var(--surface-raised); border-color: var(--line-strong); }
+.pop[open] > .pop__btn { background: var(--accent-wash); border-color: var(--accent-line); color: var(--accent); }
+/* Opening SHIFTS the content instead of covering it: a popup layer used to cover
+   the challenge entry (297×34px) and the row of run numbers — the control under it became
+   unreachable (measured). */
+.pop[open] { flex: 1 1 100%; }
+.pop__body {
+  margin-top: var(--sp-2);
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.pop__field { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; color: var(--ink-2); }
+
+/* ── section menu: quieter and denser ─────────────────────────────────── */
+.topbar { padding: var(--sp-1) var(--sp-3); gap: var(--sp-3); }
+.navgroup > .navgroup-label { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+.navtab { border-radius: var(--r-pill); }
+.navtab[aria-current='page'] { box-shadow: var(--shadow-1); }
+
+/* The "under the task conditions" strip is a status line, not a block: in the header it
+   took 64px of 178px (measured via CDP). The text and the controls are the same. */
+.bounds-bar {
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.bounds-bar .row { margin: 0; gap: var(--sp-2); flex-wrap: nowrap; }
+/* the same reason: the task bounds strip grew to a second line */
+.bounds-bar .note, .bounds-bar > .row > span:not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.bounds-bar button { min-height: 28px; padding: 0 8px; }
+
+/* The run numbers in the header: a dense line that wraps inside itself. */
+.appbar__numbers { line-height: 1.35; }
+.appbar__numbers .row { margin: 0; gap: var(--sp-1) var(--sp-3); }
+
+/* The challenge entry is a thin line until it is started. */
+.challenge-bar:not([open]) { padding: var(--sp-1) var(--sp-3); }
+/* The challenge entry inside the header: it does not need its own panel there. */
+.appbar__row > .challenge-bar { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.appbar__row > .challenge-bar > summary { min-height: var(--tap); display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-sunken); }
+.appbar__row > .challenge-bar[open] { display: block; flex: 1 1 100%; }
+
+/* Metrics table: headings do not stick together, the row is highlighted under the cursor. */
+.sandbox-side--results table.data th,
+.sandbox-side--results table td { padding-right: var(--sp-2); }
+.sandbox-side--results table tr:hover td { background: var(--surface-sunken); }
+.sandbox-side--results table td.n, .sandbox-side--results table td:not(:first-child) { white-space: nowrap; }
+
+/* Task panel: selection and generation in one line, without extra air. */
+.sandbox-side--task .panel > .row:first-of-type { margin-top: 0; }
+.task-pick { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); }
+.task-pick select { flex: 1 1 auto; min-width: 0; }
+.task-pick button { flex: 0 0 auto; }
+
+/* Tap targets from a measurement: 28px for "apply to the task", 17px for "N more". */
+.bounds-bar button { min-height: 30px; }
+.appbar__more { display: inline-block; min-height: 24px; padding: 2px 4px; }
+
+/* ── Designer: four zones on one canvas ─────────────── */
+.designer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 380px;
+  grid-template-areas:
+    'bar bar bar'
+    'layers canvas insp';
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  height: 100%;
+  min-height: 0;
+}
+.designer-bar { grid-area: bar; min-width: 0; }
+.designer-bar__main { margin-bottom: 0; }
+.designer-tray { margin-top: var(--sp-2); max-height: 42vh; overflow: auto; }
+.designer-tray__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-2); align-items: start; }
+.designer-layers { grid-area: layers; overflow: auto; min-height: 0; }
+.designer-canvas { grid-area: canvas; min-height: 0; }
+.designer-insp { grid-area: insp; overflow: auto; min-height: 0; }
+.designer-insp__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.designer-sidebtns { display: none; }
+.drawer {
+  position: absolute; top: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2);
+  width: min(720px, calc(100% - 2 * var(--sp-2)));
+  z-index: 20; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.drawer__head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.drawer__body { flex: 1; min-height: 0; overflow: auto; }
+.knowledge__tasks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+@media (max-width: 1240px) {
+  .designer { grid-template-columns: 220px minmax(0, 1fr) 320px; }
+}
+/* Narrow screen: the side zones are collapsed, the canvas takes the full width; a zone slides over on a button. */
+@media (max-width: 1020px) {
+  .designer { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'bar' 'sidebtns' 'canvas'; grid-template-rows: auto auto minmax(360px, 1fr); }
+  .designer-sidebtns { grid-area: sidebtns; display: flex; gap: var(--sp-2); justify-content: space-between; }
+  .designer-layers, .designer-insp { display: none; }
+  .designer--side-layers .designer-layers,
+  .designer--side-inspector .designer-insp {
+    display: block; position: absolute; z-index: 15; top: 0; bottom: 0; width: min(380px, 92%);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); padding: var(--sp-2);
+  }
+  .designer--side-layers .designer-layers { left: 0; }
+  .designer--side-inspector .designer-insp { right: 0; }
+}
+
+/* ── Designer: layer rings and cards ─────────────────── */
+/* ── the Designer lens node ──────────────────────────────────
+   Fixed width (does not grow into its neighbour), the accent is a strip on the left in the zone colour
+   of the active layer, not a ring border; in the "Summary" — layer dots. */
+.lensnode {
+  width: 250px; box-sizing: border-box; position: relative;
+  background: var(--surface-raised); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow-1); padding: 8px 10px 8px 14px; cursor: pointer;
+  font-size: 12.5px; line-height: 1.35;
+}
+.lensnode::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  border-radius: 10px 0 0 10px; background: var(--lens-accent, var(--line-strong));
+}
+.lensnode[data-zone='none']::before { background: var(--line-strong); }
+.lensnode:hover { border-color: var(--line-strong); }
+.lensnode.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lensnode--key { box-shadow: 0 0 0 2px var(--crit-text), var(--shadow-1); }
+.lensnode__head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.lensnode__id { font-weight: 700; color: var(--ink); flex: none; }
+/* the step name is visible in full — it wraps onto lines and is not cut with an ellipsis
+   (the height of a card with a wrapped name is accounted for by node spacing, logic/canvas-spacing.ts) */
+.lensnode__title { color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; line-height: 1.25; }
+.lensnode__params { color: var(--ink-3); font-size: 11.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.lensnode__lines { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.lensnode__line { display: flex; justify-content: space-between; gap: 8px; }
+.lensnode__line dt { color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a long value (the reason of a blocked layer-data line) is cut with an ellipsis instead of squeezing the label to zero;
+   the label does not shrink (up to 70% of the line) — the full value is in the hint (title) */
+.lensnode__line dt { flex: 0 0 auto; max-width: 70%; }
+.lensnode__line dd { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lensnode__dots { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__dot { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 11px; }
+.lensdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.layer-sec__peek { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-size: var(--t-note); color: var(--ink-2); font-weight: 400; }
+.node-layers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 6px 0; }
+.node-layers__item { display: flex; align-items: center; gap: 6px; padding-left: 6px; border-left: 3px solid var(--line-strong); cursor: pointer; }
+.react-flow__edge.edge-bypass .react-flow__edge-text { fill: var(--ink-3); font-size: 11px; }
+.lensnode__sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__sec .lensnode__lines { margin: 2px 0 0; padding-top: 0; border-top: 0; }
+.lensnode__sec-head { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
+/* a side node — a dashed line in the layer colour, "outside physics" */
+.sidenode { width: 210px; box-sizing: border-box; background: var(--surface); border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; cursor: pointer; }
+.sidenode.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sidenode__kind { font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; }
+.sidenode__label { font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidenode__links { color: var(--ink-3); font-size: 11px; margin-top: 2px; }
+.side-editor { display: grid; gap: 8px; }
+.side-editor__field { display: grid; gap: 4px; font-size: var(--t-note); }
+.side-editor__links { display: grid; gap: 4px; }
+/* "+" — add a lens to the current one */
+.dtab-wrap { position: relative; }
+.dtab__plus { position: absolute; right: 6px; top: 6px; z-index: 1; min-height: 22px; min-width: 22px; padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 1; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); }
+.dtab__plus[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.dtab-wrap--extra > .dtab { box-shadow: inset 3px 0 0 var(--accent); }
+.lensnode__loop { margin-top: 6px; color: var(--ink-2); font-size: 11.5px; }
+.node-layers__item--gone { color: var(--crit-text); }
+/* links are live and clickable */
+.react-flow__edge.edge-flow { cursor: pointer; }
+.react-flow__edge.edge-flow:hover .react-flow__edge-path { filter: drop-shadow(0 0 2px rgba(37, 99, 235, 0.45)); }
+.react-flow__edge.edge-flow .react-flow__edge-textbg { stroke: var(--line); stroke-width: 1; }
+.edge-card { display: grid; gap: 6px; margin: 8px 0; }
+.edge-card > div { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t-note); }
+.edge-card dt { color: var(--ink-2); }
+.edge-card dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* the compact lens line of an unselected node */
+.lensnode__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; min-height: 19px; }
+.lensnode__row:first-of-type { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lensnode__row-name { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+.lensnode__chips { display: inline-flex; gap: 4px; min-width: 0; overflow: hidden; }
+.lensnode__chip { font-size: 11px; font-weight: 650; color: var(--ink); background: var(--surface-sunken); border-radius: 999px; padding: 1px 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.react-flow__node.selected, .react-flow__node:has(.lensnode.sel) { z-index: 10 !important; }
+.lensnode__key { margin-top: 6px; color: var(--crit-text); font-weight: 650; font-size: 11.5px; }
+
+.ringnode { position: relative; }
+.layer-ring { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); pointer-events: none; overflow: visible; }
+.ringnode--key > .stnode { box-shadow: 0 0 0 4px var(--crit-text); }
+.ringnode__key {
+  position: absolute; left: 0; top: -26px; white-space: nowrap;
+  font-size: var(--t-note); font-weight: 700; color: var(--crit-text);
+  background: var(--surface-raised); border: 1px solid var(--crit-text); border-radius: var(--r-pill); padding: 0 8px;
+}
+.layer-card__soon { font-size: var(--t-note); color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 8px; }
+.layer-secs { margin-top: var(--sp-2); }
+.layer-sec { border-left: 5px solid var(--line-strong); }
+.layer-sec > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: var(--sp-1); }
+.layer-sec__zone { font-weight: 700; margin: var(--sp-1) 0; }
+.layer-sec__table { width: 100%; }
+.layer-sec__field { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: var(--sp-1) 0; }
+.layer-sec__field > span { display: flex; flex-direction: column; }
+
+/* ── Designer: variables ───────────────────────────── */
+.vars-strict__group { margin-bottom: var(--sp-2); }
+.vars-strict__item { display: block; width: 100%; text-align: left; margin: 2px 0; }
+.vars-editor textarea, .vars-editor input:not([type='checkbox']) { width: 100%; max-width: 280px; }
+.vars-editor__err { margin: var(--sp-1) 0; }
+.vars-seed { justify-content: space-between; gap: var(--sp-2); font-size: var(--t-note); }
+.vars-seed__name { flex: 1; min-width: 0; }
+.vars-links { margin-top: var(--sp-2); }
+.vars-target__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; border-top: 1px solid var(--line); }
+.vars-target__name { flex: 0 0 140px; font-weight: 600; }
+.vars-input { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.vars-input__range label { display: inline-flex; align-items: center; gap: 2px; margin-right: var(--sp-1); font-size: var(--t-note); }
+.vars-conf { font-size: var(--t-note); border-radius: var(--r-pill); padding: 0 8px; border: 1px solid var(--line-strong); }
+.vars-conf--confirmed { color: var(--good-text); border-color: var(--good-text); }
+.vars-conf--decided { color: var(--accent); border-color: var(--accent); }
+.vars-num { font-weight: 700; }
+.vars-why { flex: 1 0 100%; }
+.vars-inherited { font-size: var(--t-note); color: var(--ink-3); border: 1px dashed var(--line-strong); border-radius: var(--r-pill); padding: 0 8px; }
+
+/* ── Designer layout (tabs, toolbar, compact inspector) ── */
+.dtabs { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dtabs__list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dtab {
+  display: block; width: 100%; text-align: left; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: var(--r-md);
+  padding: var(--sp-1) var(--sp-2); min-height: var(--tap); cursor: pointer; font: inherit;
+}
+.dtab:hover { border-color: var(--accent-line); }
+.dtab--active { background: var(--surface-raised); border-color: var(--accent-line); box-shadow: var(--shadow-1); }
+.dtab--active .dtab__name { color: var(--accent); }
+.dtab__name { font-weight: 700; }
+.dtab__figs { margin: 2px 0 0; display: grid; gap: 1px; font-size: var(--t-note); }
+.dtab__figs > div { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.dtab__figs dt { color: var(--ink-2); }
+.dtab__figs dd { margin: 0; font-weight: 600; }
+.dtabs__soon { display: flex; flex-direction: column; gap: 2px; opacity: 0.6; }
+.dtab--soon { cursor: default; font-size: var(--t-note); padding: 2px var(--sp-2); min-height: 0; }
+.dbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dbar__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding-right: var(--sp-2); border-right: 1px solid var(--line); }
+.dbar__label { font-size: var(--t-note); color: var(--ink-2); font-weight: 700; }
+.dtool { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); }
+.dtool.sel { border-color: var(--accent-line); background: var(--surface-raised); }
+.dtool__icon { font-size: 1.05em; }
+.dinsp { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dinsp .panel { margin: 0; }
+.dsec > summary, .dinsp .layer-sec > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: var(--sp-1); }
+.designer--v2 .layer-secs { display: flex; flex-direction: column; gap: var(--sp-1); }
+.drawer--bottom { top: auto; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); width: auto; height: min(52vh, 560px); }
+@media (max-width: 1020px) { .drawer--bottom { height: 70vh; } }
+/* narrow screen: the "Layers / Inspector" button row is above the sliding panels, otherwise a panel covered its own close button */
+@media (max-width: 1020px) {
+  .designer-sidebtns { position: relative; z-index: 16; }
+  /* the panel sits in the canvas cell (grid), not from the top of the section — it does not overlap the tools */
+  .designer--v2.designer--side-layers .designer-layers,
+  .designer--v2.designer--side-inspector .designer-insp { grid-area: canvas; position: relative; top: auto; bottom: auto; overflow: auto; align-self: stretch; }
+  .designer--v2.designer--side-layers .designer-layers { justify-self: start; }
+  .designer--v2.designer--side-inspector .designer-insp { justify-self: end; }
+}
+
+/* ══ the modern look of the Designer and the header ══════════════════
+   The owner asked for an interface that does not look dated and for less
+   overloaded or clumsy places. A calm light canvas,
+   white panels with a thin border, tools laid out like in a graphics editor (an icon above
+   a label, no borders, groups separated by dividers), compact layer tabs,
+   a wider canvas. Overrides only — the earlier rules and lock tests are untouched. */
+:root {
+  --canvas-bg: #f5f6f8;
+  --panel-line: #e4e7ec;
+  --soft-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 12px rgba(16, 24, 40, 0.05);
+  --tool-hover: #eef1f6;
+  --tool-active: #e3ebff;
+}
+body { background: var(--canvas-bg); }
+.topbar { background: #fff; border-bottom: 1px solid var(--panel-line); box-shadow: 0 1px 0 rgba(16, 24, 40, 0.02); }
+.brand__name { font-size: 14.5px; }
+
+.designer--v2 { grid-template-columns: 228px minmax(0, 1fr) 340px; gap: 10px; padding: 10px; background: var(--canvas-bg); }
+.designer--v2 .designer-bar__main { background: #fff; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); padding: 6px 10px; }
+.designer--v2 .appbar__row.dbar { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.designer--v2 .dbar__group { flex-wrap: nowrap; gap: 2px; padding-right: 8px; border-right: 1px solid var(--panel-line); }
+.designer--v2 .dbar__label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); margin: 0 4px; }
+.designer--v2 .dtool {
+  flex-direction: column; justify-content: center; gap: 1px; min-width: 64px; min-height: 46px; padding: 4px 8px;
+  border: 1px solid transparent; background: transparent; border-radius: 9px; color: var(--ink-2); box-shadow: none;
+}
+.designer--v2 .dtool:hover { background: var(--tool-hover); color: var(--ink); }
+.designer--v2 .dtool.sel { background: var(--tool-active); border-color: transparent; color: var(--accent); }
+.designer--v2 .dtool__icon { font-size: 17px; line-height: 1; }
+.designer--v2 .dtool__label { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.designer--v2 .dbar button.go { border-radius: 999px; padding: 0 16px; min-height: 36px; font-weight: 700; box-shadow: 0 1px 2px rgba(22, 101, 52, 0.25); }
+.designer--v2 .dbar .pop__btn, .designer--v2 .dbar button.icon { border: 1px solid transparent; background: transparent; border-radius: 9px; }
+.designer--v2 .dbar .pop__btn:hover, .designer--v2 .dbar button.icon:hover:not(:disabled) { background: var(--tool-hover); }
+.designer--v2 .appbar__status { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--ink-2); }
+
+.designer--v2 .designer-layers { overflow-y: auto; padding-right: 2px; }
+.designer--v2 .dtab {
+  border: 1px solid var(--panel-line); border-left: 3px solid var(--line-strong); border-radius: 10px;
+  background: #fff; padding: 7px 10px; box-shadow: none;
+}
+.designer--v2 .dtab:hover { border-color: #c9d2e3; }
+.designer--v2 .dtab--active { background: #f4f7ff; border-color: #b9c8f0; box-shadow: var(--soft-shadow); }
+.designer--v2 .dtab__name { font-size: 13.5px; }
+.designer--v2 .dtab__figs { font-size: 11.5px; margin-top: 1px; }
+.designer--v2 .dtab__figs dt { color: var(--ink-3); }
+.designer--v2 .dtab__plus { top: 7px; min-height: 20px; min-width: 20px; font-size: 11px; }
+.designer--v2 .dtabs__soon .dtab--soon { border: 0; background: transparent; padding: 1px 10px; }
+
+.designer--v2 .designer-canvas { background: #fbfcfd; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); }
+.designer--v2 .designer-canvas .react-flow__background { opacity: 0.55; }
+.designer--v2 .designer-canvas .react-flow__controls { border-radius: 10px; overflow: hidden; box-shadow: var(--soft-shadow); border: 1px solid var(--panel-line); }
+
+.designer--v2 .designer-insp { background: #fff; border: 1px solid var(--panel-line); border-radius: 12px; box-shadow: var(--soft-shadow); padding: 10px 12px; overflow-y: auto; }
+.designer--v2 .dinsp .panel { border-color: var(--panel-line); border-radius: 10px; box-shadow: none; }
+.designer--v2 .sec-title { font-size: 13px; letter-spacing: 0.01em; }
+
+.lensnode { border-color: var(--panel-line); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 16px rgba(16, 24, 40, 0.06); }
+.lensnode:hover { box-shadow: 0 2px 4px rgba(16, 24, 40, 0.06), 0 10px 24px rgba(16, 24, 40, 0.09); }
+.io { background: #fff; border-color: var(--panel-line); box-shadow: var(--soft-shadow); }
+
+/* ══ the "as is / as it could be" variants ══ */
+.designer--v2 .designer-canvas { display: flex; flex-direction: column; }
+.designer-canvas__flow { flex: 1 1 auto; min-height: 0; position: relative; }
+/* the strip is a separate row above the canvas, not over the nodes (CDP: the badge covered the top of the scheme and swallowed clicks) */
+.variant-bar {
+  position: relative; margin: 8px 8px 0; align-self: flex-start; z-index: 5; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  max-width: calc(100% - 16px); background: #fff;
+  border: 1px solid var(--panel-line, #e4e7ec); border-radius: 999px; padding: 4px 6px; box-shadow: 0 2px 10px rgba(16, 24, 40, 0.06);
+}
+.variant-bar__hint { font-size: 12px; font-weight: 650; color: var(--ink-2); padding: 0 8px; }
+.variant-chip { display: inline-flex; align-items: center; border-radius: 999px; background: transparent; }
+.variant-chip__btn { border: 0; background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 650; color: var(--ink-2); min-height: 28px; }
+.variant-chip__btn:hover { background: var(--tool-hover, #eef1f6); }
+.variant-chip--active .variant-chip__btn { background: var(--accent); color: var(--accent-ink); }
+.variant-chip--base .variant-chip__btn::before { content: '◉ '; }
+.variant-chip__x { border: 0; background: transparent; color: var(--ink-3); padding: 0 6px; min-height: 28px; border-radius: 999px; }
+.variant-chip__x:hover { color: var(--crit-text); }
+.variant-bar__add, .variant-bar__cmp { border: 1px dashed var(--line-strong); background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 600; min-height: 28px; color: var(--ink-2); }
+.variant-bar__cmp { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.lensnode__diff { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px; }
+.lensnode__diff--changed { background: #fff4e5; color: #b45309; }
+.lensnode__diff--new { background: #e8f5ee; color: #166534; }
+
+/* ══ provenance of numbers ══ */
+.param-marks { display: grid; gap: 6px; margin: 6px 0; }
+/* mechanism editors in the "Scheme" window */
+.mech { border-top: 1px dashed var(--line); padding: 4px 0; display: grid; gap: 4px; }
+.mech__row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: var(--t-note); }
+.mech__row > span:first-child { min-width: 96px; color: var(--muted, #64748b); }
+.mech__cell { display: inline-flex; gap: 4px; align-items: center; font-size: var(--t-note); }
+.mech__cell input, .mech__row > input { width: 72px; }
+.mech__row > input[aria-label='окна времени'], .mech__row > input[aria-label='порядок людей'] { width: 140px; }
+.mech textarea, .mech-net textarea { width: 100%; font-size: var(--t-note); box-sizing: border-box; }
+.mech-net { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.mech-net section { display: grid; gap: 6px; align-content: start; }
+.mech-net textarea.mono { font-family: ui-monospace, monospace; }
+.mech__err { color: #b91c1c; font-size: var(--t-note); }
+.mech__list { margin: 4px 0 4px 18px; padding: 0; font-size: var(--t-note); }
+.param-marks__row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: var(--t-note); }
+.param-marks__row[data-tag='assumed'] .param-marks__name { color: #b45309; }
+.param-marks__range { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.param-marks__range input { width: 80px; }
+/* sources of a number — kind, role, date, note */
+.param-marks__sources { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.param-marks__chip { display: inline-flex; gap: 4px; align-items: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; }
+.param-marks__chip button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
+.param-marks__add { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.param-marks__add input { width: 120px; }
+.param-marks__add input[type='date'] { width: 130px; }
+/* "Enter a number" — a wrapping row, like the sources form; the number selector takes the full width */
+.enter-number { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.enter-number > label:first-child { flex-basis: 100%; }
+.enter-number > label:first-child { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.enter-number > label:first-child select { flex: 1; min-width: 0; max-width: 100%; }
+.enter-number input { width: 90px; }
+.enter-number input[aria-label='кто сказал (роль)'], .enter-number input[aria-label='заметка'] { width: 150px; }
+.enter-number input[type='date'] { width: 130px; }
+.enter-number input[type='checkbox'] { width: auto; }
+.enter-number .note, .enter-number .mech__err { flex-basis: 100%; }
+/* claims — the form is a wrapping row, the feed is a list; the phrase takes the full width */
+.claims__form { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.claims__form .claims__text { flex-basis: 100%; }
+.claims__form select[aria-label='о каком числе'] { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.claims__form input { width: 90px; }
+.claims__form input[aria-label='кто сказал'] { width: 150px; }
+.claims__form input[type='date'] { width: 130px; }
+.claims__form .mech__err { flex-basis: 100%; }
+.claims__list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.claims__list li { font-size: var(--t-note); line-height: 1.35; overflow-wrap: anywhere; }
+.claims__list li button { margin-left: 6px; }
+/* payroll — a table in a narrow column: numbers to the right, the rate field is narrow */
+.payroll { width: 100%; border-collapse: collapse; font-size: var(--t-note); }
+.payroll th, .payroll td { padding: 2px 4px; text-align: left; vertical-align: middle; }
+.payroll td:nth-child(n+2), .payroll th:nth-child(n+2) { text-align: right; }
+.payroll input { width: 70px; }
+.payroll tr[data-rate='training'] td:last-child { color: var(--muted, #6b7280); }
+.assumptions__group > summary { font-size: var(--t-note); cursor: pointer; margin-top: 4px; }
+.claims__spreads { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.claims__spreads li { font-size: var(--t-note); line-height: 1.35; overflow-wrap: anywhere; }
+.claims__spreads li button { margin-left: 6px; }
+.claims__spreads .linklike, .claims__list .linklike { border: 0; background: none; padding: 0; margin: 0; color: var(--accent, #2563eb); cursor: pointer; text-decoration: underline; font: inherit; }
+
+/* The bottom panel on desktop is a grid ROW, not an overlay: the canvas shrinks and stays clickable
+   (earlier the 520 px panel covered the links and both columns; a link could not be clicked while it was open). */
+@media (min-width: 1021px) {
+  .designer.designer--bottom-open {
+    grid-template-areas: 'bar bar bar' 'layers canvas insp' 'bottom bottom bottom';
+    /* the panel row is minmax(0, auto) — it takes only the remaining space (at 1280×720 a page scroll used to appear) */
+    grid-template-rows: auto minmax(240px, 1fr) minmax(0, auto);
+  }
+  .designer--bottom-open .drawer--bottom {
+    position: static; grid-area: bottom; width: auto; height: auto; min-height: 0; max-height: 46vh; box-shadow: none;
+  }
+  /* inside the panel the tray does not scroll by itself (there used to be two scrolls, one inside the other) */
+  .designer--bottom-open .drawer--bottom .designer-tray { max-height: none; overflow: visible; }
+}
+
+/* a link from the "Scheme" window to a Reference card — a text link, not a button */
+.reflink { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline dotted; text-underline-offset: 2px; }
+.reflink:hover { text-decoration-style: solid; }
+.reflink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+.reflink--icon { text-decoration: none; font-size: 0.9em; opacity: 0.75; padding: 0 2px; }
+.reflink--icon:hover { opacity: 1; }
+
+/* The Designer header does not jump. "Parameters" is a popover OVER the canvas (in the Designer only the canvas is
+   under it; in the Constructor the shift stays — there the popup covered the challenge entry). The header controls
+   do not shrink and do not wrap their labels: the scheme run button is always on one line. */
+.designer--v2 .dbar .pop[open] { flex: none; }
+.designer--v2 .dbar .pop__body {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; margin-top: 0;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14);
+}
+.designer--v2 .dbar .dtool, .designer--v2 .dbar .pop, .designer--v2 .dbar button.go, .designer--v2 .dbar button.icon { flex: none; }
+.designer--v2 .dbar button.go, .designer--v2 .dbar .pop__btn, .designer--v2 .dbar button.icon { white-space: nowrap; }
+
+/* the system summary — the main thing in words, large; the technical line is collapsed */
+.ssum { display: grid; gap: 8px; }
+.ssum--empty { font-size: 13px; padding: 4px 0; }
+.ssum__list { margin: 0; display: grid; gap: 6px; }
+.ssum__row { display: grid; gap: 1px; padding: 7px 10px; border-radius: 8px; background: var(--surface-sunken); border-left: 3px solid var(--line-strong); }
+.ssum__row[data-zone='red'] { border-left-color: var(--crit-text); }
+.ssum__row[data-zone='warn'] { border-left-color: var(--warn-text); }
+.ssum__row[data-zone='ok'] { border-left-color: var(--good-mark); }
+.ssum__row dt { font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.03em; }
+.ssum__row dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ssum__row dd b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ssum__note { font-size: 12.5px; color: var(--ink-2); }
+.ssum__unit { font-size: 12px; }
+.ssum__detail > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
+.ssum__detail[open] > summary { margin-bottom: 6px; }
+
+/* the comparison conclusion in one phrase — large, before the table */
+.sc-headline { display: grid; gap: 6px; margin-top: 10px; }
+.sc-headline__row { font-size: 15px; font-weight: 650; padding: 8px 12px; border-radius: 8px; background: var(--surface-sunken); }
+.sc-headline__row--good { background: var(--good-wash); color: var(--good-text); }
+.sc-headline__row--bad { background: var(--warn-wash); color: var(--warn-text); }
+
+/* the step name is the node heading, the code is the caption */
+.lensnode__head--named .lensnode__title { font-weight: 700; color: var(--ink); font-size: 13.5px; }
+.lensnode__head--named .lensnode__id { font-weight: 500; color: var(--ink-3); font-size: 11px; }
+
+/* "＋ step after" on the selected node — the step is added right on the canvas */
+.lensnode__add { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); white-space: nowrap; font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px dashed var(--accent-line); background: var(--surface-raised); color: var(--accent); cursor: pointer; z-index: 2; }
+.lensnode__add:hover { border-style: solid; background: var(--accent-wash); }
+
+/* rollout — the cost items of moving to the variant */
+.rollout { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
+.rollout__variant { border: 1px solid var(--line, #e3e3e3); border-radius: 8px; padding: 8px 10px; }
+.rollout__line { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
+.rollout__x { border: none; background: none; cursor: pointer; color: var(--muted, #888); padding: 0 4px; }
+.rollout__add { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.rollout__add input { width: 110px; }
+.rollout__add input[name="label"] { width: 200px; }
+
+/* the moment of the run recording on a Designer node */
+.lensnode__moment { font-size: 11px; margin-top: 4px; color: var(--ink-2, #444); }
+.lensnode__qbar { height: 4px; background: var(--line, #e3e3e3); border-radius: 2px; margin-top: 2px; overflow: hidden; }
+.lensnode__qbar i { display: block; height: 100%; }

@@ -1,0 +1,34 @@
+node_modules/
+dist/
+.turbo/
+coverage/
+*.log
+
+# деплой-бандл демо: генерируется `node tools/pack-deploy.mjs` из исходников,
+# в git не нужен (432 КБ base64, который устареет к следующей правке)
+apps/demo/deploy-bundle.sh
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+apps/proxy/.env
+
+# Ф35 кросс-валидация: venv и выгрузки прогонов не коммитятся,
+# якоря (crossval-anchors.json) — наоборот, коммитятся: на них стоит замок
+tools/crossval/.venv/
+tools/crossval/out/
+tools/crossval/__pycache__/
+.claude/worktrees/
+apps/web/src/logic/_calib.test.ts
+apps/demo/dist-landing/
+
+# выводы мутационных прогонов — измеритель, а не продукт
+tools/_mut-out/
+__pycache__/
+
+# рабочая папка мутационных прогонов (логи/бенчи) — не продукт
+.mutwork/
+
+# private stop-list of the demo guard (names of own clients) — never commit
+apps/demo/guard/stopwords.local.json

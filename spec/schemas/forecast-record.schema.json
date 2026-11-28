@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/forecast-record.schema.json",
+  "title": "NTS 0.1 - Forecast registry record (one line of the registry)",
+  "description": "One forecast, registered before the fact. Normative text: spec/06-forecast-registry.md. Member order is significant for hashing; 'hash' MUST be the last member.",
+  "type": "object",
+  "required": ["kind", "v", "id", "metric", "value", "lo", "hi", "recordedAt", "horizonDays", "checkAfter", "model", "run", "registeredAt", "retro", "seq", "prev", "hash"],
+  "properties": {
+    "kind": { "description": "Record type identifier, constant within one registry.", "type": "string", "minLength": 1 },
+    "v": { "description": "Record format version.", "type": "integer", "minimum": 1 },
+    "id": { "description": "Unique within the registry.", "type": "string", "minLength": 1 },
+    "metric": { "description": "Machine id of the forecast quantity. Fixed for the life of the registry.", "type": "string", "minLength": 1 },
+    "label": { "type": "string" },
+    "population": { "description": "Identifiers of the observation population the forecast will be checked against (used by the re-registration rule).", "type": "array", "items": { "type": "string" } },
+    "value": { "description": "Point forecast.", "type": "number" },
+    "lo": { "description": "Lower bound of the confidence interval of the forecast mean.", "type": "number" },
+    "hi": { "type": "number" },
+    "level": { "description": "Level of lo..hi. When absent: 0.95.", "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+    "pred": {
+      "description": "Predictive interval for the single observed window. A record without it is not scored.",
+      "type": "object",
+      "required": ["level", "lo", "hi"],
+      "properties": {
+        "level": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "lo": { "type": "number" },
+        "hi": { "type": "number" },
+        "windows": { "description": "Number of model windows the quantiles were taken over.", "type": "integer", "minimum": 1 },
+        "windowLen": { "type": "number", "exclusiveMinimum": 0 },
+        "medianN": { "description": "Median number of observations per model window (used by the volume-mismatch rule).", "type": "number", "minimum": 0 }
+      }
+    },
+    "recordedAt": { "description": "Start of the forecast window (RFC 3339).", "type": "string" },
+    "horizonDays": { "type": "number", "exclusiveMinimum": 0 },
+    "checkAfter": { "description": "End of the forecast window = recordedAt + horizonDays.", "type": "string" },
+    "model": {
+      "description": "Which model made the forecast.",
+      "type": "object",
+      "required": ["file", "sha256"],
+      "properties": { "file": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+    },
+    "run": { "description": "Everything needed to reproduce the forecast (replications, seed, warm-up, horizon).", "type": "object" },
+    "registeredAt": { "description": "Wall-clock time of registration. MUST come from the registrar's clock, never from caller input.", "type": "string" },
+    "retro": { "description": "true if the window started before registration. Never scored.", "type": "boolean" },
+    "seq": { "description": "1-based position in the registry.", "type": "integer", "minimum": 1 },
+    "prev": { "description": "Link: hash of the previous line; null for the first record.", "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9a-f]{64}$" }] },
+    "hash": { "description": "SHA-256, lowercase hex, of the canonical serialization of this record without the 'hash' member.", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

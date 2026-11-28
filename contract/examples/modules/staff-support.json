@@ -1,0 +1,15 @@
+{
+  "kind": "ops-architect/staff-dynamics",
+  "timeUnit": "неделя",
+  "positions": 12,
+  "attrition": { "rate": 0.006 },
+  "hiring": { "mean": 6, "cv": 0.5 },
+  "rampUp": { "time": 8, "shape": "linear", "start": 0.2 },
+  "absence": { "vacation": 0.08, "sick": 0.03 },
+  "overtime": 0.05,
+  "path": { "horizon": 104, "step": 4, "runs": 400 },
+  "marks": {
+    "/attrition/rate": { "status": "журнал", "source": "кадровый учёт, 2 года" },
+    "/hiring": { "status": "эксперт", "source": "HR" }
+  }
+}

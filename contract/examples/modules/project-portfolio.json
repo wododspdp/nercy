@@ -1,0 +1,28 @@
+{
+  "kind": "ops-architect/project",
+  "version": 1,
+  "replications": 5000,
+  "seed": 3,
+  "probabilities": [0.5, 0.8, 0.95],
+  "bucket": 5,
+  "people": [{ "role": "dev", "count": 3 }, { "role": "qa", "count": 1 }],
+  "projects": [
+    {
+      "id": "site", "start": 0, "deadline": 30,
+      "tasks": [
+        { "id": "spec", "duration": { "kind": "pert", "a": 3, "m": 5, "b": 10 }, "needs": [{ "role": "dev", "units": 1 }] },
+        { "id": "backend", "duration": { "kind": "pert", "a": 10, "m": 15, "b": 25 }, "deps": ["spec"], "needs": [{ "role": "dev", "units": 2 }] },
+        { "id": "frontend", "duration": { "kind": "triangular", "a": 8, "m": 12, "b": 20 }, "deps": ["spec"], "needs": [{ "role": "dev", "units": 1 }] },
+        { "id": "test", "duration": { "kind": "uniform", "a": 4, "b": 8 }, "deps": ["backend", "frontend"], "needs": [{ "role": "qa", "units": 1 }] }
+      ]
+    },
+    {
+      "id": "crm", "start": 10, "deadline": 30,
+      "tasks": [
+        { "id": "setup", "duration": { "kind": "pert", "a": 5, "m": 8, "b": 15 }, "needs": [{ "role": "dev", "units": 1 }] },
+        { "id": "migrate", "duration": { "kind": "const", "value": 10 }, "deps": ["setup"], "needs": [{ "role": "dev", "units": 1 }, { "role": "qa", "units": 0.5 }] }
+      ]
+    }
+  ],
+  "marks": { "/projects/0/tasks/1/duration": { "source": "эксперт", "confidence": "medium" } }
+}

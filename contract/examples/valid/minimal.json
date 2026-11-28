@@ -1,0 +1,36 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "min",
+    "createdAt": "2026-11-16T00:00:00Z",
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 1,
+      "cv": 1,
+      "route": "S1"
+    },
+    "stations": [
+      {
+        "id": "S1",
+        "serviceMean": 0.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {},
+  "assumptions": []
+}

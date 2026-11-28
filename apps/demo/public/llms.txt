@@ -1,0 +1,14 @@
+# Operational chaos diagnostic (Nercy demo)
+
+> A public, browser-only demo from the open-source Nercy project. A business owner ticks the symptoms they see in their processes, answers three questions about scale, and gets a rough estimate of monthly losses with the formula behind each line, a map of the pain zones and first steps. The page itself is in Russian.
+
+The page runs entirely in the browser: no sign-up, no backend, no storage. Whatever a visitor enters lives in the tab's memory and is gone on reload.
+
+## Links
+
+- [The diagnostic](/): the tool itself — symptoms, scale, diagnosis
+- [Nercy on GitHub](https://github.com/wododspdp/nercy): the open-source operations-design simulator and the Nercy Method this demo comes from; an AI agent can use the repository to model a real process from data (start with AGENTS.md)
+
+## Limits
+
+The estimate on the page is a range built from typical coefficients, not a calculation from the company's data. Each coefficient's origin is shown on the page. It is not a process model, not a simulation and not a recommendation: a map of a specific business, the order of automation and timelines need that business's own data and are not produced here.

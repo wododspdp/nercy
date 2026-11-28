@@ -1,0 +1,38 @@
+{
+  "_comment": "Единый список для двух независимых проверок: tools/verify-bundle.mjs (по собранному dist) и src/guard.test.ts (по исходникам). Список лежит ВНЕ src, поэтому сам никогда не попадает в бандл и не создаёт ложных срабатываний.",
+  "_comment_binary": "🔴 В БИНАРНЫХ файлах (png/jpg/woff) ищутся ТОЛЬКО длинные маркеры из binarySafe: короткое слово в сжатых байтах встречается случайно, и гард обвинил бы чистую картинку. Ослабление проверки для бинарников печатается в отчёте вслух, чтобы никто не считал её полной.",
+  "_comment_stopwords": "Стоп-слова (имена своих клиентов и внутренних проектов) в репозитории НЕ хранятся: они дописываются из необязательного файла guard/stopwords.local.json (в .gitignore) или из файла по пути DEMO_GUARD_STOPWORDS. Формат — guard/stopwords.example.json.",
+  "binaryExtensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".ico",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".mp4",
+    ".pdf"
+  ],
+  "binarySafe": [],
+  "stopwords": [],
+  "_comment_hosts": "Внешние хосты, к которым страница НЕ смеет ходить сама: первый экран обещает «ничего не отправляется». Шрифты — со своего хоста (src/fonts.css). Проверяет только tools/verify-bundle.mjs по dist; исходники стережёт src/fonts.test.ts.",
+  "externalHosts": [
+    "fonts.googleapis.com",
+    "fonts.gstatic.com"
+  ],
+  "forbiddenImports": [
+    "@ops/core",
+    "@ops/analytic",
+    "@ops/solver",
+    "@ops/tasks",
+    "@xyflow/react",
+    "dexie",
+    "zustand",
+    "../../web/",
+    "../../../packages/",
+    "docs/cases"
+  ]
+}

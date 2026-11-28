@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/parameter-mark.schema.json",
+  "title": "NTS 0.1 - Parameter mark",
+  "description": "Provenance of one model input. Normative text: spec/02-model-package.md and spec/01-provenance.md.",
+  "type": "object",
+  "required": ["value", "basis", "status", "confidence"],
+  "properties": {
+    "value": { "oneOf": [{ "$ref": "#/$defs/parameterValue" }, { "type": "null" }] },
+    "basis": { "enum": ["measured", "log", "stated", "assumed", "prior", "default"] },
+    "statedAs": { "description": "Detail of a 'stated' basis.", "enum": ["interview", "document", "expert", "vendor_promise"] },
+    "status": { "description": "confirmed / conflict (sources disagree) / gap (nobody named the number) / assumed. Independent of basis.", "enum": ["confirmed", "conflict", "gap", "assumed"] },
+    "confidence": { "enum": ["draft", "confirmed", "decided"] },
+    "rangeBasis": { "description": "Where the range (min-max) comes from: declared = stated with the number; prior = borrowed from other cases; default = system-wide relative band applied because no range was given.", "enum": ["declared", "prior", "default"] },
+    "date": { "$ref": "#/$defs/isoDate" },
+    "sampleSize": { "type": "integer", "minimum": 0 },
+    "measuredAtValue": { "description": "The value the measurement or log evidence refers to. If the model number no longer equals it, the evidence no longer applies (staleness rule).", "type": "number" },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/sourceDetail" } },
+    "evidence": { "description": "ids from the package's evidence[] list.", "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "prior": {
+      "description": "Present when basis or rangeBasis is 'prior'. MUST NOT name the cases the prior was built from.",
+      "type": "object",
+      "required": ["class", "cases"],
+      "properties": {
+        "class": { "description": "Reference class (e.g. industry id).", "type": "string", "minLength": 1 },
+        "cases": { "type": "integer", "minimum": 1 },
+        "coverage": { "description": "Stated probability that a new member of the class falls inside the range.", "type": "number", "minimum": 0, "maximum": 1 },
+        "synthetic": { "description": "true if synthetic cases were allowed in. Such a prior is a demonstration, not evidence.", "type": "boolean" }
+      }
+    },
+    "question": { "description": "For a gap: what to ask to close it.", "type": "string", "maxLength": 500 },
+    "askWhom": { "description": "For a gap: whom to ask (a role).", "type": "string", "maxLength": 200 },
+    "note": { "type": "string" },
+    "trail": { "description": "Steps that changed the number, oldest first.", "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/trailEntry" } }
+  },
+  "allOf": [
+    { "if": { "properties": { "value": { "type": "null" } } }, "then": { "properties": { "status": { "const": "gap" } } } },
+    { "if": { "properties": { "status": { "const": "gap" } }, "required": ["status"] }, "then": { "properties": { "value": { "type": "null" }, "confidence": { "const": "draft" } } } },
+    { "if": { "properties": { "basis": { "const": "prior" } }, "required": ["basis"] }, "then": { "required": ["prior"] } },
+    { "if": { "properties": { "rangeBasis": { "const": "prior" } }, "required": ["rangeBasis"] }, "then": { "required": ["prior"] } }
+  ],
+  "$defs": {
+    "isoDate": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$" },
+    "parameterValue": {
+      "description": "point | range (min / likely / max) | distribution.",
+      "oneOf": [
+        { "type": "object", "required": ["kind", "value"], "additionalProperties": false, "properties": { "kind": { "const": "point" }, "value": { "type": "number" } } },
+        { "type": "object", "required": ["kind", "likely"], "additionalProperties": false, "anyOf": [{ "required": ["min"] }, { "required": ["max"] }], "properties": { "kind": { "const": "range" }, "min": { "type": "number" }, "likely": { "type": "number" }, "max": { "type": "number" } } },
+        { "type": "object", "required": ["kind", "shape", "mean", "cv"], "additionalProperties": false, "properties": { "kind": { "const": "dist" }, "shape": { "type": "string" }, "mean": { "type": "number" }, "cv": { "type": "number", "minimum": 0 } } }
+      ]
+    },
+    "sourceDetail": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["observation", "interview", "document", "system", "analytics", "log"] },
+        "note": { "type": "string", "maxLength": 200 },
+        "role": { "description": "A role, not a personal name.", "type": "string", "maxLength": 200 },
+        "date": { "$ref": "#/$defs/isoDate" }
+      }
+    },
+    "trailEntry": {
+      "type": "object",
+      "required": ["step", "note", "from", "to", "was"],
+      "properties": {
+        "step": { "description": "Kind of step that changed the number.", "enum": ["variant", "calibration", "lever"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "from": { "type": ["number", "null"] },
+        "to": { "type": "number" },
+        "was": { "description": "The mark before the step.", "type": "object" }
+      }
+    }
+  }
+}

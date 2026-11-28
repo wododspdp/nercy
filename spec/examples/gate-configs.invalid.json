@@ -1,0 +1,29 @@
+[
+  {
+    "why": "threshold below the floor 0.5",
+    "doc": {
+      "minMeasuredShare": 0.1,
+      "backtest": {
+        "minScore": 0.8,
+        "minRows": 3,
+        "requireHoldout": true
+      }
+    }
+  },
+  {
+    "why": "backtest thresholds missing",
+    "doc": {
+      "minMeasuredShare": 0.7
+    }
+  },
+  {
+    "why": "minRows missing",
+    "doc": {
+      "minMeasuredShare": 0.7,
+      "backtest": {
+        "minScore": 0.8,
+        "requireHoldout": true
+      }
+    }
+  }
+]

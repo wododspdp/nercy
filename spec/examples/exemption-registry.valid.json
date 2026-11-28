@@ -1,0 +1,41 @@
+{
+  "kind": "nts/exemption-registry",
+  "v": 1,
+  "rows": [
+    {
+      "tool": "*",
+      "path": ".code",
+      "kind": "meta",
+      "why": "process exit code"
+    },
+    {
+      "tool": "*",
+      "path": ".meta.**",
+      "kind": "input",
+      "why": "echo of inputs and run settings (file, seed, replications, window)",
+      "only": [
+        ".meta.seed",
+        ".meta.replications"
+      ]
+    },
+    {
+      "tool": "example run",
+      "path": ".result.rows",
+      "kind": "count",
+      "why": "rows read from the input file"
+    },
+    {
+      "tool": "example run",
+      "path": ".result.histogram[].count",
+      "kind": "shape",
+      "why": "histogram bins of one run: the spread is the histogram itself"
+    },
+    {
+      "tool": "example run",
+      "path": ".result.leadP95",
+      "kind": "gap",
+      "why": "p95 of cycle time: mean over replications, no interval yet",
+      "issue": "tracker#412"
+    }
+  ]
+}

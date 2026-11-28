@@ -1,0 +1,118 @@
+{
+  "_note": "U3-П10: реплики владельца по отраслям кейсов docs/cases/* → записанный ответ LLM (план) → ожидаемые команды. Планы — как их отдаёт LLM; проверка — детерминированная (ask-plan.ts) + настоящий разбор аргументов команды. Пути файлов в argv: @model → model.json, @f1 → имя файла, @s<N> → <s N>.",
+  "cases": [
+    {
+      "id": "auto-evening", "case": "autoservice", "model": "docs/cases/autoservice/model.json",
+      "utterance": "Что будет, если второго мастера поставить на вечер?",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "late_shift" } } },
+        { "cmd": "compare", "args": ["@model", "@s1"], "flags": { "--metric": { "value": "leadP95" } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "model.json", "--levers", "late_shift"], ["compare", "model.json", "<s1>", "--metric", "leadP95"]] }
+    },
+    {
+      "id": "auto-where-stuck", "case": "autoservice", "model": "docs/cases/autoservice/model.json",
+      "utterance": "Где у нас застревают машины и почему?",
+      "plan": { "steps": [ { "cmd": "explain", "args": ["@model"] } ] },
+      "expect": { "status": "ok", "argv": [["explain", "model.json"]] }
+    },
+    {
+      "id": "clinic-evening-draw", "case": "clinic", "model": "docs/cases/clinic/model.json",
+      "utterance": "Что даст, если забор крови будет работать ещё и вечером 16–19?",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "draw_evening" } } },
+        { "cmd": "compare", "args": ["@model", "@s1"] } ] },
+      "expect": { "status": "ok", "argv": [["variant", "model.json", "--levers", "draw_evening"], ["compare", "model.json", "<s1>"]] }
+    },
+    {
+      "id": "clinic-voi", "case": "clinic", "model": "docs/cases/clinic/model.json",
+      "utterance": "Что мне измерить первым, чтобы решить про четвёртого терапевта?",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "hire_ther" } } },
+        { "cmd": "readiness", "args": ["@model", "@s1"], "flags": { "--voi": { "value": true } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "model.json", "--levers", "hire_ther"], ["readiness", "model.json", "<s1>", "--voi"]] }
+    },
+    {
+      "id": "rest-losing", "case": "restaurant", "model": "docs/cases/restaurant/model.json",
+      "utterance": "Где теряем клиентов?",
+      "plan": { "steps": [ { "cmd": "explain", "args": ["@model"] } ] },
+      "expect": { "status": "ok", "argv": [["explain", "model.json"]] }
+    },
+    {
+      "id": "rest-cook-vs-courier", "case": "restaurant", "model": "docs/cases/restaurant/model.json",
+      "utterance": "Повар в пики или третий курьер — что лучше? Существенно, если больше 10 %.",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "cook4" } } },
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "courier3" } } },
+        { "cmd": "compare", "args": ["@model", "@s1", "@s2"], "flags": { "--min-effect": { "value": "10", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "model.json", "--levers", "cook4"], ["variant", "model.json", "--levers", "courier3"], ["compare", "model.json", "<s1>", "<s2>", "--min-effect", "10"]] }
+    },
+    {
+      "id": "b2b-funnel", "case": "b2b-sales", "model": "docs/cases/b2b-sales/net.json", "files": ["docs/cases/b2b-sales/funnel.json"],
+      "utterance": "Где теряем сделки по воронке?",
+      "plan": { "steps": [ { "cmd": "funnel", "args": ["@f1"] } ] },
+      "expect": { "status": "ok", "argv": [["funnel", "funnel.json"]] }
+    },
+    {
+      "id": "b2b-sdr", "case": "b2b-sales", "model": "docs/cases/b2b-sales/net.json",
+      "utterance": "Что даст третий SDR?",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "sdr3" } } },
+        { "cmd": "report", "args": ["@model"], "flags": { "--vs": { "value": "@s1" } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "net.json", "--levers", "sdr3"], ["report", "net.json", "--vs", "<s1>"]] }
+    },
+    {
+      "id": "mfg-profit", "case": "manufacturing", "model": "docs/cases/manufacturing/net.json",
+      "utterance": "Пятый сборщик или оптимизация раскроя — что выгоднее по прибыли?",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "asm5" } } },
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "cut_fast" } } },
+        { "cmd": "compare", "args": ["@model", "@s1", "@s2"], "flags": { "--metric": { "value": "profit" } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "net.json", "--levers", "asm5"], ["variant", "net.json", "--levers", "cut_fast"], ["compare", "net.json", "<s1>", "<s2>", "--metric", "profit"]] }
+    },
+    {
+      "id": "wh-validate", "case": "warehouse-delivery", "model": "docs/cases/warehouse-delivery/net.json",
+      "utterance": "Проверь модель склада на ошибки",
+      "plan": { "steps": [ { "cmd": "validate", "args": ["@model"] } ] },
+      "expect": { "status": "ok", "argv": [["validate", "net.json"]] }
+    },
+    {
+      "id": "wh-run-literal", "case": "warehouse-delivery", "model": "docs/cases/warehouse-delivery/net.json",
+      "utterance": "Прогони склад на 50 повторах с сидом 7",
+      "plan": { "steps": [ { "cmd": "run", "args": ["@model"], "flags": { "--R": { "value": "50", "from": { "kind": "utterance" } }, "--seed": { "value": "7", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "ok", "argv": [["run", "net.json", "--R", "50", "--seed", "7"]] }
+    },
+    {
+      "id": "wh-slo-percent", "case": "warehouse-delivery", "model": "docs/cases/warehouse-delivery/net.json",
+      "utterance": "Найди лучший набор рычагов, чтобы 90 % заказов укладывались в 4 часа",
+      "plan": { "steps": [ { "cmd": "optimize", "args": ["@model"], "flags": { "--slo-within": { "value": "4", "from": { "kind": "utterance" } }, "--slo-share": { "value": "0.9", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "needs-answer", "questionFlags": ["--slo-share"], "argv": [["optimize", "net.json", "--slo-within", "4"]] }
+    },
+    {
+      "id": "sales-agent", "case": "sales-team", "model": "docs/cases/sales-team/net.json",
+      "utterance": "Поставь ИИ-агента на разбор входящих INBOX, он в 3 раза быстрее менеджера",
+      "plan": { "steps": [ { "cmd": "agent-step", "args": ["@model"], "flags": { "--step": { "value": "INBOX" }, "--speed": { "value": "3", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "ok", "argv": [["agent-step", "net.json", "--step", "INBOX", "--speed", "3"]] }
+    },
+    {
+      "id": "synth-agent-word", "case": "synthetic-log", "model": "docs/cases/synthetic-log/net.json",
+      "utterance": "Что если на ACT поставить агента, который вдвое быстрее?",
+      "plan": { "steps": [ { "cmd": "agent-step", "args": ["@model"], "flags": { "--step": { "value": "ACT" }, "--speed": { "value": "2", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "needs-answer", "questionFlags": ["--speed"], "argv": [["agent-step", "net.json", "--step", "ACT"]] }
+    },
+    {
+      "id": "synth-agent-answered", "case": "synthetic-log", "model": "docs/cases/synthetic-log/net.json",
+      "utterance": "Что если на ACT поставить агента, который вдвое быстрее?", "answers": ["2"],
+      "plan": { "steps": [ { "cmd": "agent-step", "args": ["@model"], "flags": { "--step": { "value": "ACT" }, "--speed": { "value": "2", "from": { "kind": "utterance" } } } } ] },
+      "expect": { "status": "ok", "argv": [["agent-step", "net.json", "--step", "ACT", "--speed", "2"]] }
+    },
+    {
+      "id": "auto-min-effect-from-output", "case": "autoservice", "model": "docs/cases/autoservice/model.json",
+      "utterance": "Сравни четвёртого механика с базой, а потом проверь отчётом с тем же порогом существенности",
+      "plan": { "steps": [
+        { "cmd": "variant", "args": ["@model"], "flags": { "--levers": { "value": "hire_mech" } } },
+        { "cmd": "compare", "args": ["@model", "@s1"] },
+        { "cmd": "report", "args": ["@model"], "flags": { "--vs": { "value": "@s1" }, "--min-effect": { "value": "5", "from": { "kind": "output", "step": 2, "path": "result.materiality.minEffectPct" } } } } ] },
+      "expect": { "status": "ok", "argv": [["variant", "model.json", "--levers", "hire_mech"], ["compare", "model.json", "<s1>"], ["report", "model.json", "--vs", "<s1>", "--min-effect", "5"]] }
+    }
+  ]
+}

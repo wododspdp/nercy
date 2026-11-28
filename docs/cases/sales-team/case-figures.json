@@ -1,0 +1,26 @@
+{
+  "_source": "SYNTHETIC sales-team case: invented numbers with the same shape as a real weekly CRM export. Not data of any real company.",
+  "days": 7.0,
+  "perWeek": {
+    "talksCreated": 1500
+  },
+  "outgoingByAuthor": {
+    "_note": "outgoing chat messages for one day, split by author kind",
+    "total": 1200,
+    "bot": 660,
+    "humans": 540
+  },
+  "salesStageFlow": {
+    "_note": "unique cards that reached the sales stages per week",
+    "uniqueInSalesPerWeek": 330
+  },
+  "tauFromChats": {
+    "_note": "active human work in a dialog, minutes",
+    "p75WorkMin": 4.2
+  },
+  "deliveryLeg": {
+    "_note": "delivery leg of the carrier: mean over mixed routes, days",
+    "routes": 200,
+    "meanDays": 7.45
+  }
+}

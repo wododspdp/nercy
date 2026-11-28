@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/llm-plan.schema.json",
+  "title": "NTS 0.1 - LLM-assembled plan",
+  "description": "What a language model is allowed to hand to the deterministic executor. Normative text: spec/07-llm-boundary.md.",
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["cmd"],
+        "properties": {
+          "cmd": { "description": "A command from the published allowlist.", "type": "string", "minLength": 1 },
+          "args": { "description": "File references only: the model, files given by the user, outputs of earlier steps.", "type": "array", "items": { "type": "string" } },
+          "flags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["value"],
+              "properties": {
+                "value": { "anyOf": [{ "type": "string" }, { "const": true }] },
+                "from": { "$ref": "#/$defs/numberSource" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "questions": { "description": "Questions to the user when the plan cannot be assembled without an answer.", "type": "array", "items": { "type": "string" } },
+    "refuse": { "description": "Why no command answers the request.", "type": "string" }
+  },
+  "$defs": {
+    "numberSource": {
+      "description": "Where a number in an argument comes from. Verified literally by code, after the model.",
+      "oneOf": [
+        { "type": "object", "required": ["kind"], "additionalProperties": false, "properties": { "kind": { "const": "utterance" } } },
+        { "type": "object", "required": ["kind", "path"], "additionalProperties": false, "properties": { "kind": { "const": "model" }, "path": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "required": ["kind", "step", "path"], "additionalProperties": false, "properties": { "kind": { "const": "output" }, "step": { "type": "integer", "minimum": 1 }, "path": { "type": "string", "minLength": 1 } } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "why": "closed gate without a reason",
+    "doc": {
+      "passed": false,
+      "reasons": [],
+      "threshold": {
+        "minMeasuredShare": 0.7,
+        "minScore": 0.8,
+        "requireHoldout": true
+      },
+      "backtest": {
+        "verdict": "similar",
+        "score": 0.86,
+        "matched": 6,
+        "total": 7,
+        "holdout": true,
+        "ok": true
+      },
+      "measuredShare": 0.41,
+      "heaviestUnmeasured": [
+        {
+          "path": "S2.serviceMean",
+          "share": 0.38
+        },
+        {
+          "path": "S1.to.S3",
+          "share": 0.12
+        }
+      ]
+    }
+  },
+  {
+    "why": "passed gate that still lists reasons",
+    "doc": {
+      "passed": true,
+      "reasons": [
+        "x"
+      ],
+      "threshold": {
+        "minMeasuredShare": 0.7,
+        "minScore": 0.8,
+        "requireHoldout": true
+      },
+      "backtest": {
+        "verdict": "similar",
+        "score": 0.86,
+        "matched": 6,
+        "total": 7,
+        "holdout": true,
+        "ok": true
+      },
+      "measuredShare": 0.83,
+      "heaviestUnmeasured": [
+        {
+          "path": "S1.to.S3",
+          "share": 0.09
+        }
+      ]
+    }
+  }
+]

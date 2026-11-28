@@ -1,0 +1,749 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "net.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/QUAL.serviceMean",
+      "paramId": "QUAL.serviceMean",
+      "text": "время шага «QUAL»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DEMO.serviceMean",
+      "paramId": "DEMO.serviceMean",
+      "text": "время шага «DEMO»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/PROP.serviceMean",
+      "paramId": "PROP.serviceMean",
+      "text": "время шага «PROP»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/NEG.serviceMean",
+      "paramId": "NEG.serviceMean",
+      "text": "время шага «NEG»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/CONTRACT.serviceMean",
+      "paramId": "CONTRACT.serviceMean",
+      "text": "время шага «CONTRACT»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/LEGAL.serviceMean",
+      "paramId": "LEGAL.serviceMean",
+      "text": "время шага «LEGAL»: условно — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/DEMO_WAIT.meanTime",
+      "paramId": "DEMO_WAIT.meanTime",
+      "text": "время в пути «Клиент выбирает время демо»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/THINK.meanTime",
+      "paramId": "THINK.meanTime",
+      "text": "время в пути «Клиент думает над КП»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/SIGN.meanTime",
+      "paramId": "SIGN.meanTime",
+      "text": "время в пути «Клиент подписывает»: без метки — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R001_NOT_CONFIDENT",
+      "level": "warn",
+      "path": "/parameters/source.lambda",
+      "paramId": "source.lambda",
+      "text": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал",
+      "hint": "замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/sdr1/staffing",
+      "text": "смены «SDR 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/sdr2/staffing",
+      "text": "смены «SDR 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ae1/staffing",
+      "text": "смены «AE 1» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ae2/staffing",
+      "text": "смены «AE 2» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/ae3/staffing",
+      "text": "смены «AE 3» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/head/staffing",
+      "text": "смены «Руководитель продаж» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    },
+    {
+      "code": "R002_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model/resources/lawyer/staffing",
+      "text": "смены «Юрист (полставки)» (часы по неделе) — метки у расписания нет, правило его не проверяет",
+      "hint": "сверьте это число с замером вручную"
+    }
+  ],
+  "result": {
+    "confident": false,
+    "missing": [
+      {
+        "path": "QUAL.serviceMean",
+        "why": "время шага «QUAL»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "DEMO.serviceMean",
+        "why": "время шага «DEMO»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "PROP.serviceMean",
+        "why": "время шага «PROP»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "NEG.serviceMean",
+        "why": "время шага «NEG»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "CONTRACT.serviceMean",
+        "why": "время шага «CONTRACT»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "LEGAL.serviceMean",
+        "why": "время шага «LEGAL»: условно — нужен замер или журнал"
+      },
+      {
+        "path": "DEMO_WAIT.meanTime",
+        "why": "время в пути «Клиент выбирает время демо»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "THINK.meanTime",
+        "why": "время в пути «Клиент думает над КП»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "SIGN.meanTime",
+        "why": "время в пути «Клиент подписывает»: без метки — нужен замер или журнал"
+      },
+      {
+        "path": "source.lambda",
+        "why": "поток на входе: условно (при профиле прихода λ — масштаб профиля) — нужен замер или журнал"
+      }
+    ],
+    "unchecked": [
+      {
+        "path": "/model/resources/sdr1/staffing",
+        "why": "смены «SDR 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/sdr2/staffing",
+        "why": "смены «SDR 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ae1/staffing",
+        "why": "смены «AE 1» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ae2/staffing",
+        "why": "смены «AE 2» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/ae3/staffing",
+        "why": "смены «AE 3» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/head/staffing",
+        "why": "смены «Руководитель продаж» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      },
+      {
+        "path": "/model/resources/lawyer/staffing",
+        "why": "смены «Юрист (полставки)» (часы по неделе) — метки у расписания нет, правило его не проверяет"
+      }
+    ],
+    "index": 0,
+    "coreIndex": 0,
+    "counts": {
+      "measured": 0,
+      "interview": 0,
+      "assumed": 25,
+      "gap": 0,
+      "none": 6
+    },
+    "params": [
+      {
+        "path": "QUAL.serviceMean",
+        "value": 0.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "QUAL.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QUAL.to.DEMO_WAIT",
+        "value": 0.455,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "QUAL.to.SINK",
+        "value": 0.545,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DEMO.serviceMean",
+        "value": 1.5,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DEMO.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DEMO.to.PROP",
+        "value": 0.6,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DEMO.to.SINK",
+        "value": 0.4,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "PROP.serviceMean",
+        "value": 3,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "PROP.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "NEG.serviceMean",
+        "value": 2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "NEG.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "NEG.to.CONTRACT",
+        "value": 0.404,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "NEG.to.THINK",
+        "value": 0.2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "NEG.to.SINK",
+        "value": 0.396,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CONTRACT.serviceMean",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "CONTRACT.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CONTRACT.to.LEGAL",
+        "value": 0.3,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "CONTRACT.to.SIGN",
+        "value": 0.7,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "LEGAL.serviceMean",
+        "value": 2,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "LEGAL.serviceCv",
+        "value": 1,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.SMB.share",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "class.ENT.share",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "costs.unitsPerWeek",
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "decided",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "DEMO_WAIT.meanTime",
+        "value": 48,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "DEMO_WAIT.cv",
+        "value": 0.5,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "THINK.meanTime",
+        "value": 120,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "THINK.cv",
+        "value": 0.8,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "SIGN.meanTime",
+        "value": 72,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false
+      },
+      {
+        "path": "SIGN.cv",
+        "value": 0.6,
+        "tag": null,
+        "tagLabel": "без метки",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": false,
+        "ok": true
+      },
+      {
+        "path": "source.lambda",
+        "value": 0.2679,
+        "tag": "assumed",
+        "tagLabel": "условно",
+        "confidence": "draft",
+        "fromLog": false,
+        "core": true,
+        "ok": false,
+        "note": "при профиле прихода λ — масштаб профиля"
+      }
+    ],
+    "assumptions": [
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "вход — patienceMean"
+      },
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "класс «SMB» — вес типа (сейчас 0.7)"
+      },
+      {
+        "kind": "assumed",
+        "about": "source",
+        "text": "класс «ENT» — вес типа (сейчас 0.3)"
+      },
+      {
+        "kind": "assumed",
+        "about": "*",
+        "text": "модель — единица времени (сейчас 168)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QUAL",
+        "text": "Квалификация лида (звонок SDR) — время (сейчас 0.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QUAL",
+        "text": "Квалификация лида (звонок SDR) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QUAL",
+        "text": "Квалификация лида (звонок SDR) — доля → DEMO_WAIT (сейчас 0.455)"
+      },
+      {
+        "kind": "assumed",
+        "about": "QUAL",
+        "text": "Квалификация лида (звонок SDR) — доля → выход (сейчас 0.545)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DEMO",
+        "text": "Демо продукта (AE) — время (сейчас 1.5)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DEMO",
+        "text": "Демо продукта (AE) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DEMO",
+        "text": "Демо продукта (AE) — доля → Подготовка КП (AE) (сейчас 0.6)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DEMO",
+        "text": "Демо продукта (AE) — доля → выход (сейчас 0.4)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PROP",
+        "text": "Подготовка КП (AE) — время (сейчас 3)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PROP",
+        "text": "Подготовка КП (AE) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — время (сейчас 2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — доля → Договор (AE) (сейчас 0.404)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — доля → THINK (сейчас 0.2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — доля → выход (сейчас 0.396)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CONTRACT",
+        "text": "Договор (AE) — время (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CONTRACT",
+        "text": "Договор (AE) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CONTRACT",
+        "text": "Договор (AE) — доля → Юрист: согласование договора (крупные) (сейчас 0.3)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CONTRACT",
+        "text": "Договор (AE) — доля → SIGN (сейчас 0.7)"
+      },
+      {
+        "kind": "assumed",
+        "about": "LEGAL",
+        "text": "Юрист: согласование договора (крупные) — время (сейчас 2)"
+      },
+      {
+        "kind": "assumed",
+        "about": "LEGAL",
+        "text": "Юрист: согласование договора (крупные) — разброс (сейчас 1)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "DEMO_WAIT",
+        "text": "дорога «Клиент выбирает время демо» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "THINK",
+        "text": "дорога «Клиент думает над КП» — время в пути, разброс"
+      },
+      {
+        "kind": "unmarked",
+        "about": "SIGN",
+        "text": "дорога «Клиент подписывает» — время в пути, разброс"
+      },
+      {
+        "kind": "assumed",
+        "about": "QUAL",
+        "text": "Квалификация лида (звонок SDR) — в часы без людей очередь копится до смены, это норма: лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "kind": "assumed",
+        "about": "DEMO",
+        "text": "Демо продукта (AE) — в часы без людей очередь копится до смены, это норма: лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "kind": "assumed",
+        "about": "PROP",
+        "text": "Подготовка КП (AE) — в часы без людей очередь копится до смены, это норма: лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "kind": "assumed",
+        "about": "NEG",
+        "text": "Переговоры (AE) — в часы без людей очередь копится до смены, это норма: лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "kind": "assumed",
+        "about": "CONTRACT",
+        "text": "Договор (AE) — в часы без людей очередь копится до смены, это норма: лиды и сделки ждут рабочего дня — так работает отдел продаж (допущение)"
+      },
+      {
+        "kind": "assumed",
+        "about": "LEGAL",
+        "text": "Юрист: согласование договора (крупные) — в часы без людей очередь копится до смены, это норма: юрист на полставки (вт, чт) — договоры ждут его дня (допущение)"
+      },
+      {
+        "kind": "unmarked",
+        "about": "*",
+        "text": "люди пула (7): смены, присутствие — пометить нельзя; скорости по шагам — число «person.<id>.skill.<шаг>»"
+      },
+      {
+        "kind": "unmarked",
+        "about": "source",
+        "text": "вход — поток по часам (профиль): пометить нельзя (метка λ — о масштабе профиля)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»)."
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "ставка не задана у 7 из 7 (шаги со своими людьми и люди пула) — ФОТ по учебной цене прибора 1"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «SMB»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "source",
+        "text": "тип заявок «ENT»: время и разброс — как у каждого шага (своих нет)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "форма разброса не выбрана (9: Квалификация лида (звонок SDR), Демо продукта (AE), Подготовка КП (AE), Переговоры (AE)…) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)"
+      },
+      {
+        "kind": "default",
+        "about": "*",
+        "text": "очередь без предела у 6 из 6 шагов — места в очереди не задано"
+      }
+    ]
+  }
+}

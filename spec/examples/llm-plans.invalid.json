@@ -1,0 +1,39 @@
+[
+  {
+    "why": "number source of an unknown kind (model knowledge is not a source)",
+    "doc": {
+      "steps": [
+        {
+          "cmd": "variant",
+          "flags": {
+            "--servers": {
+              "value": "3",
+              "from": {
+                "kind": "typical"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "why": "output source without a step",
+    "doc": {
+      "steps": [
+        {
+          "cmd": "compare",
+          "flags": {
+            "--x": {
+              "value": "3",
+              "from": {
+                "kind": "output",
+                "path": "result.a"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+]

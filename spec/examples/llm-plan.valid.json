@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "cmd": "variant",
+      "args": [
+        "@model"
+      ],
+      "flags": {
+        "--servers": {
+          "value": "3",
+          "from": {
+            "kind": "utterance"
+          }
+        },
+        "--step": {
+          "value": "S1"
+        }
+      }
+    },
+    {
+      "cmd": "compare",
+      "args": [
+        "@model",
+        "@s1"
+      ],
+      "flags": {
+        "--min-effect": {
+          "value": "5",
+          "from": {
+            "kind": "model",
+            "path": "settings.minEffectPct"
+          }
+        }
+      }
+    }
+  ]
+}

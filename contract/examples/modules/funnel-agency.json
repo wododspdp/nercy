@@ -1,0 +1,21 @@
+{
+  "kind": "ops-architect/funnel",
+  "timeUnit": "день",
+  "leads": { "rate": 4 },
+  "stages": [
+    { "id": "QUAL", "label": "Квалификация", "work": { "mean": 0.05 }, "conversion": 0.5, "sellers": 1 },
+    { "id": "MEET", "label": "Встреча", "work": { "mean": 0.25 }, "delay": { "mean": 3 }, "conversion": 0.6, "sellers": 2 },
+    { "id": "OFFER", "label": "КП и согласование", "work": { "mean": 0.5 }, "delay": { "mean": 7 }, "conversion": 0.5, "sellers": 1 },
+    { "id": "SIGN", "label": "Договор", "work": { "mean": 0.2 }, "delay": { "mean": 5 }, "conversion": 0.8, "sellers": 1 }
+  ],
+  "classes": [
+    { "id": "REFERRAL", "share": 0.3, "conversion": [0.8, 0.8, 0.6, 0.9], "dealValue": 600000 },
+    { "id": "INBOUND", "share": 0.7 }
+  ],
+  "dealValue": 400000,
+  "marks": {
+    "/leads/rate": { "status": "журнал", "source": "CRM, 3 мес." },
+    "/stages/0/conversion": { "status": "журнал", "source": "CRM, 3 мес." },
+    "/classes": { "status": "эксперт", "source": "интервью с РОП" }
+  }
+}

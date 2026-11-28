@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Nercy"
+abstract: >-
+  Discrete-event simulation and command-line toolkit for designing business
+  operations from data, with an interval and a source for every reported number.
+type: software
+authors:
+  - given-names: Dmitry
+    family-names: Nercy
+version: 0.1.0-alpha
+date-released: 2026-11-27
+repository-code: "https://github.com/wododspdp/nercy"
+url: "https://github.com/wododspdp/nercy"
+keywords:
+  - discrete-event simulation
+  - operations management
+  - queueing
+  - process mining
+  - value of information
+license: Apache-2.0

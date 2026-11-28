@@ -1,0 +1,3907 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/output.schema.json",
+  "title": "Конверт вывода команд ops (П1.5, Б-12): explain, compare, diff, report, readiness, validate; старые команды — тот же конверт (единственный вид, Б-263)",
+  "description": "Один конверт у всех команд: status + code + meta + errors[] + warnings[] + result?. code = код выхода процесса: 0 ok, 1 invalid|refused, 2 error (аргументы, файл не читается), 3 результат не записан (тогда конверта нет). Б-12: тот же конверт у ops validate (всегда) и у старых команд run, scenes, log, calibrate, optimize, backtest, discover, variant — единственный вид (флаги --legacy/--envelope убраны, Б-263: ошибка аргументов E_ARGS); meta.tool «ops» — ошибка аргументов без известной команды.",
+  "type": "object",
+  "required": [
+    "status",
+    "code",
+    "meta",
+    "errors",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "invalid",
+        "refused",
+        "error"
+      ]
+    },
+    "code": {
+      "enum": [
+        0,
+        1,
+        2
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "tool",
+        "engine",
+        "contract"
+      ],
+      "properties": {
+        "tool": {
+          "enum": [
+            "ops explain",
+            "ops compare",
+            "ops directions",
+            "ops diff",
+            "ops report",
+            "ops readiness",
+            "ops visits",
+            "ops validate",
+            "ops run",
+            "ops scenes",
+            "ops log",
+            "ops calibrate",
+            "ops optimize",
+            "ops backtest",
+            "ops discover",
+            "ops variant",
+            "ops migrate",
+            "ops funnel",
+            "ops staff-dynamics",
+            "ops inventory",
+            "ops project",
+            "ops calibrate-journal",
+            "ops forecast",
+            "ops forecast record",
+            "ops forecast check",
+            "ops apply-fit",
+            "ops report --onepager",
+            "ops import",
+            "ops agent-step", "ops slow",
+            "ops money",
+            "ops risks",
+            "ops search",
+            "ops agent-fit",
+            "ops next",
+            "ops start",
+            "ops field-questions",
+            "ops field-answers",
+            "ops lab",
+            "ops draft",
+            "ops priors",
+            "ops priors build",
+            "ops priors status",
+            "ops priors apply",
+            "ops twin",
+            "ops ask",
+            "ops"
+          ]
+        },
+        "engine": {
+          "type": "string"
+        },
+        "contract": {
+          "type": "string",
+          "pattern": "^1\\."
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/issue"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "level": {
+                "const": "error"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/issue"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "level": {
+                "const": "warn"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "result": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "code": {
+            "const": 0
+          },
+          "errors": {
+            "maxItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "invalid",
+              "refused"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": 1
+          },
+          "errors": {
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "not": {
+          "required": [
+            "result"
+          ],
+          "type": "object"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "error"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": 2
+          },
+          "errors": {
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "not": {
+          "required": [
+            "result"
+          ],
+          "type": "object"
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops explain"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/explain"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops compare"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/compare"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops diff"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/diff"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops report"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/report"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops readiness"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/readiness"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops funnel"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/funnel"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "meta": {
+            "properties": {
+              "tool": {
+                "const": "ops staff-dynamics"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/staffDynamics"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops calibrate-journal" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/calibrateJournal" } }, "type": "object" }
+    },
+    {
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops calibrate" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "type": "object", "properties": { "journal": { "$ref": "#/$defs/calibrateLog" } } } }, "type": "object" }
+    },
+    {
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops forecast record" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/forecastRecord" } }, "type": "object" }
+    },
+    {
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops forecast check" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/forecastCheck" } }, "type": "object" }
+    },
+    {
+      "$comment": "U2-P6: страница собственника (ops report --onepager)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops report --onepager" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/onepager" } }, "type": "object" }
+    },
+    {
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops agent-step" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/agentStep" } }, "type": "object" }
+    },
+    {
+      "$comment": "U3-P3: риски на узле и цена хаоса (ops risks)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops risks" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/nodeRisks" } }, "type": "object" }
+    },
+    {
+      "$comment": "куда ставить ИИ-агента (ops agent-fit)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops agent-fit" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/agentFit" } }, "type": "object" }
+    },
+    {
+      "$comment": "где мы — полнота, что торчит, чего не хватает, что нельзя утверждать, задания (ops next, docs/agent/next.md)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops next" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/next" } }, "type": "object" }
+    },
+    {
+      "$comment": "рабочая папка основателя (ops start)",
+      "if": { "required": ["result"], "properties": { "meta": { "properties": { "tool": { "const": "ops start" } }, "type": "object" } }, "type": "object" },
+      "then": { "properties": { "result": { "$ref": "#/$defs/start" } }, "type": "object" }
+    }
+  ],
+  "$defs": {
+    "next": {
+      "description": "ops next — один отчёт «где мы» (docs/agent/INTERFACE.md): полнота 0–100 по частям (формула — docs/agent/next.md), что торчит (числа только из выходов agent-fit/explain с интервалом и источником), чего не хватает (по ценности информации, если считали --voi), что пока нельзя утверждать, 1–3 задания, статусы меток чисел пакета",
+      "type": "object",
+      "required": ["file", "completeness", "sticksOut", "missing", "locked", "quests", "gaps", "inputs", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "completeness": {
+          "type": "object", "required": ["score", "parts", "formula"], "additionalProperties": false,
+          "properties": {
+            "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "formula": { "type": "string" },
+            "parts": { "type": "array", "minItems": 5, "items": { "type": "object", "required": ["id", "label", "score", "weight", "why", "checks"], "additionalProperties": false, "properties": {
+              "id": { "enum": ["boundaries", "flow", "numbers", "exceptions", "validation"] },
+              "label": { "type": "string" }, "why": { "type": "string" },
+              "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "weight": { "type": "number", "minimum": 0 },
+              "checks": { "type": "array", "items": { "type": "object", "required": ["id", "label", "score", "why"], "additionalProperties": false, "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "why": { "type": "string" }, "score": { "type": "number", "minimum": 0, "maximum": 1 } } } }
+            } } }
+          }
+        },
+        "sticksOut": { "type": "array", "maxItems": 5, "items": { "type": "object", "required": ["kind", "text", "numbers", "hypothesis"], "additionalProperties": false, "properties": {
+          "kind": { "enum": ["bottleneck", "queue-moves", "exception-cost", "overproduction", "formalize-first", "other"] },
+          "step": { "type": "string" }, "text": { "type": "string" }, "hypothesis": { "type": "boolean" },
+          "numbers": { "type": "array", "items": { "type": "object", "required": ["value", "unit", "source"], "additionalProperties": false,
+            "oneOf": [{ "required": ["ci"] }, { "required": ["point"] }],
+            "properties": {
+              "value": { "$ref": "#/$defs/num" },
+              "ci": { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" } } },
+              "point": { "enum": ["input", "count"] },
+              "unit": { "type": "string" },
+              "source": { "type": "object", "required": ["kind", "from"], "properties": { "kind": { "enum": ["computed", "input"] }, "from": { "type": "string", "minLength": 1 } } }
+            } } }
+        } } },
+        "missing": { "type": "array", "items": { "type": "object", "required": ["key", "what", "why", "howToGet", "unlocks"], "additionalProperties": false, "properties": {
+          "key": { "type": "string" }, "what": { "type": "string" }, "why": { "type": "string" },
+          "howToGet": { "enum": ["ask", "export", "measure", "observe"] },
+          "askFounder": { "type": "string" },
+          "unlocks": { "type": "array", "items": { "type": "string" } },
+          "valueOfInformation": { "type": "object", "required": ["evppi", "evppiRel", "switchShare", "unit", "source"] }
+        } } },
+        "locked": { "type": "array", "items": { "type": "object", "required": ["claimId", "claim", "needs"], "additionalProperties": false, "properties": { "claimId": { "type": "string" }, "claim": { "type": "string" }, "needs": { "type": "array", "minItems": 1, "items": { "type": "string" } } } } },
+        "quests": { "type": "array", "maxItems": 3, "items": { "type": "object", "required": ["title", "steps"], "additionalProperties": false, "properties": { "title": { "type": "string" }, "steps": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "command": { "type": "string" } } } },
+        "gaps": { "type": "array", "items": { "type": "object", "required": ["path", "status", "source", "confidence"], "additionalProperties": false, "properties": { "path": { "type": "string" }, "status": { "type": "string" }, "source": { "type": "string" }, "confidence": { "type": "string" }, "question": { "type": "string" }, "askWhom": { "type": "string" } } } },
+        "inputs": { "type": "object", "required": ["validate", "readiness", "agentFit", "explain", "voi", "backtest"], "additionalProperties": { "type": "string" } },
+        "backtest": { "description": "только с --log: строки сверки как у ops backtest (что совпало и что нет) или отказ", "type": "object", "required": ["log"],
+          "oneOf": [{ "required": ["refused"] }, { "required": ["verdict", "matched", "total", "tolPct", "rows", "notes"] }],
+          "properties": {
+            "log": { "type": "string" }, "refused": { "type": "string" },
+            "verdict": { "enum": ["похоже", "частично", "не похоже", "нечего сверять"] },
+            "matched": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 }, "tolPct": { "type": "number" },
+            "rows": { "type": "array", "items": { "type": "object", "required": ["metric", "label", "log", "n", "model", "lo", "hi", "diffPct", "match"], "properties": {
+              "metric": { "type": "string" }, "label": { "type": "string" }, "lowN": { "type": "boolean" }, "match": { "type": "boolean" },
+              "log": { "$ref": "#/$defs/num" }, "n": { "type": "integer", "minimum": 0 }, "model": { "$ref": "#/$defs/num" }, "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" }, "diffPct": { "$ref": "#/$defs/num" } } } },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          } },
+        "text": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "start": {
+      "description": "ops start — рабочая папка основателя создана (docs/agent/INTERFACE.md); существующую команда не перезаписывает (refused, E_WORKSPACE_EXISTS)",
+      "type": "object",
+      "required": ["dir", "model", "files", "dirs", "next"],
+      "additionalProperties": false,
+      "properties": {
+        "dir": { "type": "string" }, "model": { "type": "string" }, "next": { "type": "string" },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "dirs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "onepager": {
+      "description": "U2-P6: одна страница для собственника — Markdown и HTML (одна страница A4), всегда без имён; строки с утечками сняты (dropped)",
+      "type": "object",
+      "required": ["title", "markdown", "html", "sections", "anonymized", "dropped", "options"],
+      "properties": {
+        "title": { "type": "string" },
+        "markdown": { "type": "string" },
+        "html": { "type": "string" },
+        "sections": { "type": "array", "items": { "type": "object", "required": ["title", "lines"], "properties": { "title": { "type": "string" }, "lines": { "type": "array", "items": { "type": "string" } } } } },
+        "anonymized": { "const": true },
+        "dropped": { "type": "array", "items": { "type": "object", "required": ["section", "line", "leaks"] } },
+        "options": { "type": "array", "items": { "type": "object", "required": ["file", "name", "verdict"] } }
+      }
+    },
+    "num": {
+      "description": "число; NaN и ±∞ пишутся строкой («нет данных» не читается нулём)",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "NaN",
+            "Infinity",
+            "-Infinity"
+          ]
+        }
+      ]
+    },
+    "share": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "code",
+        "level",
+        "path",
+        "text"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^(L\\d{3}|E|W|R\\d{3})_[A-Z_]+$|^E_[A-Z]+$"
+        },
+        "level": {
+          "enum": [
+            "error",
+            "warn"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "type": "string"
+        },
+        "paramId": {
+          "type": "string"
+        }
+      }
+    },
+    "headlineLine": {
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "enum": [
+            "bottleneck",
+            "longest-wait",
+            "why-wait",
+            "lead",
+            "output",
+            "losses",
+            "scarce",
+            "loops",
+            "main"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "zone": {
+          "enum": [
+            "red",
+            "warn",
+            "ok"
+          ]
+        }
+      }
+    },
+    "lever": {
+      "type": "object",
+      "required": [
+        "paramId",
+        "label",
+        "elasticity",
+        "elasticitySe",
+        "swing",
+        "significant",
+        "byRange",
+        "text"
+      ],
+      "properties": {
+        "paramId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "elasticity": {
+          "$ref": "#/$defs/num"
+        },
+        "elasticitySe": {
+          "$ref": "#/$defs/num"
+        },
+        "swing": {
+          "$ref": "#/$defs/num"
+        },
+        "significant": {
+          "type": "boolean"
+        },
+        "byRange": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "explain": {
+      "type": "object",
+      "required": [
+        "bottleneck",
+        "waitCauses",
+        "headline",
+        "unitKnown",
+        "lever",
+        "levers",
+        "tornado",
+        "robustness"
+      ],
+      "properties": {
+        "bottleneck": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "rho",
+                "sharedPool"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rho": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/num"
+                    }
+                  ]
+                },
+                "sharedPool": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "waitCauses": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "offShift",
+                "busy",
+                "blocked",
+                "other"
+              ],
+              "properties": {
+                "offShift": {
+                  "$ref": "#/$defs/share"
+                },
+                "busy": {
+                  "$ref": "#/$defs/share"
+                },
+                "blocked": {
+                  "$ref": "#/$defs/share"
+                },
+                "other": {
+                  "$ref": "#/$defs/share"
+                },
+                "asset": {
+                  "description": "Б-680/Б-683: ждут место или прибор (совместный ресурс needs); только у моделей с needs",
+                  "$ref": "#/$defs/share"
+                }
+              }
+            }
+          ]
+        },
+        "headline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/headlineLine"
+          },
+          "minItems": 1
+        },
+        "unitKnown": {
+          "type": "boolean"
+        },
+        "lever": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/lever"
+            }
+          ]
+        },
+        "levers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lever"
+          }
+        },
+        "tornado": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "metric",
+                "shift",
+                "seed",
+                "R",
+                "runs"
+              ],
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "shift": {
+                  "type": "number"
+                },
+                "seed": {
+                  "type": "integer"
+                },
+                "R": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "runs": {
+                  "type": "integer"
+                },
+                "refusal": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "robustness": {
+          "description": "П3: null — торнадо не считали (--no-levers) или отказано",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/robustness"
+            }
+          ]
+        },
+        "departments": {
+          "description": "П10: отделы и передачи между ними — поле есть только у модели с model.departments",
+          "$ref": "#/$defs/departments"
+        },
+        "motivation": {
+          "description": "Б-175: мотивация ролей — только у модели с model.departments, когда доход задан (режим income) или у роли ≥ 2 симптомов (режим hypothesis)",
+          "$ref": "#/$defs/motivation"
+        },
+        "timeShares": {
+          "description": "U2-П7 (Б-820): только у сети с дорогами — куда уходит время ожидания и пути: очереди шагов по причинам, ожидание рейса, дороги (среднее число заявок; perJob — по закону Литтла)",
+          "type": "object",
+          "required": ["total", "parts"],
+          "properties": {
+            "total": { "$ref": "#/$defs/num" },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["kind", "id", "label", "count", "share", "perJob"],
+                "properties": {
+                  "kind": { "enum": ["queue", "trip", "road", "blocked", "hold"] },
+                  "id": { "type": "string" },
+                  "label": { "type": "string" },
+                  "count": { "$ref": "#/$defs/num" },
+                  "share": { "$ref": "#/$defs/share" },
+                  "perJob": { "anyOf": [{ "$ref": "#/$defs/num" }, { "type": "null" }] }
+                }
+              }
+            }
+          }
+        },
+        "mainFactor": {
+          "description": "U2-П7 (Б-820): только когда сильнейший рычаг торнадо — не на шаге-заторе и сильнее его чисел вдвое",
+          "type": "object",
+          "required": ["paramId", "label", "elasticity", "elasticitySe", "bottleneck", "bottleneckElasticity", "text"],
+          "properties": {
+            "paramId": { "type": "string" },
+            "label": { "type": "string" },
+            "elasticity": { "$ref": "#/$defs/num" },
+            "elasticitySe": { "$ref": "#/$defs/num" },
+            "bottleneck": { "type": "string" },
+            "bottleneckElasticity": { "anyOf": [{ "$ref": "#/$defs/num" }, { "type": "null" }] },
+            "text": { "type": "string" }
+          }
+        }
+      }
+    },
+    "compare": {
+      "type": "object",
+      "required": [
+        "metric",
+        "baseline",
+        "rows",
+        "materiality",
+        "precision",
+        "warnings",
+        "robustness"
+      ],
+      "properties": {
+        "metric": {
+          "anyOf": [
+            {
+              "enum": [
+                "leadMean",
+                "leadP95",
+                "throughput",
+                "wip",
+                "lossShare",
+                "profit",
+                "appointment"
+              ]
+            },
+            {
+              "description": "U3-П7 (Б-824): поток/время по метке выхода — tag:<метка> или tag:<метка>:time",
+              "type": "string",
+              "pattern": "^tag:.+"
+            }
+          ]
+        },
+        "baseline": {
+          "const": "v0"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "file",
+              "mean",
+              "diff",
+              "ciLo",
+              "ciHi",
+              "verdict",
+              "lossShare"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^v\\d+$"
+              },
+              "file": {
+                "type": "string"
+              },
+              "mean": {
+                "$ref": "#/$defs/num"
+              },
+              "diff": {
+                "$ref": "#/$defs/num"
+              },
+              "ciLo": {
+                "$ref": "#/$defs/num"
+              },
+              "ciHi": {
+                "$ref": "#/$defs/num"
+              },
+              "verdict": {
+                "enum": [
+                  "better",
+                  "worse",
+                  "indistinguishable",
+                  "not-run",
+                  "immaterial"
+                ]
+              },
+              "lossShare": {
+                "$ref": "#/$defs/num"
+              },
+              "statVerdict": {
+                "enum": [
+                  "better",
+                  "worse",
+                  "indistinguishable",
+                  "not-run"
+                ]
+              },
+              "relDiff": {
+                "description": "п.9: сдвиг в долях среднего базы; null — среднее базы 0",
+                "anyOf": [
+                  { "$ref": "#/$defs/num" },
+                  { "type": "null" }
+                ]
+              },
+              "loss": {
+                "description": "U2-П7 (Б-823): только у метрик по дождавшимся (leadMean, leadP95, wip, appointment) — доля потерь варианта, разница с базой и её 95 % ДИ (парные разности по тем же повторам), вердикт движка по потерям, существенность (≥ 1 п.п.)",
+                "type": "object",
+                "required": ["share", "diff", "ciLo", "ciHi", "verdict", "material"],
+                "properties": {
+                  "share": { "description": "среднее долей потерь по повторам (lossShare строки — общая доля Σ потерь ÷ Σ вошедших; могут слегка расходиться)", "$ref": "#/$defs/num" },
+                  "diff": { "$ref": "#/$defs/num" },
+                  "ciLo": { "$ref": "#/$defs/num" },
+                  "ciHi": { "$ref": "#/$defs/num" },
+                  "verdict": { "enum": ["better", "worse", "indistinguishable", "not-run"] },
+                  "material": { "type": "boolean" }
+                }
+              },
+              "verdictWithLosses": {
+                "description": "U2-П7 (Б-823): вердикт с учётом ушедших; trade-off — улучшение по времени куплено уходом (или ухудшение — тем, что дождались)",
+                "enum": ["better", "worse", "indistinguishable", "not-run", "immaterial", "trade-off"]
+              }
+            }
+          }
+        },
+        "materiality": {
+          "description": "п.9 (сквозная 24.11): порог существенности — % от среднего базы (--min-effect, по умолчанию 5); различимо, но меньше порога — verdict immaterial",
+          "type": "object",
+          "required": [
+            "minEffectPct",
+            "text"
+          ],
+          "properties": {
+            "minEffectPct": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 100
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        "precision": {
+          "type": "object",
+          "required": [
+            "reps",
+            "met",
+            "note",
+            "display"
+          ],
+          "properties": {
+            "reps": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "met": {
+              "type": "boolean"
+            },
+            "note": {
+              "type": "string"
+            },
+            "display": {
+              "type": "object",
+              "required": [
+                "R",
+                "value"
+              ]
+            }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unit": {
+          "description": "Б-413: единица mean / diff / ДИ строк; у прибыли — в валюте модели базы (costs.currency, напр. «₾ за окно»; нет валюты — «$ за окно»)",
+          "type": "string"
+        },
+        "robustness": {
+          "description": "П3: переворот вердикта по вилкам меток базы",
+          "$ref": "#/$defs/robustness"
+        },
+        "single": {
+          "$comment": "U3-П1",
+          "$ref": "#/$defs/singleAssumption"
+        }
+      }
+    },
+    "diff": {
+      "type": "object",
+      "required": [
+        "summary",
+        "empty",
+        "affectedNodes",
+        "diff"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "empty": {
+          "type": "boolean"
+        },
+        "affectedNodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "affectedMetrics": {
+          "description": "Б-16: метрики ops compare, которые правка МОЖЕТ сдвинуть, — по входу движка (netHash), без прогона",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["leadMean", "leadP95", "throughput", "wip", "lossShare", "profit", "appointment"]
+          },
+          "uniqueItems": true
+        },
+        "metricsWhy": {
+          "type": "string"
+        },
+        "netHash": {
+          "description": "Б-16: хэш входа движка обеих версий (как meta.netHash у run)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "diff": {
+          "type": "object",
+          "required": [
+            "nodes",
+            "edges",
+            "source",
+            "people",
+            "other",
+            "empty"
+          ]
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": [
+        "markdown",
+        "sections",
+        "anonymized",
+        "labels",
+        "robustness"
+      ],
+      "properties": {
+        "markdown": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "lines"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "anonymized": {
+          "type": "boolean"
+        },
+        "labels": {
+          "description": "П1.6: метка каждого числа модели (тот же смысл, что parameters[] пакета) со следом шагов цепочки",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "value",
+              "source",
+              "status",
+              "confidence"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "confirmed",
+                  "conflict",
+                  "gap",
+                  "assumed"
+                ]
+              },
+              "confidence": {
+                "enum": [
+                  "draft",
+                  "confirmed",
+                  "decided"
+                ]
+              },
+              "trail": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "step",
+                    "note",
+                    "from",
+                    "to",
+                    "was"
+                  ],
+                  "properties": {
+                    "step": {
+                      "enum": [
+                        "variant",
+                        "calibration",
+                        "lever"
+                      ]
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "to": {
+                      "type": "number"
+                    },
+                    "was": {
+                      "type": "object",
+                      "required": [
+                        "tag"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "robustness": {
+          "description": "П3/П9: то же, что у explain; разделы «На чём держится вывод» и «Что измерить дальше» в markdown",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/robustness"
+            }
+          ]
+        },
+        "departments": {
+          "description": "П10: то же, что у explain; раздел «Отделы и передачи между ними» в markdown и sections. В обезличенном отчёте id и подписи людей — «Сотрудник N»",
+          "$ref": "#/$defs/departments"
+        },
+        "motivation": {
+          "description": "Б-175: то же, что у explain; раздел «Мотивация ролей» в markdown и sections. В обезличенном отчёте id и подписи людей — «Сотрудник N»",
+          "$ref": "#/$defs/motivation"
+        },
+        "leverCard": {
+          "description": "Б-395: только с --levers — карточка «что изменить» из рычагов модели (net.levers): та же, что у ops optimize с теми же флагами; раздел «Что изменить — рычаги модели» перед «Откуда числа»",
+          "type": "object",
+          "required": [
+            "title",
+            "verdict",
+            "lines"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "decision": {
+          "description": "Б-40: только с --vs вариант.json — решение «вариант против базы» тем же сравнением, что ops compare (те же R, сид, окно, --metric, --min-effect), и на чём оно держится (переворот вердикта по вилкам меток базы); в markdown — разделы «Решение», «На чём держится вывод», «Что измерить дальше» о решении",
+          "type": "object",
+          "required": [
+            "baseline",
+            "variant",
+            "metric",
+            "unit",
+            "row",
+            "baseMean",
+            "text",
+            "recommended",
+            "materiality",
+            "precision",
+            "robustness"
+          ],
+          "properties": {
+            "baseline": {
+              "type": "string"
+            },
+            "variant": {
+              "type": "string"
+            },
+            "metric": {
+              "$ref": "#/$defs/compare/properties/metric"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "row": {
+              "$ref": "#/$defs/compare/properties/rows/items"
+            },
+            "baseMean": {
+              "$ref": "#/$defs/num"
+            },
+            "text": {
+              "type": "string"
+            },
+            "recommended": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "materiality": {
+              "$ref": "#/$defs/compare/properties/materiality"
+            },
+            "precision": {
+              "$ref": "#/$defs/compare/properties/precision"
+            },
+            "robustness": {
+              "$ref": "#/$defs/robustness"
+            },
+            "single": {
+              "$comment": "U3-П1: то же, что compare.single",
+              "$ref": "#/$defs/singleAssumption"
+            }
+          }
+        },
+        "decisionVoi": {
+          "$comment": "U3-П1 (Б-700): только с --vs — ценность информации по решению, раздел «Что измерить дальше»",
+          "$ref": "#/$defs/voi"
+        },
+        "decisionVoiFallback": {
+          "$comment": "U3-П1 (Б-700): почему ценность информации по решению не посчитана — «что измерить» по размаху с пометкой",
+          "type": "string"
+        },
+        "money": {
+          "$comment": "U3-П1 (этап 7): деньги прогона с интервалами и источником цен — только когда суммы печатаются",
+          "$ref": "#/$defs/moneyTrust"
+        }
+      }
+    },
+    "singleAssumption": {
+      "description": "U3-П1 (этап 7): держится ли главный вывод на одном неизмеренном числе: holds-on — число в своей вилке по одному переворачивает вывод (items, хрупкие первыми); measured — переворачивает только замер; robust — ни одно одиночное число с вилкой не переворачивает (unchecked — сколько без вилки не проверено); unchecked — вилок нет",
+      "type": "object",
+      "required": ["kind", "items", "checked", "unchecked", "text"],
+      "properties": {
+        "kind": { "enum": ["holds-on", "measured", "robust", "unchecked"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "value", "lo", "hi", "source", "side", "at", "beyond", "fragility"],
+            "properties": {
+              "path": { "type": "string" }, "value": { "$ref": "#/$defs/num" }, "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" },
+              "source": { "type": "string" }, "side": { "enum": ["lo", "hi"] }, "at": { "$ref": "#/$defs/num" }, "beyond": { "type": "string" },
+              "variant": { "type": "string" }, "fragility": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/num" }] }
+            }
+          }
+        },
+        "checked": { "type": "integer", "minimum": 0 },
+        "unchecked": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" }
+      }
+    },
+    "moneyTrust": {
+      "description": "U3-П1 (этап 7): деньги прогона — интервал по повторам (95 %, t) и по вилкам цен (пересчёт на тех же повторах; совместно — сумма сдвигов, деньги линейны по цене), источник каждой входной цены; без вилки и без замера — assumedNoRange, учебные цены — training",
+      "type": "object",
+      "required": ["currency", "replications", "inputs", "bands", "method"],
+      "properties": {
+        "currency": { "type": "string" },
+        "replications": { "type": "integer", "minimum": 0 },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "what", "value", "source", "lo", "hi", "measured"],
+            "properties": {
+              "path": { "type": "string" }, "what": { "type": "string" }, "value": { "$ref": "#/$defs/num" },
+              "source": { "enum": ["measurement", "log", "interview", "document", "expert", "assumed", "unset", "training"] },
+              "lo": { "anyOf": [{ "type": "null" }, { "type": "number" }] }, "hi": { "anyOf": [{ "type": "null" }, { "type": "number" }] }, "measured": { "type": "boolean" }
+            }
+          }
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field", "mean", "noise", "ranges", "inputs", "assumedNoRange", "training"],
+            "properties": {
+              "field": { "enum": ["revenue", "totalCost", "payroll", "profit", "losses"] },
+              "mean": { "$ref": "#/$defs/num" },
+              "noise": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" } } }] },
+              "ranges": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" } } }] },
+              "inputs": { "type": "array", "items": { "type": "string" } },
+              "assumedNoRange": { "type": "array", "items": { "type": "string" } },
+              "training": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "method": { "type": "string" }
+      }
+    },
+    "departments": {
+      "description": "П10: отделы. Числа — по журналу визитов повторов прогона (те же сид, R и окно) и итогам людей пула; метод — в method[]. Времена — в единицах модели; null — число не определено (NaN).",
+      "type": "object",
+      "required": [
+        "departments",
+        "handoffs",
+        "people",
+        "unaccountedShare",
+        "unitsPerWeek",
+        "unitShort",
+        "replications",
+        "window",
+        "method"
+      ],
+      "properties": {
+        "departments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "steps",
+              "people",
+              "timePerPass",
+              "waitPerPass",
+              "workPerPass",
+              "leadShare",
+              "peopleLoad"
+            ],
+            "properties": {
+              "id": {
+                "description": "null — шаги без отдела",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "timePerPass": {
+                "description": "среднее время заявки в отделе на проход (ожидание + работа + в пути на дорогах отдела, Б-178)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "waitPerPass": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "workPerPass": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "transits": {
+                "description": "Б-178: дороги с transits[].department этого отдела; поля нет — у отдела дорог нет",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "transitPerPass": {
+                "description": "Б-178: время в пути на дорогах отдела на проход (входит в timePerPass); только вместе с transits",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "leadShare": {
+                "description": "доля среднего времени прохода",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "peopleLoad": {
+                "description": "средняя загрузка людей пула с этим домашним отделом; null — таких нет",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "timePerPassCi": {
+                "$ref": "#/$defs/ci"
+              },
+              "waitPerPassCi": {
+                "$ref": "#/$defs/ci"
+              },
+              "openAtEnd": {
+                "description": "Б-176: визитов шагов отдела, не законченных к концу окна (в очереди или в работе), — среднее по повторам; в числа выше не входят. Поля нет — журнал открытых визитов не вёлся",
+                "type": "number"
+              }
+            }
+          }
+        },
+        "handoffs": {
+          "description": "передачи «отдел A → отдел B», по убыванию потерь",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "perWeek",
+              "perUnit",
+              "entryWait",
+              "gap",
+              "lossPerUnit",
+              "top"
+            ],
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "perWeek": {
+                "description": "null — не задано, сколько единиц модели в неделе (costs.unitsPerWeek)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "perUnit": {
+                "type": "number"
+              },
+              "entryWait": {
+                "description": "ожидание на входе принимающего отдела: начало работы − поступление",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "gap": {
+                "description": "время на стыке до поступления (дорога, сборка, пауза повтора)",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lossPerUnit": {
+                "description": "(ожидание на входе + стык) × передач за единицу времени",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "top": {
+                "description": "один из трёх стыков с наибольшими потерями",
+                "type": "boolean"
+              },
+              "perUnitCi": {
+                "$ref": "#/$defs/ci"
+              },
+              "lossPerUnitCi": {
+                "$ref": "#/$defs/ci"
+              },
+              "aheadOfNext": {
+                "description": "Б-182: только у стыка из топа — потери больше, чем у следующего по списку, сверх шума повторов (парная разница, 95 % ДИ выше нуля); false — место в пределах шума; null — не проверить",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "money": {
+                "description": "Б-183: деньги ожидания на входе = заявко-часы × цена часа класса заявки (costs.waitPerHour[класс], иначе «*»); стык (дорога, сборка) не оценён. Поля нет — цены часа ожидания нет. unpriced — классы без цены",
+                "type": "object",
+                "required": [
+                  "perUnit",
+                  "perWeek",
+                  "perWeekCi",
+                  "unpriced"
+                ],
+                "properties": {
+                  "perUnit": {
+                    "type": "number"
+                  },
+                  "perWeek": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "perWeekCi": {
+                    "$ref": "#/$defs/ci"
+                  },
+                  "unpriced": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "openAtEnd": {
+                "description": "Б-176: таких передач, не законченных к концу окна (уже поступили и ждут или в работе), — среднее по повторам; в ожидание и потери не входят",
+                "type": "number"
+              },
+              "openWaitSoFar": {
+                "description": "Б-176: сколько они уже прождали на входе (среднее; ожидание продолжается — нижняя граница); null — таких нет",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "home",
+              "utilization",
+              "availableShare",
+              "foreignShare",
+              "bySteps"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "home": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "utilization": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "availableShare": {
+                "description": "доля окна в смене (присутствие); null — у человека нет расписания",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "foreignShare": {
+                "description": "доля рабочего времени в чужих отделах; null — домашний отдел не указан или работы нет",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bySteps": {
+                "description": "по шагам: взято заявок и доля рабочего времени — основа будущей сдельной части дохода",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "step",
+                    "department",
+                    "served",
+                    "timeShare"
+                  ]
+                }
+              },
+              "utilizationCi": {
+                "$ref": "#/$defs/ci"
+              },
+              "timeBasis": {
+                "description": "Б-177: 'log' — время по шагам из журнала (исполнитель визита записан движком), 'estimate' — оценка (взято × среднее время × поправка на скорость)",
+                "enum": [
+                  "log",
+                  "estimate"
+                ]
+              }
+            }
+          }
+        },
+        "unaccountedShare": {
+          "description": "доля времени прохода вне шагов (дороги, сборка, край окна)",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unitsPerWeek": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unitShort": {
+          "type": "string"
+        },
+        "replications": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "window": {
+          "type": "number"
+        },
+        "method": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "required": [
+        "confident",
+        "missing",
+        "unchecked",
+        "index",
+        "coreIndex",
+        "counts",
+        "params",
+        "assumptions"
+      ],
+      "properties": {
+        "confident": {
+          "type": "boolean"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "why"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "index": {
+          "$ref": "#/$defs/share"
+        },
+        "coreIndex": {
+          "$ref": "#/$defs/share"
+        },
+        "counts": {
+          "type": "object",
+          "required": [
+            "measured",
+            "interview",
+            "assumed",
+            "gap",
+            "none"
+          ],
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "tag",
+              "tagLabel",
+              "confidence",
+              "fromLog",
+              "core",
+              "ok"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/$defs/num"
+              },
+              "tag": {
+                "enum": [
+                  "measured",
+                  "interview",
+                  "assumed",
+                  "gap",
+                  null
+                ]
+              },
+              "tagLabel": {
+                "type": "string"
+              },
+              "confidence": {
+                "enum": [
+                  "draft",
+                  "confirmed",
+                  "decided"
+                ]
+              },
+              "fromLog": {
+                "type": "boolean"
+              },
+              "core": {
+                "type": "boolean"
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "about",
+              "text"
+            ]
+          }
+        },
+        "unchecked": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "why"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "voi": {
+          "$comment": "U2-P1: только с --voi",
+          "$ref": "#/$defs/voi"
+        },
+        "unread": {
+          "$comment": "U3-П2 (Б-701): числа модели, которые движок не читает, — с причиной; поля нет, если таких чисел нет",
+          "type": "array",
+          "items": { "type": "object", "required": ["path", "why", "tag"], "properties": { "path": { "type": "string" }, "value": { "type": "number" }, "why": { "type": "string" }, "tag": { "type": ["string", "null"] } } }
+        }
+      }
+    },
+    "voi": {
+      "description": "U2-P1: ценность информации по решению (ops readiness --voi): что мерить первым (EVPPI — ожидаемая потеря выбора без замера, единицы метрики), сколько наблюдений до порога выбора (формула — только при условиях, иначе refused), стоп-критерий; мёртвые и измеренные числа — в excluded с причиной; вилка без метки — допущение (rangeBasis: default)",
+      "type": "object",
+      "required": ["metric", "metricLabel", "unit", "lowerIsBetter", "seed", "R", "warmup", "horizon", "minEffectPct", "defaultRel", "alternatives", "decision", "items", "measureFirst", "spreadOrder", "joint", "stop", "excluded", "runs", "method", "text"],
+      "properties": {
+        "metric": { "type": "string" },
+        "metricLabel": { "type": "string" },
+        "unit": { "type": "string" },
+        "lowerIsBetter": { "type": "boolean" },
+        "seed": { "type": "integer", "minimum": 0 },
+        "R": { "type": "integer", "minimum": 2 },
+        "warmup": { "type": "number" },
+        "horizon": { "type": "number" },
+        "minEffectPct": { "type": "number", "minimum": 0 },
+        "defaultRel": { "type": "number", "exclusiveMinimum": 0 },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "mean", "verdict"],
+            "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "mean": { "$ref": "#/$defs/num" }, "verdict": { "enum": ["база", "рекомендовано", "не рекомендовано"] } }
+          }
+        },
+        "decision": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "object", "required": ["id", "label", "text"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "text": { "type": "string" } } }
+          ]
+        },
+        "decisionWhy": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "value", "lo", "hi", "rangeBasis", "tag", "evppi", "evppiRel", "switchShare", "spread", "edges", "threshold", "sample", "why"],
+            "properties": {
+              "path": { "type": "string" },
+              "value": { "$ref": "#/$defs/num" },
+              "lo": { "$ref": "#/$defs/num" },
+              "hi": { "$ref": "#/$defs/num" },
+              "rangeBasis": { "description": "U3-P9: prior — вилка из приора отрасли (ops priors apply)", "enum": ["mark", "default", "prior"] },
+              "tag": { "enum": ["measured", "interview", "assumed", "gap", null] },
+              "evppi": { "type": "number", "minimum": 0 },
+              "evppiRel": { "anyOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] },
+              "switchShare": { "$ref": "#/$defs/share" },
+              "spread": { "$ref": "#/$defs/num" },
+              "edges": { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": ["string", "null"] }, "hi": { "type": ["string", "null"] } } },
+              "threshold": {
+                "anyOf": [
+                  { "type": "null" },
+                  { "type": "object", "required": ["side", "holdsUpTo", "flipsAt", "at", "beyond"], "properties": { "side": { "enum": ["lo", "hi"] }, "holdsUpTo": { "type": "number" }, "flipsAt": { "type": "number" }, "at": { "type": "number" }, "beyond": { "type": "string" } } }
+                ]
+              },
+              "grid": {
+                "type": "array",
+                "items": { "type": "object", "required": ["q", "value", "recommended", "regret"], "properties": { "q": { "$ref": "#/$defs/share" }, "value": { "type": "number" }, "recommended": { "type": ["string", "null"] }, "regret": { "type": "number", "minimum": 0 }, "soft": { "const": true } } }
+              },
+              "sample": {
+                "type": "object",
+                "required": ["n", "unit", "conditions"],
+                "properties": { "n": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] }, "unit": { "type": "string" }, "formula": { "type": "string" }, "conditions": { "type": "array", "items": { "type": "string" } }, "refused": { "type": "string" } }
+              },
+              "interiorSwitch": { "$comment": "U3-П2 (Б-703): края дали прежний выбор, точка внутри вилки — другой (только при --voi-interior)", "type": "object", "required": ["value", "recommended"], "properties": { "value": { "type": "number" }, "recommended": { "type": "string" } } },
+              "why": { "type": "string" }
+            }
+          }
+        },
+        "measureFirst": { "type": ["string", "null"] },
+        "spreadOrder": { "type": "array", "items": { "type": "string" } },
+        "joint": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "object", "required": ["samples", "valid", "switchShare", "evpi", "evpiRel"], "properties": { "samples": { "type": "integer" }, "valid": { "type": "integer" }, "switchShare": { "$ref": "#/$defs/num" }, "evpi": { "$ref": "#/$defs/num" }, "evpiRel": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/num" }] } } }
+          ]
+        },
+        "stop": { "type": "object", "required": ["stop", "why"], "properties": { "stop": { "type": "boolean" }, "why": { "type": "string" },
+          "threshold": { "$comment": "U3-П1: порог стопа — значение, % от среднего базы, откуда (флаг --min-effect или конфиг COMPARE_MIN_EFFECT_PCT) и обоснование", "type": "object", "required": ["value", "unit", "pct", "from", "config", "basis"], "properties": { "value": { "$ref": "#/$defs/num" }, "unit": { "type": "string" }, "pct": { "type": "number", "minimum": 0 }, "from": { "enum": ["flag", "config"] }, "config": { "type": "string" }, "basis": { "type": "string" } } } } },
+        "single": { "$comment": "U3-П1", "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/singleAssumption" }] },
+        "leverCost": {
+          "$comment": "U3-П1 (Б-702): цена рычага варианта в решении — вычтена ли из прибыли (applied) и почему",
+          "type": "array",
+          "items": { "type": "object", "required": ["id", "label", "perWeek", "perWindow", "applied", "why"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "perWeek": { "type": "number" }, "perWindow": { "anyOf": [{ "type": "null" }, { "type": "number" }] }, "applied": { "type": "boolean" }, "why": { "type": "string" } } }
+        },
+        "excluded": {
+          "type": "array",
+          "items": { "type": "object", "required": ["path", "kind", "why"], "properties": { "path": { "type": "string" }, "kind": { "enum": ["measured", "dead", "structural", "unmovable", "limit", "metric"] }, "why": { "type": "string" } } }
+        },
+        "runs": { "type": "integer", "minimum": 0 },
+        "interior": { "$comment": "U3-П2 (Б-703): точек внутри вилки с каждой стороны (только при --voi-interior)", "type": "integer", "minimum": 1, "maximum": 4 },
+        "method": { "type": "string" },
+        "text": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "robustness": {
+      "description": "П3: устойчивость вывода — «вывод держится, если X в пределах …; измерить первым: …». measureFirst — пути чисел как ключи parameters[] пакета (экспорт для Сборщика), по убыванию ценности информации",
+      "type": "object",
+      "required": [
+        "kind",
+        "holds",
+        "headline",
+        "text",
+        "holdsIf",
+        "measureFirst",
+        "checked",
+        "notChecked"
+      ],
+      "properties": {
+        "pairFlips": {
+          "description": "Б-41: только compare — два допущения на краях вилок вместе переворачивают вердикт, хотя каждое по одному — нет (первые 6 чисел очереди попарно, угол — к перевороту)",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "paths",
+              "values",
+              "variantId",
+              "variantLabel",
+              "nominal",
+              "verdict",
+              "diff"
+            ],
+            "properties": {
+              "paths": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "values": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "$ref": "#/$defs/num"
+                }
+              },
+              "variantId": {
+                "type": "string"
+              },
+              "variantLabel": {
+                "type": "string"
+              },
+              "nominal": {
+                "enum": [
+                  "better",
+                  "worse",
+                  "indistinguishable",
+                  "not-run",
+                  "immaterial"
+                ]
+              },
+              "verdict": {
+                "enum": [
+                  "better",
+                  "worse",
+                  "indistinguishable",
+                  "not-run",
+                  "immaterial"
+                ]
+              },
+              "diff": {
+                "$ref": "#/$defs/num"
+              }
+            }
+          }
+        },
+        "verdictShare": {
+          "description": "Б-41: только compare — все вилки сразу (наборы входа, треугольное мин/вероятное/макс): доля наборов, где вердикт пары тот же, что «как есть»",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "variantId",
+              "variantLabel",
+              "nominal",
+              "samples",
+              "valid",
+              "held",
+              "share",
+              "verdicts"
+            ],
+            "properties": {
+              "variantId": {
+                "type": "string"
+              },
+              "variantLabel": {
+                "type": "string"
+              },
+              "nominal": {
+                "enum": [
+                  "better",
+                  "worse",
+                  "indistinguishable",
+                  "not-run",
+                  "immaterial"
+                ]
+              },
+              "samples": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "valid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "held": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "share": {
+                "$ref": "#/$defs/num"
+              },
+              "verdicts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "jointHolds": {
+          "description": "Б-41: только compare — вердикт держится и по одному допущению (holds), и парами краёв, и во всех наборах входа",
+          "type": "boolean"
+        },
+        "jointBudget": {
+          "description": "U2-П8: только compare — сочетания упёрлись в бюджет событий DES (JOINT_EVENT_BUDGET, robustness.ts): часть углов пар (pairsSkipped) и наборов входа (planned − samples) НЕ проверена, это сказано в headline; без поля — посчитаны целиком",
+          "type": "object",
+          "required": ["events", "spent", "pairsSkipped", "samples", "planned"],
+          "properties": {
+            "events": { "type": "number" },
+            "spent": { "type": "number" },
+            "pairsSkipped": { "type": "integer", "minimum": 0 },
+            "samples": { "type": "integer", "minimum": 0 },
+            "planned": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "kind": {
+          "enum": [
+            "compare",
+            "model"
+          ]
+        },
+        "holds": {
+          "type": "boolean"
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^Вывод (не )?держится"
+        },
+        "holdsIf": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "measureFirst": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "value",
+              "lo",
+              "hi",
+              "source",
+              "weight",
+              "score",
+              "flips",
+              "why"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/num"
+                  }
+                ]
+              },
+              "lo": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/num"
+                  }
+                ]
+              },
+              "hi": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/num"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "measurement",
+                  "log",
+                  "interview",
+                  "document",
+                  "expert",
+                  "assumed",
+                  "unset"
+                ]
+              },
+              "weight": {
+                "$ref": "#/$defs/share"
+              },
+              "score": {
+                "$ref": "#/$defs/num"
+              },
+              "flips": {
+                "type": "boolean"
+              },
+              "why": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "checked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notChecked": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "why"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              },
+              "unmarked": {
+                "description": "Б-45: число модели вовсе без метки (откуда — не сказано, вилки нет); такие идут в конце списка, у модели — по размаху торнадо",
+                "const": true
+              }
+            }
+          }
+        },
+        "flips": {
+          "description": "только compare: проверка каждой пары «вариант против базы» на краях вилки каждого числа",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "variantId",
+              "variantLabel",
+              "source",
+              "base",
+              "lo",
+              "hi",
+              "nominal",
+              "edges",
+              "flips",
+              "threshold",
+              "fragility"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "variantId": {
+                "type": "string"
+              },
+              "variantLabel": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "measurement",
+                  "log",
+                  "interview",
+                  "document",
+                  "expert",
+                  "assumed",
+                  "unset"
+                ]
+              },
+              "base": {
+                "$ref": "#/$defs/num"
+              },
+              "lo": {
+                "$ref": "#/$defs/num"
+              },
+              "hi": {
+                "$ref": "#/$defs/num"
+              },
+              "nominal": {
+                "type": "object",
+                "required": [
+                  "verdict",
+                  "diff"
+                ],
+                "properties": {
+                  "verdict": {
+                    "enum": [
+                      "better",
+                      "worse",
+                      "indistinguishable",
+                      "not-run",
+                      "immaterial"
+                    ]
+                  },
+                  "diff": {
+                    "$ref": "#/$defs/num"
+                  }
+                }
+              },
+              "edges": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "side",
+                    "value",
+                    "verdict",
+                    "diff",
+                    "flips"
+                  ],
+                  "properties": {
+                    "side": {
+                      "enum": [
+                        "lo",
+                        "hi"
+                      ]
+                    },
+                    "value": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "better",
+                        "worse",
+                        "indistinguishable",
+                        "not-run",
+                        "immaterial"
+                      ]
+                    },
+                    "diff": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "flips": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "flips": {
+                "type": "boolean"
+              },
+              "threshold": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "side",
+                      "holdsUpTo",
+                      "flipsAt",
+                      "verdictBeyond"
+                    ],
+                    "properties": {
+                      "side": {
+                        "enum": [
+                          "lo",
+                          "hi"
+                        ]
+                      },
+                      "holdsUpTo": {
+                        "$ref": "#/$defs/num"
+                      },
+                      "flipsAt": {
+                        "$ref": "#/$defs/num"
+                      },
+                      "verdictBeyond": {
+                        "enum": [
+                          "better",
+                          "worse",
+                          "indistinguishable",
+                          "not-run",
+                          "immaterial"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "fragility": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/share"
+                  }
+                ]
+              },
+              "relative": {
+                "const": true
+              },
+              "variantOnly": {
+                "const": true
+              }
+            }
+          }
+        },
+        "input": {
+          "description": "только model: неопределённость входа — вложенный Монте-Карло по вилкам; null — вилок нет",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "metric",
+                "samples",
+                "R",
+                "seed",
+                "params",
+                "base",
+                "baseSe",
+                "fromInput",
+                "fromNoise",
+                "inputShare",
+                "perSample",
+                "skipped",
+                "method"
+              ],
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "metricLabel": {
+                  "type": "string"
+                },
+                "samples": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "R": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "seed": {
+                  "type": "integer"
+                },
+                "params": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "base": {
+                  "$ref": "#/$defs/num"
+                },
+                "baseSe": {
+                  "$ref": "#/$defs/num"
+                },
+                "fromInput": {
+                  "type": "object",
+                  "required": [
+                    "lo",
+                    "hi",
+                    "sd"
+                  ],
+                  "properties": {
+                    "lo": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "hi": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "fromNoise": {
+                  "type": "object",
+                  "required": [
+                    "lo",
+                    "hi",
+                    "sd"
+                  ],
+                  "properties": {
+                    "lo": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "hi": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "inputShare": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/share"
+                    },
+                    {
+                      "const": "NaN"
+                    }
+                  ]
+                },
+                "perSample": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/num"
+                  }
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "method": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "funnel": {
+      "type": "object",
+      "required": [
+        "formula",
+        "sim",
+        "agreement",
+        "marks",
+        "assumptions"
+      ],
+      "properties": {
+        "formula": {
+          "type": "object",
+          "required": [
+            "stages",
+            "classes",
+            "wonRate",
+            "winProb",
+            "revenueRate",
+            "poolRho",
+            "maxRho",
+            "cycleNoQueue",
+            "cycle",
+            "leadTimeNoQueue",
+            "leadTime",
+            "wipNoQueue",
+            "wip",
+            "wqWhyNot"
+          ],
+          "properties": {
+            "stages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "reach",
+                  "arrivalRate",
+                  "load",
+                  "sellers",
+                  "rho",
+                  "wq",
+                  "time"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "reach": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "arrivalRate": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "load": {
+                    "$ref": "#/$defs/num"
+                  },
+                  "sellers": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "enum": [
+                          "unlimited",
+                          "pool"
+                        ]
+                      }
+                    ]
+                  },
+                  "rho": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/num"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "wq": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/num"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "time": {
+                    "$ref": "#/$defs/num"
+                  }
+                }
+              }
+            },
+            "classes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "share",
+                  "winProb",
+                  "wonRate",
+                  "revenueRate"
+                ]
+              }
+            },
+            "wonRate": {
+              "$ref": "#/$defs/num"
+            },
+            "winProb": {
+              "$ref": "#/$defs/num"
+            },
+            "revenueRate": {
+              "$ref": "#/$defs/num"
+            },
+            "poolRho": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/num"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxRho": {
+              "$ref": "#/$defs/num"
+            },
+            "cycleNoQueue": {
+              "$ref": "#/$defs/num"
+            },
+            "cycle": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/num"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "leadTimeNoQueue": {
+              "$ref": "#/$defs/num"
+            },
+            "leadTime": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/num"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wipNoQueue": {
+              "$ref": "#/$defs/num"
+            },
+            "wip": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/num"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wqWhyNot": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "sim": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "run",
+                "wonRate",
+                "winShare",
+                "revenueRate",
+                "cycle",
+                "leadTime",
+                "wip",
+                "littleGap",
+                "classes",
+                "stages",
+                "poolRho"
+              ],
+              "properties": {
+                "wonRate": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "winShare": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "revenueRate": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "cycle": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "leadTime": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "wip": {
+                  "type": "object",
+                  "required": [
+                    "mean",
+                    "sd"
+                  ],
+                  "properties": {
+                    "mean": {
+                      "$ref": "#/$defs/num"
+                    },
+                    "sd": {
+                      "$ref": "#/$defs/num"
+                    }
+                  }
+                },
+                "littleGap": {
+                  "$ref": "#/$defs/num"
+                },
+                "poolRho": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "mean",
+                        "sd"
+                      ],
+                      "properties": {
+                        "mean": {
+                          "$ref": "#/$defs/num"
+                        },
+                        "sd": {
+                          "$ref": "#/$defs/num"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "arrivalRate",
+                      "rho",
+                      "wq",
+                      "wqP95",
+                      "queue"
+                    ],
+                    "properties": {
+                      "arrivalRate": {
+                        "type": "object",
+                        "required": [
+                          "mean",
+                          "sd"
+                        ],
+                        "properties": {
+                          "mean": {
+                            "$ref": "#/$defs/num"
+                          },
+                          "sd": {
+                            "$ref": "#/$defs/num"
+                          }
+                        }
+                      },
+                      "rho": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "mean",
+                              "sd"
+                            ],
+                            "properties": {
+                              "mean": {
+                                "$ref": "#/$defs/num"
+                              },
+                              "sd": {
+                                "$ref": "#/$defs/num"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "wq": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "mean",
+                              "sd"
+                            ],
+                            "properties": {
+                              "mean": {
+                                "$ref": "#/$defs/num"
+                              },
+                              "sd": {
+                                "$ref": "#/$defs/num"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "wqP95": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "mean",
+                              "sd"
+                            ],
+                            "properties": {
+                              "mean": {
+                                "$ref": "#/$defs/num"
+                              },
+                              "sd": {
+                                "$ref": "#/$defs/num"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "queue": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "mean",
+                              "sd"
+                            ],
+                            "properties": {
+                              "mean": {
+                                "$ref": "#/$defs/num"
+                              },
+                              "sd": {
+                                "$ref": "#/$defs/num"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "agreement": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "wonRateGap",
+                "wonRateZ",
+                "cycleGap",
+                "littleGap"
+              ],
+              "properties": {
+                "wonRateGap": {
+                  "$ref": "#/$defs/num"
+                },
+                "wonRateZ": {
+                  "$ref": "#/$defs/num"
+                },
+                "cycleGap": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/num"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "littleGap": {
+                  "$ref": "#/$defs/num"
+                }
+              }
+            }
+          ]
+        },
+        "marks": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "const": "условно"
+              }
+            }
+          }
+        }
+      }
+    },
+    "staffDynamics": {
+      "type": "object",
+      "required": [
+        "stationary",
+        "path",
+        "marks",
+        "assumptions"
+      ],
+      "properties": {
+        "stationary": {
+          "type": "object",
+          "required": [
+            "positions",
+            "vacancyShare",
+            "vacancies",
+            "employed",
+            "hiresPerTime",
+            "rampLossPerHire",
+            "rampEfficiency",
+            "absenceShare",
+            "overtime",
+            "effective",
+            "waterfall"
+          ],
+          "properties": {
+            "effective": {
+              "$ref": "#/$defs/num"
+            },
+            "vacancies": {
+              "$ref": "#/$defs/num"
+            },
+            "employed": {
+              "$ref": "#/$defs/num"
+            },
+            "waterfall": {
+              "type": "object",
+              "required": [
+                "nominal",
+                "vacancies",
+                "ramp",
+                "absence",
+                "overtime",
+                "effective"
+              ]
+            }
+          }
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "horizon",
+                "step",
+                "runs",
+                "seed",
+                "series",
+                "staffing",
+                "serversMax",
+                "meanEffective"
+              ],
+              "properties": {
+                "series": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "from",
+                      "to",
+                      "employed",
+                      "effective"
+                    ]
+                  }
+                },
+                "staffing": {
+                  "type": "object",
+                  "required": [
+                    "steps"
+                  ],
+                  "properties": {
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "until",
+                          "servers"
+                        ],
+                        "properties": {
+                          "until": {
+                            "type": "number"
+                          },
+                          "servers": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "serversMax": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          ]
+        },
+        "marks": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "const": "условно"
+              }
+            }
+          }
+        }
+      }
+    },
+    "motivation": {
+      "description": "Б-175: мотивация / доход ролей поверх отделов. Не физика. Деньги — за месяц (52/12 недели), ожидание — в единицах модели; null — нет данных (не выдумано).",
+      "type": "object",
+      "required": [
+        "mode",
+        "currency",
+        "unitShort",
+        "people",
+        "roles",
+        "method"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "income",
+            "hypothesis"
+          ]
+        },
+        "currency": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unitShort": {
+          "type": "string"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "role",
+              "fixed",
+              "piece",
+              "total",
+              "pieceBySteps",
+              "from"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fixed": {
+                "type": "number"
+              },
+              "piece": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "total": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "pieceBySteps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "step",
+                    "served",
+                    "perMonth"
+                  ],
+                  "properties": {
+                    "step": {
+                      "type": "string"
+                    },
+                    "served": {
+                      "type": "number"
+                    },
+                    "perMonth": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "from": {
+                "enum": [
+                  "person",
+                  "role"
+                ]
+              },
+              "totalCi": {
+                "description": "Б-203: 95 % ДИ дохода за месяц по повторам; null — повторов < 2 или не посчитать",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "lo",
+                      "hi"
+                    ],
+                    "properties": {
+                      "lo": {
+                        "type": "number"
+                      },
+                      "hi": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "role",
+              "title",
+              "source",
+              "sourceTitle",
+              "sourceInferred",
+              "roleIncome",
+              "sourceIncome",
+              "roleFromFormula",
+              "gapShare",
+              "lostSales",
+              "bonusNeededPct",
+              "bonusNowPct",
+              "presence",
+              "presenceRequired",
+              "waitPerPass",
+              "waitShare",
+              "entryLossPerWeek",
+              "entryLossPerUnit",
+              "waitMoneyPerWeek",
+              "offStepsServed",
+              "symptoms",
+              "verdict",
+              "reason",
+              "levers"
+            ],
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sourceTitle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sourceInferred": {
+                "type": "boolean"
+              },
+              "roleIncome": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sourceIncome": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "roleFromFormula": {
+                "type": "boolean"
+              },
+              "gapShare": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lostSales": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bonusNeededPct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bonusNowPct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "presence": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "presenceRequired": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "waitPerPass": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "waitShare": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "entryLossPerWeek": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "entryLossPerUnit": {
+                "type": "number"
+              },
+              "waitMoneyPerWeek": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "offStepsServed": {
+                "type": "number"
+              },
+              "symptoms": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "noAssignment",
+                    "lowPresence",
+                    "longestWait"
+                  ]
+                }
+              },
+              "noisySymptoms": {
+                "description": "Б-270: симптомы, которые по среднему есть, но в пределах шума повторов — не засчитаны; поля нет — таких нет",
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "lowPresence",
+                    "longestWait"
+                  ]
+                }
+              },
+              "verdict": {
+                "description": "Б-271/Б-292: indistinct — разница «роль − источник» в пределах шума повторов (gapSure = false) — и когда по среднему беднее, и когда не беднее (кроме разницы, одинаковой во всех повторах): без L041",
+                "enum": [
+                  "poorer",
+                  "indistinct",
+                  "ok",
+                  "unknown",
+                  "hypothesis"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "levers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "waitMoneyUnpriced": {
+                "description": "Б-204: только при ценах по классам — классы без цены часа ожидания (в деньги не вошли)",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "roleIncomeCi": {
+                "description": "Б-203: 95 % ДИ дохода роли за месяц по повторам; null — не посчитать",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "lo",
+                      "hi"
+                    ],
+                    "properties": {
+                      "lo": {
+                        "type": "number"
+                      },
+                      "hi": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ]
+              },
+              "sourceIncomeCi": {
+                "description": "Б-203: 95 % ДИ дохода источника за месяц по повторам; null — не посчитать",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "lo",
+                      "hi"
+                    ],
+                    "properties": {
+                      "lo": {
+                        "type": "number"
+                      },
+                      "hi": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ]
+              },
+              "gapCi": {
+                "description": "Б-203: 95 % ДИ парной разницы «роль − источник» за месяц по повторам; null — не посчитать",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "lo",
+                      "hi"
+                    ],
+                    "properties": {
+                      "lo": {
+                        "type": "number"
+                      },
+                      "hi": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ]
+              },
+              "gapSure": {
+                "description": "Б-203: разница «роль − источник» больше шума повторов; null — не проверить",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "method": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "jStat": {
+      "description": "Б-495: n, медиана, p90, среднее, cv — часы; null — наблюдений нет (cv — и при одном)",
+      "type": "object",
+      "required": ["n", "median", "p90", "mean", "cv"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 0 },
+        "median": { "type": ["number", "null"] },
+        "p90": { "type": ["number", "null"] },
+        "mean": { "type": ["number", "null"] },
+        "cv": { "type": ["number", "null"] }
+      }
+    },
+    "jHours": {
+      "type": "array",
+      "items": { "type": "object", "required": ["hour", "n", "median"], "properties": { "hour": { "type": "integer", "minimum": 0, "maximum": 23 }, "n": { "type": "integer", "minimum": 1 }, "median": { "type": "number" } } }
+    },
+    "seniorShare": {
+      "description": "Б-495: доля запросов согласования без ответа дольше порога; в знаменателе (counted) — решённые и уже прождавшие дольше порога (отозванные/открытые); withdrawnEarly/openEarly — исход неизвестен, не в счёт",
+      "type": "object",
+      "required": ["share", "over", "counted", "requests", "withdrawnEarly", "openEarly", "delays"],
+      "properties": {
+        "share": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/share" }] },
+        "over": { "type": "integer", "minimum": 0 },
+        "counted": { "type": "integer", "minimum": 0 },
+        "requests": { "type": "integer", "minimum": 0 },
+        "withdrawnEarly": { "type": "integer", "minimum": 0 },
+        "openEarly": { "type": "integer", "minimum": 0 },
+        "delays": { "$ref": "#/$defs/jStat" },
+        "thresholdH": { "type": "number" }
+      }
+    },
+    "calibrateJournal": {
+      "description": "Б-495: ops calibrate-journal — журнал бота «Смена» (цепочка цела) → времена по видам задач, сопоставление шагам, предложение правок serviceMean/serviceCv (≥ 20 работ), доля старшего без ответа > 30 мин. У-2 (Б-600): общий журнал событий (CSV) — source: \"events\"; цепочки, старшего, задач и повторных id нет (их знает только бот), есть cases и rejectedRows",
+      "type": "object",
+      "required": ["period", "tz", "unit", "modelUnit", "people", "kinds", "unmatched", "changes", "lowData", "written", "definitions"],
+      "if": { "type": "object", "required": ["source"] },
+      "then": {
+        "type": "object",
+        "required": ["source", "cases", "rejectedRows"],
+        "not": { "anyOf": [{ "required": ["chain"] }, { "required": ["senior"] }, { "required": ["tasks"] }, { "required": ["reusedIds"] }] }
+      },
+      "else": { "type": "object", "required": ["chain", "tasks", "reusedIds", "senior"] },
+      "properties": {
+        "source": { "description": "У-2: общий журнал событий (нет у журнала бота)", "const": "events" },
+        "cases": { "description": "У-2: заявок в журнале событий", "type": "integer", "minimum": 0 },
+        "rejectedRows": { "description": "У-2: строк журнала событий не разобрано", "type": "integer", "minimum": 0 },
+        "chain": { "type": "object", "required": ["ok", "records", "tornRepaired"], "properties": { "ok": { "const": true }, "records": { "type": "integer", "minimum": 1 }, "tornRepaired": { "type": "integer", "minimum": 0 } } },
+        "period": { "type": "object", "required": ["from", "to", "days"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "days": { "type": "number", "minimum": 0 } } },
+        "tz": { "type": "number" },
+        "unit": { "const": "ч" },
+        "modelUnit": { "description": "ревью калибровки п.2: единица модели по costs.unitsPerWeek — в ней changes[].from/to у serviceMean; assumed — не записана, принят час (--write не применяется)", "type": "object", "required": ["unitsPerWeek", "short", "perHour", "assumed"], "properties": { "unitsPerWeek": { "type": ["number", "null"] }, "short": { "enum": ["ч", "мин", "дн", "нед"] }, "perHour": { "type": "number", "exclusiveMinimum": 0 }, "assumed": { "type": "boolean" } } },
+        "people": { "type": "integer", "minimum": 0 },
+        "tasks": { "type": "integer", "minimum": 0 },
+        "reusedIds": { "type": "integer", "minimum": 0 },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "step", "matchedBy", "cycles", "wait", "work", "bornBefore", "takeUnknown", "openAtEnd", "waitByHour", "workByHour"],
+            "properties": {
+              "kind": { "type": "string" },
+              "step": { "type": ["string", "null"] },
+              "matchedBy": { "enum": ["флаг", "имя шага", null] },
+              "cycles": { "type": "integer", "minimum": 0 },
+              "wait": { "$ref": "#/$defs/jStat" },
+              "work": { "$ref": "#/$defs/jStat" },
+              "bornBefore": { "description": "начало цикла неизвестно (перенос «↻N»; до первого якоря первая запись — не pool и не self_start) — не в ожидании; в работе, если взятие видно", "type": "integer", "minimum": 0 },
+              "takeUnknown": { "description": "взятие не видно (первая запись уже в работе, начало неизвестно) — ни в ожидании, ни в работе", "type": "integer", "minimum": 0 },
+              "openAtEnd": { "description": "взяты, но не закрыты к концу журнала — в работу не вошли", "type": "integer", "minimum": 0 },
+              "waitByHour": { "$ref": "#/$defs/jHours" },
+              "workByHour": { "$ref": "#/$defs/jHours" }
+            }
+          }
+        },
+        "unmatched": { "type": "array", "items": { "type": "string" } },
+        "changes": {
+          "type": "array",
+          "items": { "type": "object", "required": ["step", "field", "from", "to", "n"], "properties": { "step": { "type": "string" }, "field": { "enum": ["serviceMean", "serviceCv"] }, "from": { "type": "number" }, "to": { "type": "number" }, "n": { "type": "integer", "minimum": 20 }, "restored": { "description": "Б-54: из n — работ с восстановленным временем (только при --with-restored; число получает метку «условно»)", "type": "integer", "minimum": 1 } } }
+        },
+        "lowData": { "type": "array", "items": { "type": "object", "required": ["step", "n"], "properties": { "step": { "type": "string" }, "n": { "type": "integer", "minimum": 0, "maximum": 19 } } } },
+        "senior": { "$ref": "#/$defs/seniorShare" },
+        "written": { "type": "boolean" },
+        "definitions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "calibrateLog": {
+      "description": "Б-53/Б-509: ops calibrate --log — цели из общего журнала событий (обучающая часть) и проверка на отложенной; split: all — весь журнал (проверки нет), holdout — последняя доля, windows — окна",
+      "type": "object",
+      "required": ["log", "split", "unitSec", "windows", "targets", "atypical", "check", "notes"],
+      "properties": {
+        "log": { "type": "string" },
+        "split": { "enum": ["all", "holdout", "windows"] },
+        "unitSec": { "type": "number", "exclusiveMinimum": 0 },
+        "windows": {
+          "type": "array",
+          "items": { "type": "object", "required": ["index", "from", "to", "role", "cases", "values"], "properties": { "index": { "type": "integer", "minimum": 1 }, "from": { "type": ["string", "number"] }, "to": { "type": ["string", "number"] }, "role": { "enum": ["train", "test"] }, "cases": { "type": "integer", "minimum": 0 }, "values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/num" } } } }
+        },
+        "targets": {
+          "type": "array",
+          "items": { "type": "object", "required": ["metric", "target", "tol", "n"], "properties": { "metric": { "type": "string" }, "target": { "$ref": "#/$defs/num" }, "tol": { "$ref": "#/$defs/num" }, "n": { "type": "integer", "minimum": 0 }, "source": { "type": "string" } } }
+        },
+        "atypical": {
+          "type": "array",
+          "items": { "type": "object", "required": ["window", "metric", "value", "median"], "properties": { "window": { "type": "integer", "minimum": 1 }, "metric": { "type": "string" }, "value": { "$ref": "#/$defs/num" }, "median": { "$ref": "#/$defs/num" } } }
+        },
+        "check": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["window", "rows", "matched", "total", "censored"],
+            "properties": {
+              "window": { "type": "integer", "minimum": 1 },
+              "rows": {
+                "type": "array",
+                "items": { "type": "object", "required": ["metric", "journal", "tol", "n", "model", "matched"], "properties": { "metric": { "type": "string" }, "journal": { "$ref": "#/$defs/num" }, "tol": { "$ref": "#/$defs/num" }, "n": { "type": "integer", "minimum": 0 }, "model": { "type": "object", "required": ["mean", "lo", "hi"], "properties": { "mean": { "$ref": "#/$defs/num" }, "lo": { "$ref": "#/$defs/num" }, "hi": { "$ref": "#/$defs/num" } } }, "matched": { "type": "boolean" } } }
+              },
+              "matched": { "type": "integer", "minimum": 0 },
+              "total": { "type": "integer", "minimum": 0 },
+              "censored": { "description": "ревью U1P1: открытые к концу окна визиты и заявки — не в цели (цензура справа)", "type": "object", "required": ["openVisits", "openCases"], "properties": { "openVisits": { "type": "integer", "minimum": 0 }, "openCases": { "type": "integer", "minimum": 0 } } }
+            }
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "nodeRisks": {
+      "description": "U3-P3: ops risks — сценарии узла лучший (P10 окон) / средний / худший (P90) движком по повторам и мирам из вилок, у каждого 95 % интервал (кластерный бутстрэп); цена хаоса по узлам (двойник с разбросом × cvFactor, парно, 95 % t); вклад риск-событий (поломки, неявки, пики профиля); чего модель не выражает",
+      "type": "object",
+      "required": ["seed", "R", "warmup", "horizon", "window", "samples", "worlds", "ranged", "excluded", "priced", "nodes", "chaos", "events", "notExpressed", "runs", "method", "text"],
+      "properties": {
+        "ranged": { "type": "array", "items": { "type": "object", "required": ["path", "value", "lo", "hi", "basis"], "properties": { "basis": { "enum": ["mark", "default", "prior"] } } } },
+        "nodes": { "type": "array", "items": { "type": "object", "required": ["id", "kind", "label", "metrics"], "properties": { "kind": { "enum": ["step", "person", "asset", "road"] }, "metrics": { "type": "object", "additionalProperties": { "type": "object", "required": ["best", "mid", "worst", "inputShare", "n"], "properties": { "best": { "$ref": "#/$defs/riskBand" }, "mid": { "$ref": "#/$defs/riskBand" }, "worst": { "$ref": "#/$defs/riskBand" } } } } } } },
+        "chaos": { "type": ["object", "null"], "required": ["metric", "unit", "cvFactor", "system", "byNode", "notes"], "properties": { "metric": { "enum": ["money", "leadMean"] }, "byNode": { "type": "array", "items": { "type": "object", "required": ["id", "kind", "label", "cv", "cvTwin", "cvOrigin", "gain", "gainP95"] } } } },
+        "events": { "type": "array", "items": { "type": "object", "required": ["id", "kind", "label", "twin", "gain", "gainP95", "topNode"], "properties": { "kind": { "enum": ["failure", "absence", "peaks"] } } } },
+        "notExpressed": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "riskBand": {
+      "description": "U3-P3: значение сценария и его 95 % интервал (NaN — строкой, как везде в конверте)",
+      "type": "object",
+      "required": ["value", "lo", "hi"],
+      "properties": { "value": { "type": ["number", "string"] }, "lo": { "type": ["number", "string"] }, "hi": { "type": ["number", "string"] } }
+    },
+    "agentFit": {
+      "description": "ops agent-fit — каждому шагу класс (сначала оформить / хватит правила-скрипта / кандидат на агента / агент не окупится / физический шаг / пока нельзя сказать — нужно needs) с причинами и числами; шаг 0 «границы» (входы шагов и исключения) — перед классами. Пороги — contract/agent-fit.json (печатаются в thresholds). Числа агента — допущения с вилками.",
+      "type": "object",
+      "required": ["metric", "metricLabel", "seed", "R", "warmup", "horizon", "runs", "thresholds", "base", "topConstraint", "boundaries", "exceptions", "exceptionPrice", "exceptionPriceRefused", "steps", "notes", "text"],
+      "properties": {
+        "metric": { "enum": ["leadMean", "leadP95"] },
+        "thresholds": { "type": "object", "required": ["chaos", "boundary", "deterministic", "constraint", "volume", "formalize", "script", "agent", "overproduction", "gate", "run"] },
+        "base": { "type": "object", "required": ["throughput", "lead", "loss"] },
+        "topConstraint": { "type": ["string", "null"] },
+        "boundaries": { "type": "array", "items": { "type": "object", "required": ["id", "label", "flagged", "signs", "returnShare", "returnTo", "classMixShare", "gain", "agentOnRawInput", "vsAgent", "notes", "notInModel", "text"], "properties": { "flagged": { "type": "boolean" }, "gain": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } }, "agentOnRawInput": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } }, "vsAgent": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } } } } },
+        "exceptions": { "type": "object", "required": ["scattered", "routes", "fromSteps", "noReason", "highEntropySteps", "recommendation", "notComputed", "notInModel", "text"], "properties": { "scattered": { "type": "boolean" }, "routes": { "type": "array", "items": { "type": "object", "required": ["from", "to", "share", "kind", "tag", "reason"], "properties": { "kind": { "enum": ["bypass", "small-branch"] } } } } } },
+        "steps": { "type": "array", "items": { "type": "object", "required": ["id", "label", "class", "classLabel", "hypothesis", "hypothesisWhy", "measure", "reasons", "signals", "chaos", "chaosSource", "load", "constraint", "action", "rank"], "properties": {
+          "class": { "enum": ["formalize-first", "rule-or-script", "agent-candidate", "no-gain", "physical", "undetermined"] },
+          "needs": { "description": "undetermined only: what the class waits for — a model number path whose mark is gap, or nature:<step> (physical or information work)", "type": "array", "items": { "type": "object", "required": ["key", "what"], "properties": { "key": { "type": "string" }, "what": { "type": "string" } } } },
+          "hypothesis": { "type": "boolean" },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "chaos": { "type": "array", "items": { "enum": ["cv", "rework", "branching", "exceptions", "bypass", "class-mix", "input-returns"] } },
+          "chaosSource": { "enum": ["input", "inside", null] },
+          "measure": { "type": "array", "items": { "type": "object", "required": ["path", "what"] } },
+          "action": { "type": "object", "required": ["kind", "text", "gain", "notes"], "properties": { "kind": { "enum": ["input-standard", "formalize", "script", "agent", "none"] }, "gain": { "type": ["object", "null"], "required": ["verdict", "via", "throughput", "lead", "wip", "loss", "profit", "score"], "properties": { "verdict": { "enum": ["better", "worse", "same", "mixed"] }, "via": { "enum": ["throughput", "loss", "lead", null] } } } } },
+          "agent": { "type": "object", "required": ["numbers", "variants", "edges", "overproduction"] },
+          "rank": { "type": "integer", "minimum": 1 }
+        } } },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "agentStep": {
+      "description": "U2-П3: ops agent-step — «агент на шаг X» против базы: вердикт по времени и деньгам, числа агента со статусом (assumed — допущение, не измерено; measured — замер), допущения устройства варианта, цифры на заявку по формуле, края вилок чисел агента",
+      "type": "object",
+      "required": ["step", "peopleStep", "removedPeople", "verdict", "time", "money", "numbers", "assumed", "assumptions", "perRequest", "edges", "edgesNote"],
+      "properties": {
+        "step": { "type": "string" },
+        "peopleStep": { "type": ["string", "null"] },
+        "removedPeople": { "type": "array", "items": { "type": "string" } },
+        "verdict": { "type": "string" },
+        "time": { "type": "object", "required": ["metric", "rows", "unit"] },
+        "money": { "type": ["object", "null"] },
+        "numbers": { "type": "array", "items": { "type": "object", "required": ["key", "label", "value", "status", "given"], "properties": { "key": { "enum": ["speed", "cv", "parallel", "escalateShare", "handoff", "reworkShare", "costPerCall", "escalatedHarder"] }, "status": { "enum": ["assumed", "measured"] }, "value": { "type": "number" }, "given": { "type": "boolean" } } } },
+        "assumed": { "type": "array", "items": { "enum": ["speed", "cv", "parallel", "escalateShare", "handoff", "reworkShare", "costPerCall", "escalatedHarder"] } },
+        "assumptions": { "type": "array", "items": { "type": "string" } },
+        "perRequest": { "type": "object", "required": ["passes", "selfShare", "escalatedShare", "agentTime", "humanTimeBefore", "humanTimeAfter", "callCost", "text"], "properties": { "selfShare": { "$ref": "#/$defs/share" }, "escalatedShare": { "$ref": "#/$defs/share" }, "callCost": { "type": ["number", "null"] } } },
+        "edges": { "type": "array", "items": { "type": "object", "required": ["key", "side", "value", "time", "money"], "properties": { "side": { "enum": ["lo", "hi"] } } } },
+        "edgesNote": { "type": "string" },
+        "variantOut": { "type": "string" }
+      }
+    },
+    "forecastRecord": {
+      "description": "Б-495: запись прогноза (та же строка дописана в файл прогнозов JSONL)",
+      "type": "object",
+      "required": ["kind", "v", "id", "metric", "label", "thresholdH", "measure", "value", "lo", "hi", "perRep", "recordedAt", "horizonDays", "checkAfter", "model", "steps", "run"],
+      "properties": {
+        "kind": { "const": "ops-forecast" },
+        "v": { "const": 1 },
+        "id": { "type": "string" },
+        "metric": { "description": "У-1: пресет (senior-unanswered-30m | senior-response-30m) или шаблон <wait|response>><порог><m|h|d|мин|ч|дн>@<шаг[,шаг…]|approval>", "type": "string", "pattern": "^(senior-unanswered-30m|senior-response-30m|(wait|response)>[0-9]+(\\.[0-9]+)?(m|h|d|мин|ч|дн)@.+)$" },
+        "label": { "type": "string" },
+        "thresholdH": { "type": "number", "exclusiveMinimum": 0 },
+        "measure": { "enum": ["wait", "response"] },
+        "journalSteps": { "description": "У-1: имена шагов для сверки с журналом (id и подписи); нет — шаги согласования", "type": "array", "items": { "type": "string" } },
+        "value": { "$ref": "#/$defs/share" },
+        "lo": { "$ref": "#/$defs/share" },
+        "hi": { "$ref": "#/$defs/share" },
+        "perRep": { "type": "array", "items": { "$ref": "#/$defs/share" } },
+        "recordedAt": { "type": "string" },
+        "horizonDays": { "type": "number", "exclusiveMinimum": 0 },
+        "checkAfter": { "type": "string" },
+        "model": { "type": "object", "required": ["file", "sha256"], "properties": { "file": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "run": { "type": "object", "required": ["replications", "seed", "warmup", "horizon"] },
+        "modelUnit": { "description": "ревью калибровки п.4: единица модели (costs.unitsPerWeek); в старых записях нет", "type": "object", "required": ["unitsPerWeek", "short", "perHour", "assumed"] },
+        "thresholdModel": { "description": "порог thresholdH в единицах модели", "type": "number", "exclusiveMinimum": 0 },
+        "pred": { "description": "U2-П4: предсказательный интервал факта ОДНОГО окна — квантили долей окон той же длины в прогоне модели (повторы × окна); нет — окон < 10", "type": "object", "required": ["level", "lo", "hi", "windows", "windowLen", "medianN"], "properties": { "level": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }, "lo": { "$ref": "#/$defs/share" }, "hi": { "$ref": "#/$defs/share" }, "windows": { "type": "integer", "minimum": 10 }, "windowLen": { "type": "number", "exclusiveMinimum": 0 }, "medianN": { "type": "number", "minimum": 0 } } },
+        "registeredAt": { "description": "U2-П4: настоящее время записи в реестр (не --at)", "type": "string" },
+        "retro": { "description": "U2-П4: окно началось раньше регистрации (задним числом) — в track record не идёт", "type": "boolean" },
+        "seq": { "description": "U2-П4: номер записи в реестре (с 1)", "type": "integer", "minimum": 1 },
+        "prev": { "description": "U2-П4: звено — хэш предыдущей строки реестра; null у первой", "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9a-f]{64}$" }] },
+        "hash": { "description": "U2-П4: sha256 JSON записи без поля hash", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "forecastCheck": {
+      "description": "Б-495: сверка прогнозов с журналом; verdict: match — |журнал − прогноз| ≤ 30 % прогноза, miss — нет (перекалибровка; noise.withinNoise — промах в пределах 95 % интервала Уилсона журнала), early — окно ещё не закрыто, no-data — в окне нет запросов с известным исходом, incomparable — прогноз measure=wait (журнал меряет запрос → решение)",
+      "type": "object",
+      "required": ["checks", "tolerance"],
+      "properties": {
+        "tolerance": { "type": "number" },
+        "trackRecord": {
+          "description": "U2-П4: track record по сверенным записям реестра: в счёте (n) — зарегистрированные (с хэшем), не задним числом, окно закрыто, есть данные и pred; hits — факт внутри pred; калибровка — доля попаданий против уровня pred (95 % Уилсона); смещение — среднее (факт − прогноз) с 95 % t-ДИ; final — критерий финала ≥ 10 прогнозов и попадание ≥ 70 %",
+          "type": "object",
+          "required": ["total", "n", "excluded", "volumeMismatch", "skill", "hits", "hitRate", "hitCi", "calibration", "bias", "final", "head"],
+          "properties": {
+            "total": { "type": "integer", "minimum": 0 },
+            "n": { "type": "integer", "minimum": 0 },
+            "excluded": { "type": "object", "required": ["unregistered", "retro", "noPred", "early", "noData", "incomparable", "uninformative", "lowVolume"], "additionalProperties": { "type": "integer", "minimum": 0 } },
+            "volumeMismatch": { "description": "ревью u2p4: в счёте как промах — объём окна журнала несопоставим с моделью (вне ×2 от медианы визитов окна и дальше 3·√медиана)", "type": "integer", "minimum": 0 },
+            "skill": { "description": "повторное ревью u2p4 (B1): interval score модели против наивной базы «как раньше» (доля журнала до окна + шум выборки окна) на окнах в счёте, где база есть; not-checked — таких окон < 10 (финал не выполнен)", "type": "object", "required": ["n", "model", "naive", "diffCi", "verdict", "text"], "properties": { "n": { "type": "integer", "minimum": 0 }, "model": { "type": ["number", "null"] }, "naive": { "type": ["number", "null"] }, "diffCi": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": "number" }, "hi": { "type": "number" } } }] }, "verdict": { "enum": ["better", "worse", "not-checked"] }, "text": { "type": "string" } } },
+            "hits": { "type": "integer", "minimum": 0 },
+            "hitRate": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/share" }] },
+            "hitCi": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": "number" }, "hi": { "type": "number" } } }] },
+            "calibration": { "type": "object", "required": ["nominal", "coverage", "ci", "below", "above", "verdict", "text"], "properties": { "nominal": { "type": ["number", "null"] }, "coverage": { "type": ["number", "null"] }, "ci": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": "number" }, "hi": { "type": "number" } } }] }, "below": { "type": "integer", "minimum": 0 }, "above": { "type": "integer", "minimum": 0 }, "verdict": { "enum": ["consistent", "narrow", "wide", "too-few", "none"] }, "text": { "type": "string" } } },
+            "bias": { "type": "object", "required": ["mean", "ci", "mae", "text"], "properties": { "mean": { "type": ["number", "null"] }, "ci": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["lo", "hi"], "properties": { "lo": { "type": "number" }, "hi": { "type": "number" } } }] }, "mae": { "type": ["number", "null"] }, "text": { "type": "string" } } },
+            "final": { "type": "object", "required": ["minN", "minHitRate", "passed", "text"], "properties": { "minN": { "type": "integer" }, "minHitRate": { "type": "number" }, "passed": { "type": "boolean" }, "text": { "type": "string" } } },
+            "head": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["seq", "hash"], "properties": { "seq": { "type": "integer", "minimum": 1 }, "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } } }] }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "metric", "forecast", "lo", "hi", "window", "journalTo", "measured", "verdict", "text"],
+            "properties": {
+              "id": { "type": "string" },
+              "metric": { "type": "string" },
+              "forecast": { "$ref": "#/$defs/share" },
+              "lo": { "$ref": "#/$defs/share" },
+              "hi": { "$ref": "#/$defs/share" },
+              "window": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "string" }, "to": { "type": "string" } } },
+              "journalTo": { "type": "string" },
+              "measured": { "$ref": "#/$defs/seniorShare" },
+              "verdict": { "enum": ["match", "miss", "early", "no-data", "incomparable"] },
+              "text": { "type": "string" },
+              "noise": { "type": "object", "required": ["lo", "hi", "withinNoise"], "properties": { "lo": { "$ref": "#/$defs/share" }, "hi": { "$ref": "#/$defs/share" }, "withinNoise": { "type": "boolean" } } },
+              "pred": { "description": "U2-П4: предсказательный интервал записи", "type": "object", "required": ["level", "lo", "hi"], "properties": { "level": { "type": "number" }, "lo": { "$ref": "#/$defs/share" }, "hi": { "$ref": "#/$defs/share" } } },
+              "inPred": { "description": "U2-П4: факт окна внутри pred (границы включительно)", "type": "boolean" },
+              "error": { "description": "U2-П4: факт − прогноз (доля)", "type": "number" },
+              "registered": { "description": "U2-П4: запись с хэшем реестра", "type": "boolean" },
+              "retro": { "description": "U2-П4: задним числом", "type": "boolean" },
+              "volume": { "description": "ревью u2p4: объём окна несопоставим с моделью", "const": "mismatch" },
+              "naive": { "description": "повторное ревью u2p4 (B1): наивная база окна и interval score модели/базы; строка — почему базы нет", "anyOf": [{ "type": "string" }, { "type": "object", "required": ["share", "n", "lo", "hi", "isModel", "isNaive"], "properties": { "share": { "type": "number" }, "n": { "type": "number" }, "lo": { "type": "number" }, "hi": { "type": "number" }, "isModel": { "type": "number" }, "isNaive": { "type": "number" } } }] }
+            }
+          }
+        }
+      }
+    },
+    "ci": {
+      "description": "Б-182: 95 % ДИ по повторам (t-интервал); null — повторов < 2",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "lo",
+            "hi"
+          ],
+          "properties": {
+            "lo": {
+              "type": "number"
+            },
+            "hi": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "provNum": {
+      "$comment": "U3-П2 (этап 7, критерий 3): КАНОНИЧЕСКАЯ форма нового числа-вывода — значение + интервал (или причина законной точки) + источник. Существующие формы сторож узнаёт сам (apps/web/src/contract/provenance-guard.ts: сосед <ключ>Ci / ciLo+ciHi / {значение, lo, hi} / {mean, sd|se}); число без формы — только в белом списке с причиной (provenance-whitelist.ts) или провал теста provenance-guard.test.ts",
+      "type": "object",
+      "required": ["value", "source"],
+      "oneOf": [{ "type": "object", "required": ["ci"] }, { "type": "object", "required": ["point"] }],
+      "properties": {
+        "value": { "$ref": "#/$defs/num" },
+        "ci": { "$ref": "#/$defs/ci" },
+        "level": { "description": "уровень интервала (0.95 — ДИ по повторам; 0.8 — предсказательный)", "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "point": { "description": "почему точка законна: exact — точное число из данных; count — счётчик; input — эхо входа; definition — по определению (порог, единица)", "enum": ["exact", "count", "input", "definition"] },
+        "source": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "description": "measured — замер; journal — журнал событий; assumption — ДОПУЩЕНИЕ (не измерено); computed — вычислено (from — из чего); input — вход команды", "enum": ["measured", "journal", "assumption", "computed", "input"] },
+            "from": { "description": "из чего вычислено / какой журнал / чья метка", "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

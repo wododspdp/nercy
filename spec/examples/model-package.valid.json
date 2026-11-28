@@ -1,0 +1,151 @@
+{
+  "kind": "nts/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "example-clinic-2026-11",
+    "createdAt": "2026-11-20T09:00:00Z",
+    "generator": {
+      "name": "example-assembler",
+      "version": "0.3.0"
+    },
+    "hashes": {
+      "model": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parameters": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "anonymized": true
+  },
+  "model": {
+    "timeUnit": "minute",
+    "source": {
+      "lambda": 0.2,
+      "cv": 1
+    },
+    "steps": [
+      {
+        "id": "S1",
+        "serviceMean": 4.2,
+        "servers": 2
+      },
+      {
+        "id": "S2",
+        "serviceMean": 18,
+        "servers": 1
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 0.2
+      },
+      "basis": "log",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "sampleSize": 812,
+      "measuredAtValue": 0.2,
+      "sources": [
+        {
+          "kind": "log",
+          "note": "log: n=812"
+        }
+      ],
+      "evidence": [
+        "e1"
+      ]
+    },
+    "S1.serviceMean": {
+      "value": {
+        "kind": "range",
+        "min": 3.5,
+        "likely": 4.2,
+        "max": 5
+      },
+      "basis": "measured",
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "rangeBasis": "declared",
+      "date": "2026-11-12",
+      "sources": [
+        {
+          "kind": "observation",
+          "role": "shift lead",
+          "date": "2026-11-12"
+        },
+        {
+          "kind": "system",
+          "note": "ticket timestamps"
+        }
+      ]
+    },
+    "S2.serviceMean": {
+      "value": {
+        "kind": "range",
+        "min": 11,
+        "likely": 18,
+        "max": 26
+      },
+      "basis": "assumed",
+      "status": "assumed",
+      "confidence": "draft",
+      "rangeBasis": "prior",
+      "prior": {
+        "class": "clinic/consultation",
+        "cases": 4,
+        "coverage": 0.6
+      }
+    },
+    "S1.to.S2": {
+      "value": {
+        "kind": "point",
+        "value": 0.7
+      },
+      "basis": "stated",
+      "statedAs": "interview",
+      "status": "assumed",
+      "confidence": "draft",
+      "sources": [
+        {
+          "kind": "interview",
+          "role": "administrator",
+          "date": "2026-11-10"
+        }
+      ]
+    },
+    "S2.patienceMean": {
+      "value": null,
+      "basis": "default",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "How long do clients wait before leaving?",
+      "askWhom": "administrator"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a1",
+      "text": "A queue that forms before the shift starts is normal",
+      "paths": [
+        "S1"
+      ],
+      "origin": "human"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "log",
+      "title": "visit log, October",
+      "date": "2026-11-01",
+      "hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "eventLog": {
+    "format": "ocel-2.0",
+    "ref": "events.json",
+    "events": 812,
+    "quality": {
+      "origin": "recorded"
+    }
+  }
+}

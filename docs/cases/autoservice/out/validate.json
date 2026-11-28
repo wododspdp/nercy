@@ -1,0 +1,200 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops validate",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "model.json",
+    "input": "package"
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/4",
+      "text": "«TIRE»: станция «TIRE» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/6",
+      "text": "«WASH»: станция «WASH» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/6",
+      "text": "«WASH»: конечный буфер (inputCap): аналитический оверлей не учитывает потери/блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/transits/1",
+      "text": "«PARTS»: место с вместимостью: аналитический оверлей не учитывает ожидание рейса и блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/1",
+      "text": "«DIAG»: ни у кого из людей пула с навыком шага нет смены с 8 до 9, а заявки приходят — принятое допущение модели: очередь до смены — норма («машины приезжают с 8, механики с 9 — утренняя очередь норма»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/2",
+      "text": "«LIFT_TO»: ни у кого из людей пула с навыком шага нет смены с 8 до 9, а заявки приходят — принятое допущение модели: очередь до смены — норма («машины приезжают с 8, механики с 9 — утренняя очередь норма»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/3",
+      "text": "«LIFT_REP»: ни у кого из людей пула с навыком шага нет смены с 0 до 9, с 19 до 24, а заявки приходят — принятое допущение модели: очередь до смены — норма («запчасти и согласования приходят в любое время — ремонт ждёт смены»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/4/staffing/steps/0",
+      "text": "«TIRE»: с 0 до 9 людей 0, а заявки приходят с 8 до 9 — принятое допущение модели: очередь до смены — норма («приезд с 8, шиномонтажник с 9»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; вместимость дороги (полная — отказывает или блокирует); конечный буфер (отказы разгружают очередь); в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run); чтобы линтер посчитал её сам: если дорога не переполняется, убери у неё capacity"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RECV.serviceCv",
+      "paramId": "RECV.serviceCv",
+      "text": "у числа «RECV.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RECV.to.LIFT_TO",
+      "paramId": "RECV.to.LIFT_TO",
+      "text": "у числа «RECV.to.LIFT_TO» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RECV.to.DIAG",
+      "paramId": "RECV.to.DIAG",
+      "text": "у числа «RECV.to.DIAG» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RECV.to.TIRE",
+      "paramId": "RECV.to.TIRE",
+      "text": "у числа «RECV.to.TIRE» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/RECV.to.SINK",
+      "paramId": "RECV.to.SINK",
+      "text": "у числа «RECV.to.SINK» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/DIAG.serviceCv",
+      "paramId": "DIAG.serviceCv",
+      "text": "у числа «DIAG.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/DIAG.to.APPROVE",
+      "paramId": "DIAG.to.APPROVE",
+      "text": "у числа «DIAG.to.APPROVE» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/LIFT_TO.serviceCv",
+      "paramId": "LIFT_TO.serviceCv",
+      "text": "у числа «LIFT_TO.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/LIFT_REP.serviceCv",
+      "paramId": "LIFT_REP.serviceCv",
+      "text": "у числа «LIFT_REP.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/TIRE.serviceCv",
+      "paramId": "TIRE.serviceCv",
+      "text": "у числа «TIRE.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/TIRE.servers",
+      "paramId": "TIRE.servers",
+      "text": "у числа «TIRE.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/QC.serviceCv",
+      "paramId": "QC.serviceCv",
+      "text": "у числа «QC.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/QC.to.WASH",
+      "paramId": "QC.to.WASH",
+      "text": "у числа «QC.to.WASH» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/WASH.serviceCv",
+      "paramId": "WASH.serviceCv",
+      "text": "у числа «WASH.serviceCv» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    },
+    {
+      "code": "L007_PARAM_NO_SOURCE",
+      "level": "warn",
+      "path": "/parameters/WASH.servers",
+      "paramId": "WASH.servers",
+      "text": "у числа «WASH.servers» нет метки источника",
+      "hint": "поставь метку числа: замер, журнал, интервью, документ, оценка эксперта или «условно»"
+    }
+  ],
+  "result": {
+    "input": "package"
+  }
+}

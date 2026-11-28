@@ -1,0 +1,1004 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "ops run",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "net.json",
+    "seed": 1,
+    "replications": 5,
+    "warmup": 168,
+    "horizon": 840,
+    "budgetParallel": 8,
+    "input": "package",
+    "importWarnings": [],
+    "netHash": "3e4a3c3135be707b",
+    "sloThreshold": null
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/stations/0",
+      "text": "«ROUTE»: станция «ROUTE» работает своими приборами, пока соседние берут людей из пула — так и задумано?",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/transits/0",
+      "text": "«WAVE_AM»: партия: аналитический оверлей не учитывает ожидание рейса и блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/transits/1",
+      "text": "«WAVE_PM»: партия: аналитический оверлей не учитывает ожидание рейса и блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L190_MODEL_WARN",
+      "level": "warn",
+      "path": "/model/transits/2",
+      "text": "«DELIV»: место с вместимостью: аналитический оверлей не учитывает ожидание рейса и блокировку — верь DES",
+      "hint": "проверь по тексту; прогон это не блокирует"
+    },
+    {
+      "code": "L004_NO_STAFF_AT_ARRIVAL",
+      "level": "warn",
+      "path": "/model/stations/8",
+      "text": "«RET»: ни у кого из людей пула с навыком шага нет смены с 0 до 8, с 20 до 24, а заявки приходят — принятое допущение модели: очередь до смены — норма («недоставленное вечерним рейсом возвращается после 20:00 и ждёт утра — так работает склад (допущение)»)",
+      "hint": "допущение записано в модели (stations[].queueUntilShift) — сними его, если очередь до смены уже не норма"
+    },
+    {
+      "code": "L014_LOAD_NOT_CHECKED",
+      "level": "warn",
+      "path": "/model",
+      "text": "загрузка не проверена: маршруты по классам / времени / меткам; вместимость дороги (полная — отказывает или блокирует); в пуле навыки неоднородны (перегруз одного навыка общий итог не видит) — аналитическая ρ здесь неверна",
+      "hint": "аналитикой загрузку здесь не посчитать (причины — в тексте): её покажет только прогон (ops run); чтобы линтер посчитал её сам: если дорога не переполняется, убери у неё capacity"
+    }
+  ],
+  "result": {
+    "scarce": null,
+    "perStation": [
+      {
+        "id": "ROUTE",
+        "rho": 0.00006282440476065664,
+        "wq": 0,
+        "lq": 0,
+        "blockedShare": 0,
+        "served": 8443.6,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0,
+          "busy": 0,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": 0,
+            "WqP95": 0,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 126.8
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": 0,
+            "WqP95": 0,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 6238.6
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": 0,
+            "WqP95": 0,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 2078.2
+          }
+        ]
+      },
+      {
+        "id": "UNLOAD",
+        "rho": "NaN",
+        "wq": 0.9133366487734875,
+        "lq": 0.17175558883637634,
+        "blockedShare": "NaN",
+        "served": 126.8,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.09433717313297693,
+          "busy": 0.905662826867023,
+          "blocked": 0,
+          "other": 0,
+          "asset": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "poolLoad": 0.14273744227917834,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": 0.9133366487734875,
+            "WqP95": 3.199978986414404,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 126.8
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "RECV",
+        "rho": "NaN",
+        "wq": 0.2774405778248631,
+        "lq": 0.05243809241864402,
+        "blockedShare": "NaN",
+        "served": 126.8,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.46441026021207427,
+          "busy": 0.5355897397879257,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.007915063872351066,
+        "wqAn": "NaN",
+        "poolLoad": 0.1958181019538412,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": 0.2774405778248631,
+            "WqP95": 0.7506503029781302,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 126.8
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "DISC",
+        "rho": "NaN",
+        "wq": 0.9857693594181164,
+        "lq": 0.019751453257028415,
+        "blockedShare": "NaN",
+        "served": 11.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.45057354605910716,
+          "busy": 0.5494264539408928,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.045396825396825394,
+        "wqAn": "NaN",
+        "poolLoad": 0.00752732379803063,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": 0.9857693594181164,
+            "WqP95": 5.099917325128149,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 11.2
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "PUT",
+        "rho": "NaN",
+        "wq": 2.26669682679026,
+        "lq": 0.4268709329678419,
+        "blockedShare": "NaN",
+        "served": 126.8,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.5749895275327186,
+          "busy": 0.42501047246728146,
+          "blocked": 0,
+          "other": 0,
+          "asset": 0
+        },
+        "arrivedOffShift": 0.03303368395290311,
+        "wqAn": "NaN",
+        "poolLoad": 0.29503504933167435,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": 2.26669682679026,
+            "WqP95": 13.332046414304283,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 126.8
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "PICK_S",
+        "rho": "NaN",
+        "wq": 0.37422140672915194,
+        "lq": 3.4727106357150554,
+        "blockedShare": "NaN",
+        "served": 6240.6,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0,
+          "busy": 1,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "poolLoad": 0.7439067955032819,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": 0.37422140672915194,
+            "WqP95": 1.56268913160593,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 6240.6
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          }
+        ]
+      },
+      {
+        "id": "PICK_L",
+        "rho": "NaN",
+        "wq": 0.3763997139746861,
+        "lq": 1.1621422302077213,
+        "blockedShare": "NaN",
+        "served": 2079,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0,
+          "busy": 1,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "poolLoad": 0.999964608269934,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": 0.3763997139746861,
+            "WqP95": 1.5632916064081985,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 2079
+          }
+        ]
+      },
+      {
+        "id": "PACK",
+        "rho": "NaN",
+        "wq": 0.38095393962363755,
+        "lq": 4.575744088933899,
+        "blockedShare": "NaN",
+        "served": 8080.2,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0,
+          "busy": 1,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0,
+        "wqAn": "NaN",
+        "poolLoad": 0.6005458875212886,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": 0.37089396855638734,
+            "WqP95": 1.5868169711147488,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 6060.6
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": 0.41083726219343675,
+            "WqP95": 1.6346323013193842,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 2019.6
+          }
+        ]
+      },
+      {
+        "id": "RET",
+        "rho": "NaN",
+        "wq": 0.9129226635199814,
+        "lq": 0.8356342960916112,
+        "blockedShare": "NaN",
+        "served": 616.6,
+        "rhoAn": "NaN",
+        "waitCause": {
+          "offShift": 0.8705754081141336,
+          "busy": 0.12942459188586644,
+          "blocked": 0,
+          "other": 0
+        },
+        "arrivedOffShift": 0.0702345378444758,
+        "wqAn": "NaN",
+        "poolLoad": 0.04463549244760466,
+        "rhoUndefined": "shared-pool",
+        "byClass": [
+          {
+            "id": "INB",
+            "priority": 2,
+            "Wq": "NaN",
+            "WqP95": "NaN",
+            "replicationsWithData": 0,
+            "replications": 5,
+            "served": 0
+          },
+          {
+            "id": "ORD_S",
+            "priority": 2,
+            "Wq": 0.9068742889604678,
+            "WqP95": 10.0952984616569,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 462.8
+          },
+          {
+            "id": "ORD_L",
+            "priority": 2,
+            "Wq": 0.9435061332701993,
+            "WqP95": 9.950597138328433,
+            "replicationsWithData": 5,
+            "replications": 5,
+            "served": 153.8
+          }
+        ]
+      }
+    ],
+    "perRule": [],
+    "perApproval": [],
+    "perMeeting": [],
+    "perTransit": [
+      {
+        "id": "WAVE_AM",
+        "label": "Утренний рейс 10:00 (ждут отправления + погрузка)",
+        "inTransitMean": 2.221652074403603,
+        "inTransitVar": 395.4908082635771,
+        "meanTime": 10.799302029066148,
+        "entered": 5980.4,
+        "exited": 5983.4,
+        "blockedMean": 1.9088718333648074,
+        "heldMean": 93.9403552633904,
+        "batches": 28,
+        "meanBatch": 213.69285714285715
+      },
+      {
+        "id": "WAVE_PM",
+        "label": "Вечерний рейс 16:00 (ждут отправления + погрузка)",
+        "inTransitMean": 0.9784365860881021,
+        "inTransitVar": 77.66293985723594,
+        "meanTime": 3.2421925022086278,
+        "entered": 2625,
+        "exited": 2625,
+        "blockedMean": 0,
+        "heldMean": 11.68743006670039,
+        "batches": 28,
+        "meanBatch": 93.75
+      },
+      {
+        "id": "DELIV",
+        "label": "Курьер в пути до клиента",
+        "inTransitMean": 38.4999259074347,
+        "inTransitVar": 3183.985118774298,
+        "meanTime": 3.005850908244118,
+        "entered": 8608.4,
+        "exited": 8608.8,
+        "blockedMean": 0,
+        "refusedIn": 0
+      }
+    ],
+    "perHold": [],
+    "perResource": [
+      {
+        "id": "fk1",
+        "utilization": 0.9778549718402983,
+        "served": 1943,
+        "switches": 1405.8,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "UNLOAD",
+            "served": 58.6
+          },
+          {
+            "station": "RECV",
+            "served": 9.4
+          },
+          {
+            "station": "PUT",
+            "served": 63
+          },
+          {
+            "station": "PICK_S",
+            "served": 600.2
+          },
+          {
+            "station": "PICK_L",
+            "served": 204.4
+          },
+          {
+            "station": "PACK",
+            "served": 1007.4
+          }
+        ]
+      },
+      {
+        "id": "fk2",
+        "utilization": 0.9208209327343653,
+        "served": 1839,
+        "switches": 1332.4,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "UNLOAD",
+            "served": 68.2
+          },
+          {
+            "station": "RECV",
+            "served": 10.4
+          },
+          {
+            "station": "PUT",
+            "served": 63.8
+          },
+          {
+            "station": "PICK_S",
+            "served": 610.6
+          },
+          {
+            "station": "PICK_L",
+            "served": 199.6
+          },
+          {
+            "station": "PACK",
+            "served": 886.4
+          }
+        ]
+      },
+      {
+        "id": "d1",
+        "utilization": 0.8305129019364375,
+        "served": 2931,
+        "switches": 2027.8,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "RECV",
+            "served": 11
+          },
+          {
+            "station": "PICK_S",
+            "served": 1082.8
+          },
+          {
+            "station": "PICK_L",
+            "served": 354.6
+          },
+          {
+            "station": "PACK",
+            "served": 1334.6
+          },
+          {
+            "station": "RET",
+            "served": 148
+          }
+        ]
+      },
+      {
+        "id": "d2",
+        "utilization": 0.7813453011372917,
+        "served": 2567.2,
+        "switches": 1741.6,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "RECV",
+            "served": 10
+          },
+          {
+            "station": "PICK_S",
+            "served": 1001.2
+          },
+          {
+            "station": "PICK_L",
+            "served": 341.4
+          },
+          {
+            "station": "PACK",
+            "served": 1113
+          },
+          {
+            "station": "RET",
+            "served": 101.6
+          }
+        ]
+      },
+      {
+        "id": "d3",
+        "utilization": 0.7064078672323586,
+        "served": 2349.8,
+        "switches": 1531.8,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "RECV",
+            "served": 7.6
+          },
+          {
+            "station": "PICK_S",
+            "served": 942.8
+          },
+          {
+            "station": "PICK_L",
+            "served": 310.6
+          },
+          {
+            "station": "PACK",
+            "served": 1015
+          },
+          {
+            "station": "RET",
+            "served": 73.8
+          }
+        ]
+      },
+      {
+        "id": "n1",
+        "utilization": 0.8121365547759435,
+        "served": 2924,
+        "switches": 1933.2,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "PICK_S",
+            "served": 1058.6
+          },
+          {
+            "station": "PICK_L",
+            "served": 347.6
+          },
+          {
+            "station": "PACK",
+            "served": 1517.8
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "utilization": 0.7254575747380952,
+        "served": 2471.2,
+        "switches": 1541.4,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "PICK_S",
+            "served": 944.4
+          },
+          {
+            "station": "PICK_L",
+            "served": 320.8
+          },
+          {
+            "station": "PACK",
+            "served": 1206
+          }
+        ]
+      },
+      {
+        "id": "sr",
+        "utilization": 0.30580529781487753,
+        "served": 382.8,
+        "switches": 122.4,
+        "availableShare": 0.5,
+        "byStation": [
+          {
+            "station": "DISC",
+            "served": 11.2
+          },
+          {
+            "station": "RECV",
+            "served": 78.4
+          },
+          {
+            "station": "RET",
+            "served": 293.2
+          }
+        ]
+      }
+    ],
+    "overlay": {
+      "stations": {},
+      "approx": false,
+      "unavailable": "у класса свой профиль λ(t): вход нестационарный и несколько потоков, а формула выведена для одной постоянной λ. Судить по замеру DES."
+    },
+    "leadP50": 11.113013433357295,
+    "leadP95": 25.860716241704534,
+    "leadByClass": [
+      {
+        "id": "INB",
+        "n": 126.8,
+        "p50": 4.833100189244604,
+        "p95": 21.20314782059764
+      },
+      {
+        "id": "ORD_S",
+        "n": 6239.8,
+        "p50": 11.226961219403893,
+        "p95": 25.862783146474392
+      },
+      {
+        "id": "ORD_L",
+        "n": 2088.4,
+        "p50": 11.68357414747086,
+        "p95": 26.268067260732217
+      }
+    ],
+    "tagged": [
+      {
+        "tag": "расхождение с накладной",
+        "departed": 11.2,
+        "leadMean": 8.332526689375172,
+        "leadP95": 18.929505844688453
+      },
+      {
+        "tag": "размещено",
+        "departed": 126.8,
+        "leadMean": 6.960110247581822,
+        "leadP95": 21.20314782059764
+      },
+      {
+        "tag": "нет в наличии — отмена",
+        "departed": 244,
+        "leadMean": 0.5020113007859044,
+        "leadP95": 1.7074536747046127
+      },
+      {
+        "tag": "возврат отправителю",
+        "departed": 91.6,
+        "leadMean": 14.026480029592529,
+        "leadP95": 24.81854361268423
+      },
+      {
+        "tag": "доставлено",
+        "departed": 7992.6,
+        "leadMean": 13.419644273444362,
+        "leadP95": 26.33533298620356
+      },
+      {
+        "tag": "не застали",
+        "departed": 575.8,
+        "leadMean": 32.46946608974969,
+        "leadP95": 49.39940576327619
+      }
+    ],
+    "throughput": 12.581845238095237,
+    "dropped": 0,
+    "dlq": 0,
+    "abandoned": 0,
+    "abandonedShare": 0,
+    "dlqShare": 0,
+    "retryAttemptsPerEntity": 0,
+    "successByAttempt": [],
+    "replications": 5,
+    "sloRepsOk": null,
+    "leadDist": {
+      "n": 42275,
+      "mean": 12.957407801025175,
+      "sd": 8.869087751418325,
+      "p50": 11.09250743400446,
+      "p90": 22.068773189075543,
+      "p95": 25.791833355142085,
+      "p99": 44.46532086936103,
+      "max": 98.29260035655935,
+      "skewness": 1.5276847312501398,
+      "tailRatio": 4.008590585483952,
+      "hist": {
+        "n": 42275,
+        "lo": 0.007397753245072636,
+        "hi": 98.29260035655935,
+        "width": 2.4571300650828567,
+        "edges": [
+          2.4645278183279293,
+          4.921657883410786,
+          7.378787948493643,
+          9.8359180135765,
+          12.293048078659357,
+          14.750178143742213,
+          17.20730820882507,
+          19.664438273907926,
+          22.121568338990784,
+          24.57869840407364,
+          27.035828469156495,
+          29.492958534239353,
+          31.95008859932221,
+          34.407218664405065,
+          36.86434872948792,
+          39.32147879457078,
+          41.77860885965364,
+          44.235738924736495,
+          46.69286898981935,
+          49.14999905490221,
+          51.60712911998506,
+          54.06425918506792,
+          56.521389250150776,
+          58.97851931523363,
+          61.43564938031649,
+          63.89277944539935,
+          66.3499095104822,
+          68.80703957556506,
+          71.26416964064792,
+          73.72129970573077,
+          76.17842977081364,
+          78.63555983589649,
+          81.09268990097934,
+          83.5498199660622,
+          86.00695003114505,
+          88.46408009622792,
+          90.92121016131077,
+          93.37834022639363,
+          95.83547029147648,
+          98.29260035655935
+        ],
+        "counts": [
+          1613,
+          5238,
+          7284,
+          5547,
+          2644,
+          3104,
+          3933,
+          4581,
+          4177,
+          1663,
+          580,
+          329,
+          143,
+          117,
+          110,
+          221,
+          262,
+          280,
+          217,
+          89,
+          41,
+          18,
+          7,
+          8,
+          6,
+          13,
+          14,
+          19,
+          6,
+          3,
+          1,
+          0,
+          1,
+          0,
+          2,
+          1,
+          1,
+          1,
+          0,
+          1
+        ],
+        "cdf": [
+          0.038154937906564164,
+          0.16205795387344765,
+          0.3343583678296866,
+          0.4655706682436428,
+          0.5281135422826729,
+          0.6015375517445298,
+          0.6945712596096985,
+          0.8029331756357185,
+          0.9017386162034299,
+          0.9410762862211709,
+          0.954795978710822,
+          0.9625783560023654,
+          0.9659609698403312,
+          0.9687285629804849,
+          0.9713305736250739,
+          0.9765582495564754,
+          0.982755765819042,
+          0.9893790656416321,
+          0.9945121230041396,
+          0.9966173861620343,
+          0.9975872264931993,
+          0.998013010053223,
+          0.9981785925487877,
+          0.998367829686576,
+          0.9985097575399172,
+          0.9988172678888232,
+          0.9991484328799527,
+          0.9995978710821999,
+          0.9997397989355411,
+          0.9998107628622117,
+          0.9998344175044352,
+          0.9998344175044352,
+          0.9998580721466588,
+          0.9998580721466588,
+          0.9999053814311059,
+          0.9999290360733294,
+          0.9999526907155529,
+          0.9999763453577765,
+          0.9999763453577765,
+          1
+        ]
+      },
+      "slo": []
+    },
+    "meta": {
+      "seed": 1,
+      "replications": 5,
+      "warmup": 168,
+      "horizon": 840,
+      "telemetryBucket": 6.72,
+      "distribution": {
+        "bins": 40,
+        "stationReservoir": 1000
+      },
+      "source": "конструктор",
+      "scarce": null
+    },
+    "agreement": {
+      "bySeries": "PACK",
+      "byAggregate": "PACK",
+      "agree": true,
+      "aggregateCoverage": 1,
+      "reason": "запись и итоги указывают на один узел"
+    },
+    "migrations": 32,
+    "maxQueue": 26.928741686003114
+  }
+}

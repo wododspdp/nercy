@@ -1,0 +1,84 @@
+{
+  "status": "ok",
+  "code": 0,
+  "meta": {
+    "tool": "example search",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "trustSpec": "0.1",
+    "seed": 7,
+    "replications": 20
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "E_GATE",
+      "level": "warn",
+      "path": "/",
+      "text": "gate not passed: the options below are hypotheses to test, not a conclusion"
+    }
+  ],
+  "result": {
+    "gate": {
+      "passed": false,
+      "reasons": [
+        "influence-weighted share of measured inputs 41 % < threshold 70 %; heaviest unmeasured: S2.serviceMean (38 %), S1.to.S3 (12 %)"
+      ],
+      "threshold": {
+        "minMeasuredShare": 0.7,
+        "minScore": 0.8,
+        "requireHoldout": true
+      },
+      "backtest": {
+        "verdict": "similar",
+        "score": 0.86,
+        "matched": 6,
+        "total": 7,
+        "holdout": true,
+        "ok": true
+      },
+      "measuredShare": 0.41,
+      "heaviestUnmeasured": [
+        {
+          "path": "S2.serviceMean",
+          "share": 0.38
+        },
+        {
+          "path": "S1.to.S3",
+          "share": 0.12
+        }
+      ]
+    },
+    "options": [
+      {
+        "id": "second-operator-evening",
+        "status": "hypothesis",
+        "why": "better than baseline, distinguishable and material, robust to ranges; gate closed",
+        "effect": {
+          "value": -3.1,
+          "unit": "min",
+          "interval": {
+            "lo": -4.4,
+            "hi": -1.8,
+            "level": 0.95,
+            "method": "paired t-interval, 20 replications, fresh seed"
+          },
+          "basis": "computed",
+          "source": {
+            "ref": "option minus baseline, common random numbers"
+          }
+        }
+      },
+      {
+        "id": "longer-shift",
+        "status": "on-assumption",
+        "why": "the verdict flips inside the range of the assumption S2.serviceMean"
+      },
+      {
+        "id": "third-desk",
+        "status": "no-gain",
+        "why": "not distinguishable from baseline"
+      }
+    ]
+  }
+}

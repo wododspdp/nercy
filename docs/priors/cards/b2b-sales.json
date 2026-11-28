@@ -1,0 +1,22 @@
+{
+ "kind": "ops-architect/prior-case",
+ "version": 1,
+ "caseId": "case-b2b-sales",
+ "industry": "b2b-sales",
+ "origin": "synthetic",
+ "model": "../../cases/b2b-sales/net.json",
+ "stepTypes": {
+  "QUAL": "qualification-call",
+  "DEMO": "demo",
+  "PROP": "proposal",
+  "NEG": "negotiation",
+  "CONTRACT": "contract",
+  "LEGAL": "legal-review"
+ },
+ "routeTypes": {
+  "QUAL.to.SINK": "disqualified",
+  "DEMO.to.SINK": "lost-after-demo",
+  "NEG.to.SINK": "lost",
+  "NEG.to.THINK": "extra-round"
+ }
+}

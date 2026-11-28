@@ -1,0 +1,1093 @@
+/*
+ * Layout of the public version. MOBILE-FIRST and "camera-ready": the page is opened
+ * on a phone from a link in a short video, and the result screen gets filmed.
+ *
+ * The composition deliberately avoids a grid of identical cards: symptoms are
+ * full-width audit rows, the loss breakdown is a ledger with hairlines, the verdict
+ * is a sentence with the number inside it. An "icon + title + text" tile would read
+ * as a student mock-up here, and the page has to sell.
+ *
+ * Every selector starts with `.opsdx`: mounting the page as a route inside another
+ * landing must not touch that landing's layout.
+ */
+
+.opsdx {
+  position: relative;
+  min-height: 100%;
+  font-family: var(--face-text);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--ground);
+  /*
+   * The scene lighting is barely noticeable and NEUTRAL. A red glow at the edges
+   * read as an alarm screen: the page scared the visitor before it could explain
+   * anything. Light should separate layers, not signal.
+   */
+  background-image: none;
+  background-attachment: fixed;
+  touch-action: manipulation; /* otherwise a tap "sticks" for ~300 ms */
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.opsdx * { box-sizing: border-box; }
+
+/* Grain: a thin film over the fill. On video it removes the "plastic" look of
+   large flat areas; on a still it is almost invisible. */
+.opsdx .grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+}
+
+.opsdx .stage {
+  position: relative;
+  z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 var(--sp-4) 148px;
+}
+
+/* ── utility header ────────────────────────────────────────────────────── */
+
+.opsdx .topbar {
+  position: relative;
+  z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--sp-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+/*
+ * The brand mark is the signature of the calculation's author, not a utility label.
+ * A muted grey made it invisible: the page read as anonymous again. The brand name
+ * uses the primary ink, the product name the secondary one.
+ */
+.opsdx .mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--t-note);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.opsdx .mark b { color: var(--ink); font-weight: 600; letter-spacing: 0.1em; }
+/* arcs need headroom: a stroke with round caps extends beyond the path geometry */
+.opsdx .mark svg { display: block; overflow: visible; flex: none; }
+
+.opsdx .progress { display: flex; gap: 5px; }
+.opsdx .progress i {
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  transition: background 400ms ease, box-shadow 400ms ease;
+}
+.opsdx .progress i.done {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+/* ── typography ────────────────────────────────────────────────────────── */
+
+.opsdx .display {
+  font-family: var(--face-display);
+  font-size: var(--t-h1);
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+  font-weight: 600;
+  text-wrap: balance;
+  margin: var(--sp-6) 0 var(--sp-3);
+}
+.opsdx .lede {
+  font-size: var(--t-lead);
+  line-height: 1.45;
+  color: var(--ink-2);
+  max-width: 38ch;
+  text-wrap: pretty;
+  margin: 0 0 var(--sp-6);
+}
+.opsdx .btitle {
+  font-family: var(--face-display);
+  font-size: var(--t-h2);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  margin: 0 0 var(--sp-2);
+}
+.opsdx .note { font-size: var(--t-note); line-height: 1.5; color: var(--ink-2); }
+.opsdx .muted { color: var(--ink-3); }
+.opsdx .num { font-family: var(--face-num); font-variant-numeric: tabular-nums; }
+/* a range must not break across lines: "25–" on one line and "44" on the next
+   reads as a completely different number */
+.opsdx .nb { white-space: nowrap; }
+
+/* ── screen 1: symptoms as audit rows ──────────────────────────────────── */
+
+.opsdx .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
+.opsdx .rows li { border-bottom: 1px solid var(--hair); }
+
+.opsdx .row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  min-height: 68px;
+  padding: var(--sp-3) var(--sp-2);
+  font: inherit;
+  font-size: var(--t-lead);
+  line-height: 1.3;
+  color: var(--ink-2);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color 200ms ease, background 200ms ease, padding-left 200ms ease;
+}
+.opsdx .row:hover { color: var(--ink); background: rgba(10, 10, 10, 0.03); }
+/*
+ * A checked row is GRAPHITE, not a red fill. The brand uses red sparingly
+ * (~10% of the area): with ten checks a red wash turned the screen into a solid
+ * sheet and devalued the accent itself. The check is carried by the dot, the text weight and the shift.
+ */
+.opsdx .row.on {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--layer-2);
+  padding-left: var(--sp-4);
+}
+
+/* check mark: ring → filled dot. The shape changes, not only the colour */
+.opsdx .dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  display: grid;
+  place-items: center;
+  transition: border-color 200ms ease, box-shadow 260ms ease;
+}
+.opsdx .dot::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform 240ms cubic-bezier(0.2, 1.1, 0.4, 1);
+}
+.opsdx .row.on .dot { border-color: var(--accent); box-shadow: none; }
+.opsdx .row.on .dot::after { transform: scale(1); }
+
+/* ── screen 2: scale ───────────────────────────────────────────────────── */
+
+.opsdx .field { padding: var(--sp-5) 0; border-bottom: 1px solid var(--hair); }
+.opsdx .field:last-of-type { border-bottom: 0; }
+.opsdx .field-q {
+  font-family: var(--face-display);
+  font-size: var(--t-h3);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.opsdx .field-h { font-size: var(--t-note); color: var(--ink-3); margin-top: var(--sp-1); }
+
+.opsdx .seg { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+.opsdx .opt {
+  min-height: var(--tap);
+  padding: 0 var(--sp-4);
+  font: inherit;
+  font-size: var(--t-body);
+  color: var(--ink-2);
+  background: var(--layer-1);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+  transition: color 180ms ease, background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.opsdx .opt:hover { color: var(--ink); border-color: var(--line-strong); }
+.opsdx .opt.on {
+  color: var(--ink);
+  font-weight: 650;
+  background: var(--layer-3);
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+/* ── bottom action bar ─────────────────────────────────────────────────── */
+
+.opsdx .dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 3;
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+  /* a solid backdrop, not a translucent gradient: the next symptom row showed
+     through under the button and the two texts read through each other */
+  background: linear-gradient(180deg, rgba(247, 247, 245, 0) 0%, rgba(247, 247, 245, 0.97) 26%, var(--ground) 58%);
+  backdrop-filter: blur(10px);
+}
+.opsdx .dock-in {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+/* on a phone the hint sits ABOVE the button: in one row they split the width so
+   that the button got only half the screen */
+.opsdx .dock-in.stacked { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+.opsdx .dock-in.stacked .counter { text-align: center; min-width: 0; }
+
+.opsdx .go {
+  flex: 1;
+  min-height: 54px;
+  padding: 0 var(--sp-5);
+  font: inherit;
+  font-size: var(--t-lead);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 160ms ease, opacity 160ms ease;
+}
+.opsdx .go:hover { transform: translateY(-1px); }
+.opsdx .go:active { transform: translateY(1px); }
+/*
+ * A disabled button on a light surface is NOT translucent red: a pale pink
+ * field with white text reads worse than a plain grey outline and looks like a
+ * broken button rather than "not yet".
+ */
+.opsdx .go[disabled] {
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  transform: none;
+}
+.opsdx .back {
+  min-height: 54px;
+  padding: 0 var(--sp-4);
+  font: inherit;
+  color: var(--ink-3);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.opsdx .back:hover { color: var(--ink); border-color: var(--line-strong); }
+.opsdx .counter { font-size: var(--t-note); color: var(--ink-3); min-width: 11ch; }
+
+/* ── screen 3: verdict ─────────────────────────────────────────────────── */
+
+.opsdx .verdict { padding: var(--sp-6) 0 var(--sp-5); }
+.opsdx .verdict-line {
+  font-family: var(--face-display);
+  font-size: var(--t-h2);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--ink-2);
+  margin: 0;
+  text-wrap: balance;
+}
+.opsdx .amount {
+  display: block;
+  font-family: var(--face-display);
+  font-size: var(--t-figure);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  /*
+   * 🔴 THE NUMBER IS WHITE, NOT RED AND NOT GLOWING. A blazing figure is the visual
+   * language of course and crypto ads: it says "be afraid", while the task is the
+   * opposite — to show a calm, competent calculation. Weight and size already
+   * give all the emphasis needed; the alarm colour stays on the map, where it means
+   * a specific state level of a node.
+   */
+  color: var(--ink);
+  margin: var(--sp-3) 0;
+  animation: opsdx-rise var(--rise, 700ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.opsdx .verdict .hours { color: var(--ink); }
+.opsdx .fineprint {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--hair);
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  max-width: 46ch;
+}
+
+@keyframes opsdx-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* the promise above the symptom list: larger than a hint, quieter than a heading */
+.opsdx .promise {
+  font-size: var(--t-note);
+  line-height: 1.55;
+  color: var(--ink-2);
+  max-width: 46ch;
+  margin: calc(-1 * var(--sp-4)) 0 var(--sp-3);
+}
+
+/* the growth frame: the reason a founder reads to the end */
+.opsdx .growth {
+  margin-top: var(--sp-6);
+  padding: var(--sp-5);
+  background: var(--layer-2);
+  border-left: 2px solid var(--accent);
+}
+.opsdx .growth .btitle { margin-bottom: var(--sp-3); }
+.opsdx .growth p { margin: 0 0 var(--sp-3); color: var(--ink-2); max-width: 54ch; }
+.opsdx .growth p:last-child { margin-bottom: 0; }
+
+/*
+ * a mismatch in the answers: a question next to the number, not a wall instead of it.
+ *
+ * 🔴 A NOTE, NOT A SECTION: the earlier block with section spacing and a large
+ * heading took 568 px — two thirds of a phone screen — and read as the main
+ * finding of the page. Now the size and the rule match `.gap-note`: small, with
+ * a grey rule, the heading is a semibold line of the same size.
+ */
+.opsdx .gap {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--layer-2);
+  border-left: 2px solid var(--line-strong);
+  font-size: var(--t-note);
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+.opsdx .gap .gap-title { margin: 0 0 var(--sp-1); font-size: inherit; line-height: inherit; font-weight: 600; color: var(--ink); }
+.opsdx .gap p { margin: 0 0 var(--sp-2); }
+.opsdx .gap p:last-child { margin-bottom: 0; }
+/* the "fix it" exit is an inline link, not a separate button under the block */
+.opsdx .gap .gap-fix {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+/* the same finding on the scale screen — while the person is still looking at the answers */
+.opsdx .gap-note {
+  margin: var(--sp-4) 0 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 2px solid var(--line-strong);
+  background: var(--layer-2);
+  font-size: var(--t-note);
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 54ch;
+}
+/* "now consistent": the same note, a calm reveal without blinking and without a toast */
+.opsdx .gap-note.gap-ok {
+  color: var(--ink);
+  animation: gap-ok-in 240ms ease-out both;
+}
+@keyframes gap-ok-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* the same feedback next to the buttons when the note is at the top (`dockEcho`): people
+   usually edit the lower questions, and nobody saw "now consistent" above the top edge */
+.opsdx .dock-note {
+  max-width: 680px;
+  margin: 0 auto var(--sp-2);
+  font-size: var(--t-note);
+  line-height: 1.4;
+  color: var(--ink);
+  animation: gap-ok-in 240ms ease-out both;
+}
+
+/*
+ * RECIPIENT NOTE: "this is a calculation that was forwarded to you".
+ *
+ * 🔴 NOT A MISMATCH BLOCK: on the `.gap` class it wore that block's grey backdrop
+ * and read as "a question about the answers", and the "take it yourself" button
+ * inherited `.restart` and sat centred. Now — no backdrop, a thin accent
+ * rule on the left (red is a fraction of a percent of the block area), the button is
+ * an inline link in the text.
+ */
+.opsdx .received {
+  margin-top: var(--sp-5);
+  padding: var(--sp-1) 0 var(--sp-1) var(--sp-4);
+  border-left: 2px solid var(--accent);
+  font-size: var(--t-note);
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+.opsdx .received p { margin: 0; }
+.opsdx .received .received-go {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.opsdx .block { margin-top: var(--sp-7); }
+.opsdx .block > .note,
+.opsdx .bhead > .note { margin: 0 0 var(--sp-4); max-width: 42ch; }
+
+/* ── ledger: where the number comes from ───────────────────────────────── */
+
+.opsdx .ledger { border-top: 1px solid var(--hair); }
+
+/*
+ * The row container does NOT pretend to be a button: it has no pointer cursor and no
+ * hover highlight. Exactly one thing is clickable here — `.lrow-head` — and it
+ * covers the whole row (see the comment in `Breakdown.tsx`).
+ */
+.opsdx .lrow {
+  display: block;
+  width: 100%;
+  color: inherit;
+  border-bottom: 1px solid var(--hair);
+}
+
+.opsdx .lrow-head {
+  display: block;
+  width: 100%;
+  /* the row padding lives on the BUTTON: otherwise the container padding stays a dead
+     zone at the edges, and a miss at the edge again reads as "not clickable" */
+  padding: var(--sp-4) var(--sp-2);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: background 200ms ease;
+}
+.opsdx .lrow-head:hover { background: rgba(10, 10, 10, 0.03); }
+
+.opsdx .lrow-top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  width: 100%;
+}
+/* expand sign: a monospace box so that "+"/"−" do not shift the amount */
+.opsdx .lrow-cue {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  font-family: var(--face-num);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+.opsdx .lrow-absorbed { margin-top: 6px; }
+/* a row computed from the visitor's OWN numbers is marked — it shows what was refined */
+.opsdx .lrow.refined .lrow-t::after {
+  content: ' · ваши цифры';
+  font-size: var(--t-note);
+  font-weight: 400;
+  color: var(--calm);
+}
+
+.opsdx .precision {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-3);
+  background: var(--layer-2);
+  border-left: 1px solid var(--accent-line);
+  font-size: var(--t-note);
+  color: var(--ink-2);
+}
+
+.opsdx .refine-q { margin: 0 0 var(--sp-2); font-weight: 600; color: var(--ink); }
+.opsdx .refine { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.opsdx .refine .opt { min-height: 40px; font-size: 15px; }
+.opsdx .refine .opt.ghost { background: transparent; color: var(--ink-3); border-style: dashed; }
+.opsdx .lrow-t { flex: 1; font-size: var(--t-lead); font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
+.opsdx .lrow-sum {
+  font-family: var(--face-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--hurt);
+}
+.opsdx .lrow.absorbed { opacity: 0.62; }
+.opsdx .lrow.absorbed .lrow-sum { color: var(--ink-3); text-decoration: line-through; }
+
+.opsdx .formula {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  margin-top: var(--sp-2);
+  font-size: var(--t-note);
+  color: var(--ink-3);
+}
+.opsdx .f-val { font-family: var(--face-num); color: var(--ink); font-weight: 600; }
+.opsdx .f-op { color: var(--ink-3); opacity: 0.65; }
+.opsdx .why {
+  display: block;
+  /* the row padding moved to the button, so the expanded block keeps its own —
+     otherwise it stuck to the ledger edges */
+  margin: 0 var(--sp-2) var(--sp-4);
+  padding: var(--sp-3);
+  background: var(--layer-2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  font-size: var(--t-note);
+  color: var(--ink-2);
+  animation: opsdx-fade 260ms ease both;
+}
+@keyframes opsdx-fade {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── as-is / could-be switch ───────────────────────────────────────────── */
+
+.opsdx .switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--sp-4);
+  background: var(--layer-1);
+  border: 1px solid var(--hair);
+  border-radius: 0;
+}
+.opsdx .switch button {
+  flex: 1;
+  min-height: 44px;
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 650;
+  color: var(--ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  transition: color 300ms ease, background 300ms ease, box-shadow 300ms ease;
+}
+.opsdx .switch button.on {
+  color: var(--ink);
+  background: var(--layer-3);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── map ───────────────────────────────────────────────────────────────── */
+
+/*
+ * 🔴 ON A PHONE THE MAP SPANS THE FULL SCREEN WIDTH. Measured at 390 px: inside
+ * the content column a cell came out at 30×35 px — below the minimum tap target (44 px),
+ * and a miss onto a neighbouring cell read as "the map does not respond". Negative
+ * margins give the map back the 36 px that the page padding took.
+ */
+.opsdx .map {
+  position: relative;
+  margin: 0 calc(-1 * var(--sp-4));
+  /* on a narrow screen the map padding is given to the cells: every 8 px here is
+     a few percent of the tap target, and the rule holds the frame anyway */
+  padding: 2px;
+  background: var(--layer-1);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+.opsdx .map svg { width: 100%; height: auto; display: block; }
+.opsdx .map-cap {
+  margin: var(--sp-2) var(--sp-1) 0;
+  font-size: var(--t-note);
+  color: var(--ink-3);
+}
+
+/* ── zones: a group reads as an area, not as a random triple of cells ──── */
+
+.opsdx .zone polygon {
+  fill: rgba(10, 10, 10, 0.022);
+  stroke: var(--hair);
+  stroke-width: 0.8;
+  transition: fill var(--sw, 1200ms) ease, stroke var(--sw, 1200ms) ease;
+}
+.opsdx .zone.touched polygon { fill: rgba(179, 90, 42, 0.045); stroke: rgba(179, 90, 42, 0.22); }
+/*
+ * 🔴 THE ZONE LABEL SIZE COMES FROM A MEASUREMENT ON A PHONE, not "by eye in a mock-up".
+ * At 9 viewBox units on a 390 px screen the label came out at 7.3 px — half the
+ * product minimum (13 px, an accessibility requirement). The units here are
+ * not pixels: the map scales, so the size is chosen to give at least the minimum on
+ * the narrowest screen. The line width is guarded by a lock in
+ * `honeycomb.test.ts` — otherwise the label would stick out past the map edge.
+ */
+.opsdx .zone-cap {
+  font-family: var(--face-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--ink-3);
+  /* a stroke in the canvas colour instead of a plate: the label passes over the links
+     and stays readable without hiding a rectangle underneath */
+  stroke: var(--layer-1);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+/* the hovered/selected zone is slightly denser: it shows which group is meant */
+.opsdx .zone.active polygon { fill: rgba(10, 10, 10, 0.05); stroke: var(--line); }
+.opsdx .zone.touched .zone-cap { fill: var(--ink-2); }
+
+/* zone list under the map: permanent area names in plain text, where the size is
+   honest on any screen (on the map only the active zone shows its label) */
+.opsdx .zone-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  list-style: none;
+  margin: var(--sp-3) var(--sp-1) 0;
+  padding: 0;
+  font-size: var(--t-note);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.opsdx .zone-legend li.touched { color: var(--ink-2); font-weight: 600; }
+
+/* ── cell: the ring carries the state, the body is the surface for the icon ─ */
+
+.opsdx .hx { cursor: pointer; }
+.opsdx .hx-ring,
+.opsdx .hx-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: fill var(--sw, 1200ms) ease, stroke var(--sw, 1200ms) ease, stroke-width var(--sw, 1200ms) ease,
+    transform 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.opsdx .hx-ring { fill: var(--line); stroke: none; }
+.opsdx .hx-body { fill: var(--layer-1); stroke: none; }
+.opsdx .hx-ic path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke var(--sw, 1200ms) ease;
+}
+.opsdx .hx text { font-size: 10px; font-weight: 700; }
+
+/*
+ * 🔴 NO RECTANGULAR FOCUS FRAME ON A CELL. Tapping a cell focuses it, and the
+ * browser drew its default `outline: auto` — a black rectangle with rounded
+ * corners around the group's bounding box, over neighbouring cells (seen on an
+ * iPhone in an in-app browser; in Chromium with touch emulation — on all 18 cells).
+ * The general rule `.opsdx :focus-visible` does not fit here either: it draws the
+ * same rectangle, only from the keyboard. Keyboard focus is shown by the
+ * `.hx-focus` outline, which follows the cell shape.
+ */
+.opsdx .hx,
+.opsdx .hx:focus,
+.opsdx .hx:focus-visible {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.opsdx .hx-focus {
+  fill: none;
+  stroke: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.opsdx .hx:focus-visible .hx-focus { stroke: var(--ink); }
+
+/*
+ * The level is read through three channels: ring colour, body density and a glyph.
+ *
+ * 🔴 THE CELL BODY IS OPAQUE. Measured on the live map: a translucent fill
+ * over a solid ring gave a flat red disc in which neither the zone icon nor the
+ * level glyph was visible — three channels collapsed into one colour.
+ * The tints are pre-mixed with the canvas, so the stroke stays in contrast on them.
+ */
+.opsdx .hx.pain-1 .hx-ring { fill: var(--touch); }
+.opsdx .hx.pain-1 .hx-body { fill: #f4f2ed; }
+.opsdx .hx.pain-1 .hx-ic path { stroke: var(--ink-2); }
+.opsdx .hx.pain-2 .hx-ring { fill: var(--hurt); }
+.opsdx .hx.pain-2 .hx-body { fill: #f9ede5; }
+.opsdx .hx.pain-2 .hx-ic path { stroke: var(--hurt); }
+.opsdx .hx.pain-3 .hx-ring { fill: var(--stop); }
+.opsdx .hx.pain-3 .hx-body { fill: #fbeaea; }
+.opsdx .hx.pain-3 .hx-ic path { stroke: var(--stop); stroke-width: 2; }
+.opsdx .hx.healthy .hx-ring { fill: var(--calm); }
+.opsdx .hx.healthy .hx-body { fill: #f2f2f0; }
+
+/* touch feedback: the body moves forward, the ring more strongly (as on the ops map) */
+.opsdx .hx:hover .hx-body { transform: scale(1.1); }
+.opsdx .hx:hover .hx-ring { transform: scale(1.14); }
+.opsdx .hx:active .hx-body { transform: scale(1.02); transition-duration: 110ms; }
+
+.opsdx .hx.sel .hx-ring { fill: var(--accent); transform: scale(1.1); }
+.opsdx .hx.sel .hx-body { fill: #fdeeef; }
+
+/*
+ * SECOND FRAME: it shows WHAT changes. Earlier "as it could be" removed all the
+ * differences — eighteen identical cells, and the frame read as "everything is removed".
+ * Now the areas that change are shown in the settled tone at full brightness,
+ * and those already fine recede: the comparison is with the
+ * first frame, not within the second.
+ */
+.opsdx .hx.mend .hx-ring { fill: var(--mend); }
+.opsdx .hx.mend .hx-body { fill: var(--mend-wash); }
+.opsdx .hx.mend .hx-ic path { stroke: var(--mend); }
+.opsdx .map svg.mending .hx { opacity: 0.34; transition: opacity 220ms ease; }
+.opsdx .map svg.mending .hx.mend { opacity: 1; }
+.opsdx .chip.mend .glyph { font-weight: 700; }
+
+/* branch focus: the map dims, only what is linked to the selected node stays lit */
+.opsdx .map svg.focused .hx { opacity: 0.24; transition: opacity 220ms ease; }
+.opsdx .map svg.focused .hx.on { opacity: 1; }
+.opsdx .map svg.focused .zone polygon { opacity: 0.5; }
+
+/* the light-up animation sits on the INNER group: `animation: both` would override the
+   branch dimming if it were on the cell itself (see the comment in HoneycombTree.tsx) */
+.opsdx .hx-in.cascade { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.opsdx .hx-in.cascade.lit {
+  animation: opsdx-ignite var(--ignite, 420ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes opsdx-ignite {
+  from { opacity: 0; transform: scale(0.82); }
+  55% { opacity: 1; transform: scale(1.1); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.opsdx .edge {
+  /* cold links are almost off: there are 30+ of them, and at the old brightness the map
+     read as a web in which neither zones nor the cascade were visible */
+  stroke: rgba(10, 10, 10, 0.03);
+  stroke-width: 1;
+  transition: stroke var(--sw, 1200ms) ease, stroke-width var(--sw, 1200ms) ease;
+}
+.opsdx .edge.hot {
+  stroke: rgba(179, 90, 42, 0.45);
+  stroke-width: 1.2;
+  filter: none;
+}
+/*
+ * A BRANCH link is shown only on click — the same decision as on the platform's
+ * operations map: thirty permanent lines read as a web in which neither zones
+ * nor the cascade are visible. The dash tells "this link is selected now" apart
+ * from "both ends are lit" (solid warm).
+ */
+.opsdx .edge.on {
+  stroke: var(--accent-line);
+  stroke-width: 1.7;
+  stroke-dasharray: 6 5;
+  animation: opsdx-flow 1.4s linear infinite;
+}
+@keyframes opsdx-flow {
+  to { stroke-dashoffset: -11; }
+}
+.opsdx .core polygon { fill: var(--layer-1); stroke: var(--line-strong); stroke-width: 1.5; }
+.opsdx .core text { font-size: 11px; fill: var(--ink-3); }
+
+/* node chips: names in a large size and proper tap targets */
+.opsdx .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+/* key to the map glyphs: without it ◆ ▲ ▫ · read as decoration */
+.opsdx .chips-key {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin-bottom: var(--sp-1);
+  font-size: var(--t-note);
+  color: var(--ink-3);
+}
+.opsdx .key-item { display: inline-flex; align-items: center; gap: 6px; }
+.opsdx .key-item .glyph { font-size: 15px; line-height: 1; }
+.opsdx .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 42px;
+  padding: 0 var(--sp-3);
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink-2);
+  background: var(--layer-1);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+.opsdx .chip:hover { color: var(--ink); }
+.opsdx .chip.on { color: var(--ink); background: var(--layer-3); border-color: var(--accent-line); }
+.opsdx .chip .glyph { font-size: 15px; line-height: 1; }
+
+/* node panel: a raised surface, no coloured stripe on the left */
+.opsdx .sheet {
+  margin-top: var(--sp-4);
+  padding: var(--sp-4);
+  background: var(--layer-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+  animation: opsdx-fade 300ms ease both;
+}
+.opsdx .sheet h4 {
+  margin: 0 0 var(--sp-1);
+  font-family: var(--face-display);
+  font-size: var(--t-h3);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.opsdx .sheet .state { font-size: var(--t-note); color: var(--ink-3); margin: 0 0 var(--sp-3); }
+.opsdx .sheet p { margin: 0 0 var(--sp-2); color: var(--ink-2); }
+.opsdx .sheet p:last-child { margin-bottom: 0; }
+
+/* ── first steps ───────────────────────────────────────────────────────── */
+
+.opsdx .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.opsdx .steps li {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-4) 0;
+  border-bottom: 1px solid var(--hair);
+}
+.opsdx .steps li:first-child { border-top: 1px solid var(--hair); }
+.opsdx .sn {
+  flex: none;
+  width: 30px;
+  font-family: var(--face-num);
+  font-size: var(--t-note);
+  color: var(--accent);
+  padding-top: 4px;
+}
+.opsdx .steps b { display: block; font-size: var(--t-lead); font-weight: 650; letter-spacing: -0.01em; }
+.opsdx .steps span { display: block; margin-top: 2px; font-size: var(--t-note); color: var(--ink-3); }
+/* the first concrete action: set off by a rule on the left so that it reads as
+   a separate assignment, not as a continuation of the step description */
+.opsdx .smove {
+  margin-top: var(--sp-3) !important;
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--accent);
+  color: var(--ink-2) !important;
+  max-width: 54ch;
+}
+
+/* ── final block ───────────────────────────────────────────────────────── */
+
+/*
+ * The final block is GRAPHITE with a thin red border, not a red slab. With a red
+ * fill the block competed with its own button: two red fields in a row and nowhere
+ * for the eye to rest. There is exactly one red thing here — the button itself.
+ */
+.opsdx .close {
+  margin-top: var(--sp-7);
+  padding: var(--sp-6) var(--sp-5);
+  background: var(--layer-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+.opsdx .close .btitle { margin-bottom: var(--sp-3); }
+.opsdx .close p { color: var(--ink-2); margin: 0 0 var(--sp-5); }
+.opsdx .cta {
+  display: block;
+  min-height: 54px;
+  line-height: 54px;
+  text-align: center;
+  text-decoration: none;
+  font-size: var(--t-lead);
+  font-weight: 500;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: var(--r-md);
+  box-shadow: none;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.opsdx .cta:hover { transform: translateY(-1px); }
+
+/*
+ * The author's channel is a secondary action: an outline button in the text colour,
+ * no red. There is exactly one red thing on screen — the primary button above it.
+ */
+.opsdx .channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3) var(--sp-4);
+  margin: var(--sp-5) 0 0;
+  font-size: var(--t-note);
+  color: var(--ink-2);
+  text-align: center;
+}
+.opsdx .channel-link {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 42px;
+  padding: 0 var(--sp-4);
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  white-space: nowrap;
+}
+.opsdx .channel-link:hover { border-color: var(--line-strong); }
+
+.opsdx .restart {
+  display: block;
+  margin: var(--sp-5) auto 0;
+  padding: var(--sp-2) var(--sp-4);
+  font: inherit;
+  font-size: var(--t-note);
+  color: var(--ink-3);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.opsdx .restart:hover { color: var(--ink); }
+/* three ways to edit, in one row: on a phone they wrap by themselves */
+.opsdx .edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2) var(--sp-5);
+  margin-top: var(--sp-5);
+}
+.opsdx .edit-row .restart { margin: 0; }
+
+/* ── keyboard focus: visible on dark ───────────────────────────────────── */
+
+.opsdx :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+
+/* ── desktop ───────────────────────────────────────────────────────────── */
+
+/* ── desktop ───────────────────────────────────────────────────────────────
+ *
+ * Not "the same column, just centred". On a wide screen the page must
+ * use the width: symptoms go in two columns, and on the result screen the
+ * breakdown and the map stand side by side — the eye does not have to scroll between
+ * the number and the diagram that the number describes.
+ */
+
+@media (min-width: 720px) {
+  .opsdx .stage { padding-bottom: 160px; }
+  .opsdx .row { font-size: 21px; min-height: 74px; }
+  /* on a roomy screen the column is enough for the map: the margins come back */
+  .opsdx .map { margin: 0; padding: var(--sp-2); }
+}
+
+@media (min-width: 1040px) {
+  .opsdx .stage,
+  .opsdx .topbar { max-width: 1120px; }
+  .opsdx .stage { padding: 0 var(--sp-6) 160px; }
+
+  /* symptoms: two columns separated by a hairline */
+  .opsdx .rows {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--sp-6);
+    border-top: 0;
+  }
+  .opsdx .rows li { border-top: 1px solid var(--hair); border-bottom: 0; }
+
+  /* verdict: the number on the left, the caveat on the right — the sentence does not stretch across the full width */
+  .opsdx .verdict {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--sp-6);
+    padding-top: var(--sp-7);
+  }
+  .opsdx .verdict-line { grid-column: 1; }
+  .opsdx .fineprint { grid-column: 2; margin: 0; border-top: 0; padding-top: 0; }
+
+  /* result: breakdown and map side by side */
+  .opsdx .result-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--sp-6);
+    align-items: start;
+  }
+  .opsdx .result-grid > .block { margin-top: var(--sp-6); }
+
+  /* the map is sticky in its column: the breakdown scrolls, the diagram stays in view */
+  .opsdx .result-grid .map-col { position: sticky; top: var(--sp-5); }
+
+  /* steps in three columns, as three directions rather than a list */
+  .opsdx .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-5); }
+  .opsdx .steps li { border-top: 1px solid var(--hair); border-bottom: 0; padding-top: var(--sp-4); }
+  .opsdx .steps li:first-child { border-top: 1px solid var(--hair); }
+
+  .opsdx .close { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--sp-6); align-items: center; }
+  .opsdx .close .btitle { grid-column: 1; margin-bottom: var(--sp-2); }
+  .opsdx .close p { grid-column: 1; margin: 0; }
+  .opsdx .close .cta { grid-column: 2; grid-row: 1 / span 2; }
+
+  /* the bottom bar does not span the full screen width: the action lives in the content column */
+  .opsdx .dock-in { max-width: 1120px; }
+  .opsdx .dock-in.stacked { flex-direction: row; align-items: center; justify-content: flex-end; }
+  .opsdx .dock-in.stacked .counter { text-align: right; min-width: 0; flex: 1; }
+  .opsdx .dock-in .go { flex: none; min-width: 280px; }
+}
+
+/* ── motion disabled by the user ───────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .opsdx .hx-in.cascade,
+  .opsdx .hx-in.cascade.lit,
+  .opsdx .edge.on,
+  .opsdx .amount,
+  .opsdx .gap-note.gap-ok,
+  .opsdx .why,
+  .opsdx .sheet {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .opsdx .hx-ring,
+  .opsdx .hx-body,
+  .opsdx .hx-ic path,
+  .opsdx .zone polygon,
+  .opsdx .edge,
+  .opsdx .go,
+  .opsdx .cta { transition: none !important; }
+  /* the press feedback stays but is instant: without it, it is unclear whether the tap worked */
+  .opsdx .hx:hover .hx-body,
+  .opsdx .hx:hover .hx-ring { transform: none !important; }
+}

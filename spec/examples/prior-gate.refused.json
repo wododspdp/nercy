@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "class": "clinic",
+  "real": 2,
+  "synthetic": 3,
+  "counted": 2,
+  "need": 3,
+  "syntheticUsed": false,
+  "why": "class \"clinic\": 2 real cases out of 3 required; 3 synthetic cases are not counted - prior not applied"
+}

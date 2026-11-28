@@ -1,0 +1,1378 @@
+[
+ [
+  {
+   "id": 7001,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "21-10-2026 15:00",
+   "end_date": "25-10-2026 15:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50000,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7002,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "27-10-2026 23:00",
+   "end_date": "29-10-2026 1:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50001,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7003,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "15-10-2026 5:00",
+   "end_date": "17-10-2026 10:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50002,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7004,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "28-10-2026 2:00",
+   "end_date": "31-10-2026 2:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50003,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7005,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "18-10-2026 18:00",
+   "end_date": "21-10-2026 19:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50004,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7006,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "24-10-2026 13:00",
+   "end_date": "26-10-2026 17:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50005,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7007,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "29-10-2026 5:00",
+   "end_date": "03-11-2026 8:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50006,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7008,
+   "state": "Отмена",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "18-10-2026 4:00",
+   "end_date": "21-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50007,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7009,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "31-02-2026 10:00",
+   "end_date": "23-10-2026 14:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50008,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7010,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "11-10-2026 11:00",
+   "end_date": "01-10-2026 8:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50009,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7011,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": "yes",
+   "start_date": "27-10-2026 1:00",
+   "end_date": "31-10-2026 3:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50010,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7012,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "2026-10-03T12:00:00+04:00",
+   "end_date": "2026-10-05T12:30:00+04:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50011,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7013,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "02-10-2026 22:00",
+   "end_date": "07-10-2026 0:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50012,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7014,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "02-10-2026 13:00",
+   "end_date": "04-10-2026 16:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50013,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7015,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "15-10-2026 20:00",
+   "end_date": "17-10-2026 21:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50014,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7016,
+   "state": "Отказ клиента",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "07-10-2026 3:00",
+   "end_date": "09-10-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50015,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7017,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "21-10-2026 4:00",
+   "end_date": "26-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50016,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7018,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "18-10-2026 13:00",
+   "end_date": "23-10-2026 17:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50017,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7019,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "20-10-2026 16:00",
+   "end_date": "24-10-2026 16:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50018,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7020,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "20-10-2026 0:00",
+   "end_date": "25-10-2026 0:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50019,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7021,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "22-10-2026 11:00",
+   "end_date": "24-10-2026 15:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50020,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7022,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "28-10-2026 22:00",
+   "end_date": "02-11-2026 22:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50021,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7023,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "24-10-2026 2:00",
+   "end_date": "26-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50022,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7024,
+   "state": "Отказ клиента",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "25-10-2026 2:00",
+   "end_date": "26-10-2026 5:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50023,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7025,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "26-10-2026 14:00",
+   "end_date": "30-10-2026 14:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50024,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7026,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "21-10-2026 15:00",
+   "end_date": "25-10-2026 19:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50025,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7027,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "15-10-2026 3:00",
+   "end_date": "19-10-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50026,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7028,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "05-10-2026 18:00",
+   "end_date": "08-10-2026 20:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50027,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7029,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "12-10-2026 4:00",
+   "end_date": "14-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50028,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7030,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "12-10-2026 3:00",
+   "end_date": "17-10-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50029,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  }
+ ],
+ [
+  {
+   "id": 7030,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "12-10-2026 3:00",
+   "end_date": "17-10-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50029,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7031,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "27-10-2026 6:00",
+   "end_date": "29-10-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50030,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7032,
+   "state": "Отмена",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "16-10-2026 2:00",
+   "end_date": "18-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50031,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7033,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "17-10-2026 19:00",
+   "end_date": "20-10-2026 19:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 3,
+   "total": 300,
+   "responsible_id": 11,
+   "client_id": 50032,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7034,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "20-10-2026 16:00",
+   "end_date": "22-10-2026 19:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50033,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7035,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "16-10-2026 16:00",
+   "end_date": "20-10-2026 20:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50034,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7036,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "28-10-2026 3:00",
+   "end_date": "01-11-2026 5:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50035,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7037,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "05-10-2026 17:00",
+   "end_date": "06-10-2026 20:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50036,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7038,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "27-10-2026 7:00",
+   "end_date": "01-11-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50037,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7039,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "28-10-2026 5:00",
+   "end_date": "02-11-2026 7:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50038,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7040,
+   "state": "Отмена",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "07-10-2026 6:00",
+   "end_date": "11-10-2026 11:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 4,
+   "total": 400,
+   "responsible_id": 11,
+   "client_id": 50039,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7041,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "20-10-2026 14:00",
+   "end_date": "22-10-2026 14:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50040,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7042,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "05-10-2026 18:00",
+   "end_date": "07-10-2026 20:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50041,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7043,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "26-10-2026 6:00",
+   "end_date": "27-10-2026 6:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S1",
+   "car": {
+    "id": 901,
+    "number": "XX-001-XX",
+    "code": "S1"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50042,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7044,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "28-10-2026 4:00",
+   "end_date": "29-10-2026 8:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S2",
+   "car": {
+    "id": 902,
+    "number": "XX-002-XX",
+    "code": "S2"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50043,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7045,
+   "state": "Отъездила",
+   "active": false,
+   "in_rent": false,
+   "ride": true,
+   "start_date": "20-10-2026 23:00",
+   "end_date": "22-10-2026 3:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S3",
+   "car": {
+    "id": 903,
+    "number": "XX-003-XX",
+    "code": "S3"
+   },
+   "deposit": 300,
+   "days": 1,
+   "total": 100,
+   "responsible_id": 11,
+   "client_id": 50044,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7046,
+   "state": "Активная",
+   "active": true,
+   "in_rent": true,
+   "ride": false,
+   "start_date": "03-10-2026 23:00",
+   "end_date": "06-10-2026 1:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S4",
+   "car": {
+    "id": 904,
+    "number": "XX-004-XX",
+    "code": "S4"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50045,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7047,
+   "state": "Подтверждена",
+   "active": true,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "09-10-2026 4:00",
+   "end_date": "14-10-2026 5:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S5",
+   "car": {
+    "id": 905,
+    "number": "XX-005-XX",
+    "code": "S5"
+   },
+   "deposit": 300,
+   "days": 5,
+   "total": 500,
+   "responsible_id": 11,
+   "client_id": 50046,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  },
+  {
+   "id": 7048,
+   "state": "Отказ клиента",
+   "active": false,
+   "in_rent": false,
+   "ride": false,
+   "start_date": "24-10-2026 0:00",
+   "end_date": "26-10-2026 0:00",
+   "location_start": "Офис",
+   "location_end": "Аэропорт",
+   "car_name": "Синтетика Седан",
+   "car_code": "S6",
+   "car": {
+    "id": 906,
+    "number": "XX-006-XX",
+    "code": "S6"
+   },
+   "deposit": 300,
+   "days": 2,
+   "total": 200,
+   "responsible_id": 11,
+   "client_id": 50047,
+   "first_name": "Тест",
+   "last_name": "Тестов",
+   "client": {
+    "phone": "+000000000"
+   }
+  }
+ ]
+]

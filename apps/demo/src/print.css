@@ -1,0 +1,241 @@
+/*
+ * PAID TIER, PDF BUTTON AND THE PRINT VERSION OF THE RESULT SCREEN.
+ *
+ * The PDF with the map is produced right in the browser.
+ * There is no generator here — only print rules: the browser's "Save as PDF"
+ * turns the screen into a sheet. A separate file, so that print can be read as a whole
+ * and does not dissolve in a thousand lines of screen styles.
+ */
+
+/* ── screen ─────────────────────────────────────────────────────────────── */
+
+/* paid tier line: under the review button, with a hairline, no fill —
+   there is one red thing on the page, and it is the review button */
+.opsdx .close .offer {
+  margin: var(--sp-5) 0 0;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--hair);
+  font-size: var(--t-note);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.opsdx .close .offer b { color: var(--ink); font-weight: 600; }
+.opsdx .close .offer a { color: var(--ink); text-underline-offset: 3px; }
+@media (min-width: 1040px) {
+  /* on desktop the block is a grid with a row gap: its own margin on top of that would
+     give a double gap above the line (measured at 1280 px) */
+  .opsdx .close .offer { grid-column: 1 / -1; margin-top: 0; }
+}
+
+/* article link: without its own colour it took the browser default (under a dark scheme —
+   rgb(158,158,255), ≈2,3:1 on white); now it matches the link in the offer line */
+.opsdx .article-link {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.opsdx .article-link:hover { text-decoration-thickness: 2px; }
+
+/* SCREEN TAIL: "save as PDF" and "share" are two identical secondary
+   buttons in one row, a hint under each. On a phone the columns stack,
+   the buttons go full width: a wrap without a ragged edge. */
+.opsdx .tail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  margin-top: var(--sp-6);
+}
+@media (min-width: 640px) {
+  /* columns as wide as the hint, not half the screen: otherwise the share button
+     drifted to the middle of the page and the row read as two different lines */
+  .opsdx .tail { grid-template-columns: repeat(2, minmax(0, 34ch)); gap: var(--sp-6); }
+}
+.opsdx .tail .note { margin: var(--sp-2) 0 0; max-width: 46ch; }
+/* an empty status is not hidden (display:none silences the live region for a screen reader),
+   it just takes no space */
+.opsdx .tail .share-status:empty { margin: 0; }
+.opsdx .pdf-go,
+.opsdx .share .opt {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--sp-5);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--layer-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .opsdx .pdf-go,
+  .opsdx .share .opt { width: auto; }
+}
+.opsdx .pdf-go:hover,
+.opsdx .share .opt:hover { background: var(--layer-3); }
+
+/* manual copy field: light, like the other fields on the page */
+.opsdx .share-url {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  color: var(--ink);
+  background: var(--layer-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+}
+
+/* the caption with the address exists only on paper */
+.opsdx .print-only { display: none; }
+
+/* ── print ──────────────────────────────────────────────────────────────── */
+
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+
+  html,
+  body,
+  .opsdx {
+    background: #fff !important;
+  }
+  /* the map speaks through the level colours: without this the browser prints it grey */
+  .opsdx {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    overflow: visible !important;
+  }
+
+  /* 🔴 NOTHING CLICKABLE STAYS ON PAPER: a button in a PDF is a fake.
+     The bottom bar, the progress, the mode switch, answer editing, the review
+     button and the PDF button itself are removed; the offer text stays.
+     So is the author's channel line: it is a link button, it cannot be
+     clicked on a sheet, and the review address is printed as a line anyway. */
+  .opsdx .dock,
+  .opsdx .grain,
+  .opsdx .progress,
+  .opsdx .switch,
+  .opsdx .edit-row,
+  .opsdx .restart,
+  .opsdx .gap-fix,
+  .opsdx .cta,
+  .opsdx .lrow-cue,
+  .opsdx .refine,
+  .opsdx .refine-q,
+  .opsdx .tail,
+  .opsdx .pdf,
+  .opsdx .share,
+  .opsdx .channel,
+  .opsdx .no-print {
+    display: none !important;
+  }
+  .opsdx .print-only { display: block !important; }
+
+  /* 🔴 LINKS ON PAPER GET THEIR ADDRESS. The "what the map includes" link and the article
+     title cannot be clicked on a sheet; without an address next to them it is text leading
+     nowhere. Only these two links: the others either need no address or already have it
+     printed as a line (`print-contact`). */
+  .opsdx .offer a[href]::after,
+  .opsdx .article-link[href]::after {
+    content: " — " attr(href);
+    font-weight: 400;
+    color: var(--ink-2);
+    /* the address breaks only if it does not fit on a line as a whole: `break-all`
+       cut «ht|tps://» in the middle of a free line (measured in the PDF) */
+    overflow-wrap: anywhere;
+  }
+
+  /* sheet header: the date and the answers — above the verdict, small */
+  .opsdx .print-head {
+    margin: 0 0 var(--sp-4);
+    padding-bottom: var(--sp-2);
+    border-bottom: 1px solid var(--hair);
+    font-size: var(--t-note);
+    color: var(--ink-2);
+  }
+  /* where to take the sheet: in place of the hidden review button */
+  .opsdx .close .print-contact {
+    margin: var(--sp-3) 0 0;
+    font-size: var(--t-body);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .opsdx .stage,
+  .opsdx .topbar {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  /* breakdown and map one under the other: they do not fit side by side in an A4 column;
+     a sticky column makes no sense on paper and breaks pagination */
+  .opsdx .result-grid { display: block !important; }
+  .opsdx .result-grid .map-col { position: static !important; }
+  .opsdx .block,
+  .opsdx .close { margin-top: var(--sp-5) !important; }
+  /* the map starts its own sheet: measured in print — the map heading
+     stayed at the bottom of the breakdown sheet while the cells moved to the next one */
+  .opsdx .map-col { break-before: page; page-break-before: always; }
+  /* without the button the grid of the review block left an empty column and a stray piece of border */
+  .opsdx .close { display: block !important; }
+
+  /* 🔴 CELLS ARE NOT CUT ACROSS PAGES: the map is a single picture, half of it
+     on two sheets does not read as a map. The same goes for a breakdown row, a step and
+     every self-contained block. */
+  .opsdx .map,
+  .opsdx .verdict,
+  .opsdx .growth,
+  .opsdx .gap,
+  .opsdx .lrow,
+  .opsdx .steps li,
+  .opsdx .close,
+  .opsdx .article {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .opsdx .btitle { break-after: avoid; page-break-after: avoid; }
+  /* 🔴 A HEADING DOES NOT STAY AT THE BOTTOM OF A SHEET WITHOUT ITS CONTENT. Measured in print:
+     the breakdown heading was the last line of page 1, the table was on page 2.
+     `break-after: avoid` on the heading and on each intro line separately was
+     NOT honoured by Chromium (measured: it broke the intro line itself in the middle),
+     so the heading with the intro lines is grouped in `bhead` and kept as one piece,
+     and a break after it is forbidden: the sheet moves the block as a whole. */
+  .opsdx .bhead {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .opsdx .map {
+    max-width: 150mm;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+  }
+  .opsdx .close { box-shadow: none !important; }
+
+  /* everything that animates in on screen stands in its final frame on paper:
+     the sheet is captured at print time, and an unfinished cascade would give pale cells */
+  .opsdx .amount,
+  .opsdx .hx-in.cascade,
+  .opsdx .hx-in.cascade.lit,
+  .opsdx .edge.on,
+  .opsdx .why,
+  .opsdx .sheet {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  .opsdx .print-source {
+    margin-top: var(--sp-5);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--hair);
+    font-size: var(--t-note);
+    color: var(--ink-3);
+    text-align: left;
+  }
+}

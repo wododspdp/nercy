@@ -1,0 +1,118 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "labelled-numbers",
+    "title": "Synthetic repair shop: how every number is labelled",
+    "createdAt": "2026-11-28T00:00:00Z",
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 2,
+      "cv": 1.2,
+      "route": "intake"
+    },
+    "stations": [
+      {
+        "id": "intake",
+        "label": "Front desk takes the order",
+        "serviceMean": 0.15,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [{ "to": "repair", "prob": 1 }]
+      },
+      {
+        "id": "repair",
+        "label": "Repair",
+        "serviceMean": 0.5,
+        "serviceCv": 1,
+        "servers": 2,
+        "out": [{ "to": "SINK", "prob": 1 }]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": { "kind": "point", "value": 2 },
+      "source": "log",
+      "sources": [{ "kind": "log", "note": "ops import of the order export, data/events.csv" }],
+      "status": "confirmed",
+      "confidence": "confirmed",
+      "claimType": "seen_in_data"
+    },
+    "source.cv": {
+      "value": { "kind": "point", "value": 1.2 },
+      "source": "log",
+      "sources": [{ "kind": "system", "note": "CRM order list, counted by hour" }],
+      "status": "confirmed",
+      "confidence": "draft",
+      "claimType": "seen_in_data"
+    },
+    "intake.serviceMean": {
+      "value": { "kind": "range", "min": 0.1, "likely": 0.15, "max": 0.25 },
+      "source": "interview",
+      "sources": [{ "kind": "interview", "role": "front desk", "date": "2026-11-28", "note": "about ten minutes, a quarter of an hour when the customer argues" }],
+      "status": "assumed",
+      "confidence": "draft",
+      "claimType": "said"
+    },
+    "intake.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Does taking an order sometimes take several times longer than usual? How often?",
+      "askWhom": "front desk"
+    },
+    "intake.servers": {
+      "value": { "kind": "point", "value": 1 },
+      "source": "document",
+      "sources": [{ "kind": "document", "note": "shift rota" }],
+      "status": "confirmed",
+      "confidence": "draft",
+      "claimType": "document"
+    },
+    "repair.serviceMean": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "How long does the repair itself take for one order, from picking it up to putting it on the shelf?",
+      "askWhom": "workshop lead"
+    },
+    "repair.serviceCv": {
+      "value": null,
+      "source": "unset",
+      "status": "gap",
+      "confidence": "draft",
+      "question": "Are some repairs much longer than the rest? Which ones?",
+      "askWhom": "workshop lead"
+    },
+    "repair.servers": {
+      "value": { "kind": "point", "value": 2 },
+      "source": "interview",
+      "sources": [{ "kind": "interview", "role": "owner", "date": "2026-11-28" }],
+      "status": "assumed",
+      "confidence": "draft",
+      "claimType": "said"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "placeholders",
+      "text": "intake.serviceCv, repair.serviceMean and repair.serviceCv are engine placeholders, not facts: the engine needs a number, the label says gap. Replace them when the answers come.",
+      "paths": ["intake.serviceCv", "repair.serviceMean", "repair.serviceCv"],
+      "origin": "agent"
+    },
+    {
+      "id": "hours",
+      "text": "The owner did not name working hours: no staffing, so the steps work around the clock.",
+      "origin": "agent"
+    }
+  ]
+}

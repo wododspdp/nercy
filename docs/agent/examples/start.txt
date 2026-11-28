@@ -1,0 +1,5 @@
+Рабочая папка создана: founder-ws
+  nercy.json, model.json (заготовка: один приход, один шаг, все числа «не задано»), sources.md, journal.md, data/, out/
+Дальше: ops next founder-ws — что спросить у основателя первым.
+ops start: в «founder-ws» уже есть рабочая папка (nercy.json, model.json, sources.md, journal.md) — ops start ничего не перезаписывает (продолжайте в ней: ops next founder-ws; новую — в другом каталоге)
+(код выхода 1)

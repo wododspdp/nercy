@@ -1,0 +1,20 @@
+{
+  "kind": "ops-search-gate",
+  "version": 1,
+  "note": "U3-П7 (этап 10): гейт рекомендаций ops search. Рекомендация — только если модель прошла backtest И доля измеренных вводных (взвешенно по влиянию на вывод) не ниже minMeasuredShare. Иначе варианты — гипотезы. Поменять порог — правкой этого файла (или --gate-config свой.json); порог печатается в выводе.",
+  "minMeasuredShare": 0.7,
+  "backtest": {
+    "minScore": 0.8,
+    "minRows": 3,
+    "requireHoldout": true
+  },
+  "influenceRel": 0.25,
+  "influenceR": 10,
+  "screenR": 10,
+  "maxFullCombos": 64,
+  "finalists": 3,
+  "eventBudget": {
+    "screen": 150000000,
+    "influence": 60000000
+  }
+}

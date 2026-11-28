@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-architect.local/contract/inventory.schema.json",
+  "title": "Вход модуля «Запасы» (П7): ops inventory <файл>",
+  "description": "Один товар, дискретное время (период = день/неделя). Порядок в периоде: приход → списание по сроку → спрос (FIFO) → пересмотр и заказ; заказ в конце t со сроком L приходит в начале t+1+L. Смысловые проверки (warmup < periods, S > s, сумма probs = 1, лимит periods×replications) — в parseInventory (apps/web/src/logic/inventory-sim.ts). Не заданные необязательные поля — допущения «условно» в warnings конверта.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "version", "periods", "demand", "leadTime", "policy", "shortage"],
+  "properties": {
+    "kind": { "const": "ops-architect/inventory" },
+    "version": { "const": 1 },
+    "periods": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "длина прогона, периодов (включая разгон)" },
+    "warmup": { "type": "integer", "minimum": 0, "description": "периоды разгона — не учитываются; по умолчанию 0" },
+    "replications": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "повторы; по умолчанию 10" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "сид; по умолчанию 1. Тот же вход + сид → бит-в-бит" },
+    "demand": { "$ref": "#/$defs/demand" },
+    "leadTime": { "$ref": "#/$defs/leadTime" },
+    "policy": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "s", "S"],
+          "description": "(s,S): позиция ≤ s → заказ до S",
+          "properties": { "kind": { "const": "sS" }, "s": { "type": "integer" }, "S": { "type": "integer", "minimum": 0 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "reorderPoint", "orderQty"],
+          "description": "(R,Q): позиция ≤ R → заказ k·Q (минимальное k, чтобы позиция стала > R)",
+          "properties": { "kind": { "const": "RQ" }, "reorderPoint": { "type": "integer" }, "orderQty": { "type": "integer", "minimum": 1 } }
+        }
+      ]
+    },
+    "reviewEvery": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "пересмотр раз в N периодов; по умолчанию 1" },
+    "shortage": { "enum": ["backorder", "lost"], "description": "нехватка: заказ ждёт | продажа потеряна" },
+    "initialStock": { "type": "integer", "minimum": 0, "description": "на руках в начале; по умолчанию S или R+Q" },
+    "shelfLife": { "type": "integer", "minimum": 1, "description": "годность партии, периодов от прихода (годна в периоды 0…shelfLife−1)" },
+    "money": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "unitCost": { "type": "number", "minimum": 0 },
+        "holdingPerUnitPeriod": { "type": "number", "minimum": 0 },
+        "orderFixed": { "type": "number", "minimum": 0 },
+        "lostPenalty": { "type": "number", "minimum": 0 },
+        "backorderPenaltyPerUnitPeriod": { "type": "number", "minimum": 0 },
+        "writeOffCost": { "type": "number", "minimum": 0, "description": "по умолчанию = unitCost" }
+      }
+    },
+    "marks": { "type": "object", "description": "метки источников чисел {путь: метка} — проходят в результат без изменений" }
+  },
+  "$defs": {
+    "const": { "type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": { "kind": { "const": "const" }, "value": { "type": "integer", "minimum": 0 } } },
+    "discrete": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "values", "probs"],
+      "properties": {
+        "kind": { "const": "discrete" },
+        "values": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
+        "probs": { "type": "array", "minItems": 1, "items": { "type": "number", "minimum": 0 } }
+      }
+    },
+    "demand": {
+      "oneOf": [
+        { "$ref": "#/$defs/const" },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "mean"], "properties": { "kind": { "const": "poisson" }, "mean": { "type": "number", "exclusiveMinimum": 0, "maximum": 500 } } },
+        { "$ref": "#/$defs/discrete" }
+      ]
+    },
+    "leadTime": {
+      "oneOf": [
+        { "$ref": "#/$defs/const" },
+        { "$ref": "#/$defs/discrete" },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "min", "max"], "properties": { "kind": { "const": "uniform" }, "min": { "type": "integer", "minimum": 0 }, "max": { "type": "integer", "minimum": 0 } } }
+      ]
+    }
+  }
+}

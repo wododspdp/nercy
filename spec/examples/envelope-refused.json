@@ -1,0 +1,19 @@
+{
+  "status": "refused",
+  "code": 1,
+  "meta": {
+    "tool": "example forecast record",
+    "engine": "1.1.0",
+    "contract": "1.0.0"
+  },
+  "errors": [
+    {
+      "code": "E_REREGISTER",
+      "level": "error",
+      "path": "/",
+      "text": "a forecast for this window and population is already registered (id f-0002); one window, one forecast",
+      "hint": "wait until the window closes, or register a forecast for a later window"
+    }
+  ],
+  "warnings": []
+}

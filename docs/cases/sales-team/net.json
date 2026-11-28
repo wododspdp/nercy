@@ -1,0 +1,175 @@
+{
+  "kind": "ops-architect/sandbox-net",
+  "version": 1,
+  "net": {
+    "source": {
+      "lambda": 1.603582,
+      "cv": 1,
+      "route": "INBOX"
+    },
+    "stations": [
+      {
+        "id": "INBOX",
+        "serviceMean": 0.0932,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD",
+            "prob": 0.234863
+          },
+          {
+            "to": "SALES1",
+            "prob": 0.707716
+          },
+          {
+            "to": "LOST",
+            "prob": 0.057421
+          }
+        ]
+      },
+      {
+        "id": "SALES1",
+        "serviceMean": 0.2591,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PUSH1",
+            "prob": 0.531943
+          },
+          {
+            "to": "PROD",
+            "prob": 0.257693
+          },
+          {
+            "to": "LOST",
+            "prob": 0.169381
+          },
+          {
+            "to": "OPEN",
+            "prob": 0.040983
+          }
+        ]
+      },
+      {
+        "id": "PUSH1",
+        "serviceMean": 0.1528,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PUSH2",
+            "prob": 0.524162
+          },
+          {
+            "to": "PROD",
+            "prob": 0.234513
+          },
+          {
+            "to": "LOST",
+            "prob": 0.178428
+          },
+          {
+            "to": "OPEN",
+            "prob": 0.062897
+          }
+        ]
+      },
+      {
+        "id": "PUSH2",
+        "serviceMean": 0.1657,
+        "serviceCv": 1.2,
+        "servers": 1,
+        "out": [
+          {
+            "to": "PROD",
+            "prob": 0.161778
+          },
+          {
+            "to": "LOST",
+            "prob": 0.838222
+          }
+        ]
+      },
+      {
+        "id": "PROD",
+        "serviceMean": 0.5657,
+        "serviceCv": 1,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 0.951063
+          },
+          {
+            "to": "LOST",
+            "prob": 0.048937
+          }
+        ]
+      },
+      {
+        "id": "LOST",
+        "serviceMean": 0.02,
+        "serviceCv": 0,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      },
+      {
+        "id": "OPEN",
+        "serviceMean": 0.02,
+        "serviceCv": 0,
+        "servers": 1,
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1
+          }
+        ]
+      }
+    ]
+  },
+  "positions": {
+    "SRC": {
+      "x": 40,
+      "y": 220
+    },
+    "INBOX": {
+      "x": 190,
+      "y": 220
+    },
+    "SALES1": {
+      "x": 360,
+      "y": 220
+    },
+    "PUSH1": {
+      "x": 530,
+      "y": 220
+    },
+    "PUSH2": {
+      "x": 700,
+      "y": 220
+    },
+    "PROD": {
+      "x": 870,
+      "y": 120
+    },
+    "LOST": {
+      "x": 870,
+      "y": 320
+    },
+    "OPEN": {
+      "x": 700,
+      "y": 420
+    },
+    "SINK": {
+      "x": 1040,
+      "y": 220
+    }
+  }
+}

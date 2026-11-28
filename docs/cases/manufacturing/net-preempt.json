@@ -1,0 +1,2055 @@
+{
+  "kind": "ops-architect/model-package",
+  "contractVersion": "1.0.0",
+  "manifest": {
+    "packageId": "case-manufacturing-preempt",
+    "title": "Цех мебели: срочный прерывает раскрой (прогон отказывает)",
+    "createdAt": "2026-11-25T00:00:00Z",
+    "generator": {
+      "name": "docs/cases/manufacturing/build-net.mjs",
+      "version": "1"
+    },
+    "hashes": {
+      "model": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "parameters": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "model": {
+    "timeUnit": "hour",
+    "source": {
+      "lambda": 0.3214,
+      "cv": 1,
+      "profile": {
+        "kind": "piecewise",
+        "after": "repeat",
+        "steps": [
+          {
+            "until": 9,
+            "rate": 0
+          },
+          {
+            "until": 18,
+            "rate": 1.2
+          },
+          {
+            "until": 24,
+            "rate": 0
+          },
+          {
+            "until": 33,
+            "rate": 0
+          },
+          {
+            "until": 42,
+            "rate": 1.2
+          },
+          {
+            "until": 48,
+            "rate": 0
+          },
+          {
+            "until": 57,
+            "rate": 0
+          },
+          {
+            "until": 66,
+            "rate": 1.2
+          },
+          {
+            "until": 72,
+            "rate": 0
+          },
+          {
+            "until": 81,
+            "rate": 0
+          },
+          {
+            "until": 90,
+            "rate": 1.2
+          },
+          {
+            "until": 96,
+            "rate": 0
+          },
+          {
+            "until": 105,
+            "rate": 0
+          },
+          {
+            "until": 114,
+            "rate": 1.2
+          },
+          {
+            "until": 120,
+            "rate": 0
+          },
+          {
+            "until": 129,
+            "rate": 0
+          },
+          {
+            "until": 138,
+            "rate": 0
+          },
+          {
+            "until": 144,
+            "rate": 0
+          },
+          {
+            "until": 153,
+            "rate": 0
+          },
+          {
+            "until": 162,
+            "rate": 0
+          },
+          {
+            "until": 168,
+            "rate": 0
+          }
+        ]
+      },
+      "route": "ENG",
+      "classes": [
+        {
+          "id": "STD",
+          "share": 0.8,
+          "priority": 2
+        },
+        {
+          "id": "RUSH",
+          "share": 0.2,
+          "priority": 1
+        }
+      ]
+    },
+    "departments": [
+      {
+        "id": "office",
+        "title": "Конструкторы и снабжение"
+      },
+      {
+        "id": "cutting",
+        "title": "Участок раскроя"
+      },
+      {
+        "id": "assembly",
+        "title": "Сборка и покраска"
+      },
+      {
+        "id": "shipping",
+        "title": "Отгрузка"
+      }
+    ],
+    "assets": [
+      {
+        "id": "cnc",
+        "capacity": 1,
+        "failure": {
+          "up": {
+            "kind": "exponential",
+            "mean": 120
+          },
+          "down": {
+            "kind": "exponential",
+            "mean": 4
+          }
+        },
+        "maintenance": {
+          "period": 168,
+          "windows": [
+            [
+              104,
+              106
+            ]
+          ]
+        }
+      },
+      {
+        "id": "booth",
+        "capacity": 1
+      }
+    ],
+    "stations": [
+      {
+        "id": "ENG",
+        "label": "Конструктор: чертёж, карта раскроя",
+        "serviceMean": 1,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "SPLIT",
+            "prob": 1
+          }
+        ],
+        "department": "office"
+      },
+      {
+        "id": "BUY",
+        "label": "Заказ фурнитуры у поставщика",
+        "serviceMean": 0.25,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "SUPPLY",
+            "prob": 1
+          }
+        ],
+        "department": "office"
+      },
+      {
+        "id": "SUPPLY",
+        "label": "Поставщик фурнитуры (3 суток, внешний)",
+        "serviceMean": 72,
+        "serviceCv": 0.5,
+        "servers": 200,
+        "out": [
+          {
+            "to": "JOIN",
+            "prob": 1
+          }
+        ],
+        "department": "office"
+      },
+      {
+        "id": "CUT",
+        "label": "Раскрой на ЧПУ",
+        "serviceMean": 1.2,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 24,
+              "servers": 1
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 48,
+              "servers": 1
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 72,
+              "servers": 1
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 96,
+              "servers": 1
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 120,
+              "servers": 1
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "EDGE",
+            "prob": 1
+          }
+        ],
+        "needs": [
+          "cnc"
+        ],
+        "department": "cutting",
+        "preemption": "resume",
+        "preemptionSetup": 0.5
+      },
+      {
+        "id": "EDGE",
+        "label": "Кромкооблицовка",
+        "serviceMean": 0.6,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "DRILL",
+            "prob": 1
+          }
+        ],
+        "queueUntilShift": "незавершёнка между участками ждёт утренней смены — так работает цех (допущение)",
+        "department": "cutting"
+      },
+      {
+        "id": "DRILL",
+        "label": "Присадка (сверление)",
+        "serviceMean": 0.5,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "JOIN",
+            "prob": 1
+          }
+        ],
+        "department": "cutting"
+      },
+      {
+        "id": "ASM",
+        "label": "Сборка корпуса",
+        "serviceMean": 2,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "PAINT",
+            "prob": 1
+          }
+        ],
+        "queueUntilShift": "незавершёнка между участками ждёт утренней смены — так работает цех (допущение)",
+        "department": "assembly"
+      },
+      {
+        "id": "PAINT",
+        "label": "Покраска фасадов в камере",
+        "serviceMean": 0.5,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "DRY",
+            "prob": 1
+          }
+        ],
+        "needs": [
+          "booth"
+        ],
+        "department": "assembly"
+      },
+      {
+        "id": "QC",
+        "label": "ОТК",
+        "serviceMean": 0.3,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "PACK",
+            "prob": 0.88
+          },
+          {
+            "to": "ASM",
+            "prob": 0.08,
+            "tag": "переделка сборки"
+          },
+          {
+            "to": "RECUT",
+            "prob": 0.04,
+            "tag": "брак детали — перераскрой"
+          }
+        ],
+        "queueUntilShift": "незавершёнка между участками ждёт утренней смены — так работает цех (допущение)",
+        "department": "assembly"
+      },
+      {
+        "id": "RECUT",
+        "label": "Перераскрой бракованной детали",
+        "serviceMean": 0.6,
+        "serviceCv": 0.5,
+        "servers": 1,
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 24,
+              "servers": 1
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 48,
+              "servers": 1
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 72,
+              "servers": 1
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 96,
+              "servers": 1
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 120,
+              "servers": 1
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        },
+        "out": [
+          {
+            "to": "ASM",
+            "prob": 1
+          }
+        ],
+        "needs": [
+          "cnc"
+        ],
+        "department": "cutting"
+      },
+      {
+        "id": "PACK",
+        "label": "Упаковка",
+        "serviceMean": 0.3,
+        "serviceCv": 1,
+        "servers": 1,
+        "staffedBy": "pool",
+        "out": [
+          {
+            "to": "TRUCK",
+            "prob": 1
+          }
+        ],
+        "department": "shipping"
+      }
+    ],
+    "forks": [
+      {
+        "id": "SPLIT",
+        "label": "Заказ в работу: раскрой и фурнитура параллельно",
+        "branches": [
+          "CUT",
+          "BUY"
+        ]
+      }
+    ],
+    "joins": [
+      {
+        "id": "JOIN",
+        "label": "Детали и фурнитура собраны",
+        "out": [
+          {
+            "to": "ASM",
+            "prob": 1
+          }
+        ]
+      }
+    ],
+    "transits": [
+      {
+        "id": "DRY",
+        "label": "Сушка фасадов (камера на 15 мест)",
+        "meanTime": 12,
+        "cv": 0.1,
+        "capacity": 15,
+        "out": [
+          {
+            "to": "QC",
+            "prob": 1
+          }
+        ],
+        "department": "assembly"
+      },
+      {
+        "id": "TRUCK",
+        "label": "Доставка клиенту (машина на 6 заказов)",
+        "meanTime": 4,
+        "cv": 0.3,
+        "batch": {
+          "size": 6,
+          "timeout": 48
+        },
+        "out": [
+          {
+            "to": "SINK",
+            "prob": 1,
+            "tag": "отгружено"
+          }
+        ],
+        "department": "shipping"
+      }
+    ],
+    "resources": [
+      {
+        "id": "eng1",
+        "label": "Конструктор 1",
+        "department": "office",
+        "skills": {
+          "ENG": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "eng2",
+        "label": "Конструктор 2",
+        "department": "office",
+        "skills": {
+          "ENG": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "sup",
+        "label": "Снабженец",
+        "department": "office",
+        "skills": {
+          "BUY": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 9,
+              "servers": 0
+            },
+            {
+              "until": 18,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 33,
+              "servers": 0
+            },
+            {
+              "until": 42,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 57,
+              "servers": 0
+            },
+            {
+              "until": 66,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 81,
+              "servers": 0
+            },
+            {
+              "until": 90,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 105,
+              "servers": 0
+            },
+            {
+              "until": 114,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 129,
+              "servers": 0
+            },
+            {
+              "until": 138,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 153,
+              "servers": 0
+            },
+            {
+              "until": 162,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "asm1",
+        "label": "Сборщик 1",
+        "department": "assembly",
+        "skills": {
+          "ASM": 1,
+          "PACK": 1,
+          "PAINT": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "asm2",
+        "label": "Сборщик 2",
+        "department": "assembly",
+        "skills": {
+          "ASM": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "asm3",
+        "label": "Сборщик 3",
+        "department": "assembly",
+        "skills": {
+          "ASM": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "asm4",
+        "label": "Сборщик 4",
+        "department": "assembly",
+        "skills": {
+          "ASM": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "painter",
+        "label": "Маляр",
+        "department": "assembly",
+        "skills": {
+          "PAINT": 1,
+          "PACK": 1
+        },
+        "staffing": {
+          "period": 168,
+          "steps": [
+            {
+              "until": 8,
+              "servers": 0
+            },
+            {
+              "until": 17,
+              "servers": 1
+            },
+            {
+              "until": 24,
+              "servers": 0
+            },
+            {
+              "until": 32,
+              "servers": 0
+            },
+            {
+              "until": 41,
+              "servers": 1
+            },
+            {
+              "until": 48,
+              "servers": 0
+            },
+            {
+              "until": 56,
+              "servers": 0
+            },
+            {
+              "until": 65,
+              "servers": 1
+            },
+            {
+              "until": 72,
+              "servers": 0
+            },
+            {
+              "until": 80,
+              "servers": 0
+            },
+            {
+              "until": 89,
+              "servers": 1
+            },
+            {
+              "until": 96,
+              "servers": 0
+            },
+            {
+              "until": 104,
+              "servers": 0
+            },
+            {
+              "until": 113,
+              "servers": 1
+            },
+            {
+              "until": 120,
+              "servers": 0
+            },
+            {
+              "until": 128,
+              "servers": 0
+            },
+            {
+              "until": 137,
+              "servers": 0
+            },
+            {
+              "until": 144,
+              "servers": 0
+            },
+            {
+              "until": 152,
+              "servers": 0
+            },
+            {
+              "until": 161,
+              "servers": 0
+            },
+            {
+              "until": 168,
+              "servers": 0
+            }
+          ]
+        }
+      }
+    ],
+    "costs": {
+      "currency": "у.е.",
+      "unitsPerWeek": 168
+    },
+    "levers": [
+      {
+        "id": "asm5",
+        "label": "Пятый сборщик",
+        "cost": 0,
+        "ops": [
+          {
+            "hire": {
+              "id": "asm5",
+              "like": "asm2",
+              "hours": [
+                [
+                  8,
+                  17
+                ],
+                [
+                  32,
+                  41
+                ],
+                [
+                  56,
+                  65
+                ],
+                [
+                  80,
+                  89
+                ],
+                [
+                  104,
+                  113
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "cut_fast",
+        "label": "Оптимизация раскроя: −20 % времени ЧПУ",
+        "cost": 0,
+        "ops": [
+          {
+            "scale": "CUT.serviceMean",
+            "by": 0.8
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": {
+    "source.lambda": {
+      "value": {
+        "kind": "point",
+        "value": 0.3214
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "ориентир: средняя недельного профиля (Пн–Пт 9–18 по 1,2/ч); профиль — допущение"
+    },
+    "source.cv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "при профиле cv не действует — допущение"
+    },
+    "class.STD.share": {
+      "value": {
+        "kind": "point",
+        "value": 0.8
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "class.RUSH.share": {
+      "value": {
+        "kind": "point",
+        "value": 0.2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "costs.unitsPerWeek": {
+      "value": {
+        "kind": "point",
+        "value": 168
+      },
+      "source": "document",
+      "confidence": "decided",
+      "status": "confirmed",
+      "note": "единица модели — час"
+    },
+    "ENG.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "ENG.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение (станочные операции ровнее ручных)"
+    },
+    "BUY.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.25
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "BUY.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение (станочные операции ровнее ручных)"
+    },
+    "SUPPLY.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 72
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "SUPPLY.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "SUPPLY.servers": {
+      "value": {
+        "kind": "point",
+        "value": 200
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "не люди: «сколько заказов поставщик ведёт одновременно» — без предела (обход дороги, GAPS.md)"
+    },
+    "CUT.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 1.2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "CUT.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "CUT.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "EDGE.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.6
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "EDGE.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "EDGE.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "DRILL.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "DRILL.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "DRILL.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "ASM.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 2
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "ASM.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение (станочные операции ровнее ручных)"
+    },
+    "PAINT.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "PAINT.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение (станочные операции ровнее ручных)"
+    },
+    "QC.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.3
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "QC.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "QC.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "QC.to.PACK": {
+      "value": {
+        "kind": "point",
+        "value": 0.88
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "QC.to.ASM": {
+      "value": {
+        "kind": "point",
+        "value": 0.08
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "QC.to.RECUT": {
+      "value": {
+        "kind": "point",
+        "value": 0.04
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "RECUT.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.6
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "RECUT.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 0.5
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 0.5 — допущение (станочные операции ровнее ручных)"
+    },
+    "RECUT.servers": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "PACK.serviceMean": {
+      "value": {
+        "kind": "point",
+        "value": 0.3
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "допущение автора кейса (порядок величины для цеха на одном ЧПУ), НЕ замер — подменить данными цеха"
+    },
+    "PACK.serviceCv": {
+      "value": {
+        "kind": "point",
+        "value": 1
+      },
+      "source": "assumed",
+      "confidence": "draft",
+      "status": "assumed",
+      "note": "cv = 1 — допущение (станочные операции ровнее ручных)"
+    }
+  },
+  "assumptions": [
+    {
+      "id": "a-arrivals",
+      "text": "Заказы Пн–Пт 9–18 по 1,2/ч (≈ 54 в неделю), срочных 20 %. Допущение.",
+      "paths": [
+        "source.lambda",
+        "class.RUSH.share"
+      ],
+      "origin": "agent"
+    },
+    {
+      "id": "a-shifts",
+      "text": "ЧПУ — 2 смены Пн–Пт 8–24 (один оператор), кромка, присадка, ОТК — 8–17; 4 сборщика (один умеет красить) и маляр 8–17; 2 конструктора и снабженец 9–18. Выходные — никто. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-cnc",
+      "text": "Станок ЧПУ один; поломка в среднем раз в 120 ч календарных, ремонт 4 ч (экспоненты); ТО пятница 08–10. Камера покраски одна. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-supply",
+      "text": "Фурнитура — у одного поставщика, 72 ч (cv 0.5); запаса на складе нет: под каждый заказ заказываем. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-dry",
+      "text": "Сушка 12 ч, камера на 15 изделий (место дороги). Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-ship",
+      "text": "Отгрузка: машина везёт 6 заказов или уходит через 48 ч после первого; доставка 4 ч. Допущение.",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-unit",
+      "text": "Единица потока — заказ целиком (один «комплект»); число деталей, листов и фасадов в заказе не моделируется (GAPS.md).",
+      "paths": [],
+      "origin": "agent"
+    },
+    {
+      "id": "a-recut",
+      "text": "Брак детали — отдельный шаг RECUT на том же ЧПУ, затем сразу сборка (кромка/присадка перераскроенной детали входят во время RECUT). Упрощение.",
+      "paths": [],
+      "origin": "agent"
+    }
+  ]
+}

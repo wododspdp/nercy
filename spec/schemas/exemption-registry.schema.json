@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/trust-spec/0.1/exemption-registry.schema.json",
+  "title": "NTS 0.1 - Exemption registry (allowlist with reasons)",
+  "description": "Output numbers that carry no interval next to them, each with a reason. Normative text: spec/01-provenance.md, section 6.",
+  "type": "object",
+  "required": ["kind", "v", "rows"],
+  "properties": {
+    "kind": { "const": "nts/exemption-registry" },
+    "v": { "const": 1 },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tool", "path", "kind", "why"],
+        "properties": {
+          "tool": { "description": "meta.tool the row applies to; '*' = any.", "type": "string", "minLength": 1 },
+          "path": { "description": "Normalized path pattern: '.a.b[]' segments; '*' = one segment; '**' = any number of segments.", "type": "string", "pattern": "^\\." },
+          "kind": {
+            "description": "exact / count / input / definition = legitimate point (same meaning as provenanced-number 'point'); meta = service value (exit code, version, budget); shape = description of a distribution or series, the spread is visible from the form itself; part = part of a number whose interval is given one level up; gap = KNOWN DEFECT: an estimate published without an interval.",
+            "enum": ["exact", "count", "input", "definition", "meta", "shape", "part", "gap"]
+          },
+          "why": { "type": "string", "minLength": 3 },
+          "issue": { "description": "Public tracker reference. REQUIRED for kind 'gap'.", "type": "string", "minLength": 1 },
+          "only": { "description": "For a pattern containing '**': the exact normalized paths it is allowed to cover. A path under the pattern but outside this list is NOT covered.", "type": "array", "items": { "type": "string" } }
+        },
+        "allOf": [
+          { "if": { "properties": { "kind": { "const": "gap" } } }, "then": { "required": ["issue"] } }
+        ]
+      }
+    }
+  }
+}

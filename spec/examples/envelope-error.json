@@ -1,0 +1,19 @@
+{
+  "status": "error",
+  "code": 2,
+  "meta": {
+    "tool": "example readiness",
+    "engine": "1.1.0",
+    "contract": "1.0.0",
+    "file": "nope.json"
+  },
+  "errors": [
+    {
+      "code": "E_READ",
+      "level": "error",
+      "path": "/",
+      "text": "file \"nope.json\" cannot be read"
+    }
+  ],
+  "warnings": []
+}
