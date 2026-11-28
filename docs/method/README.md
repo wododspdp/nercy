@@ -1,34 +1,46 @@
-# The Nercy Method: process before agent
+# The Nercy Method: placing people and agents
 
-*By Dmitry Nercy. Status: a method and a partial implementation in the open project Nercy. It has been exercised on synthetic cases only and has not been validated on a live business (see "Limits").*
+*By Dmitry Nercy. Version 3 (28 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases and in one private retrospective pilot with one coder (which is not evidence for the method), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
 
-Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**.
+Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**. In practice an asobi is often not a trait at all but an action or a decision right someone holds, and its carrier may be a person, a group or a role.
 
 Tasks move to the agent. Asobi does not. Without it, the process breaks or stalls, and from the outside everything still seems to work. When AI does not pay off, the cause is rarely the AI. A person's work was read as a list of tasks, the tasks were moved, and nobody looked at what the work rested on.
 
-The agent has kuse of its own. It does not tire and is not embarrassed. It is wrong with confidence. Its copies are wrong in the same way. These are not flaws. In the right place they are what makes an agent worth having.
+The agent has kuse of its own. It does not saturate. It is wrong with confidence. It is copied together with its mistake. These are not flaws. In the right place they are what makes an agent worth having.
 
-So the method starts not with the agent but with what the work rests on. It sets the boundaries and makes the exceptions visible, draws the map of work, and finds the asobi. For each asobi it decides: hand it to another person, build it into the process (a **mod**), or accept the risk knowingly. Only then does it place performers: the agent where it is stronger, a script where a script is enough, and order first where there is no order. Among performers that fit, the most verifiable. Price decides last.
-
-As long as the beneficiary is a human, the right place is not learned on its own. It is designed.
-
-This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md). The terms are defined in [terms.md](terms.md).
+This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md). It is written as a protocol: five steps, each with an input, actions, an output, a template and an honest limit.
 
 **What the method is against.** Not agents and not people. Its opponent is *replacement thinking*: reading a person's work as a list of tasks and not seeing the asobi it rested on. Replacement thinking fails in both directions. It puts an agent where an asobi was holding the order, and it keeps a person where a rule would carry the step better.
 
 **This is a method in favour of agents.** An agent dropped into an undefined process fails for reasons that have nothing to do with the agent, and the failure is then counted against agents in general. The failures described here are placement failures. Placing agents where they pay protects their reputation and the reputation of the people who build them.
 
-Companion documents:
+## The basis
 
-- [terms.md](terms.md): kuse, asobi, mod, and what a mod can be.
-- [shadow-properties.md](shadow-properties.md): finding asobi in three levels, the working table with mods that hold, the rules for mods, the interview.
+1. **People and agents do not replace each other.** Each performer has its own place.
+2. **A person is rational from the inside.** Any action of theirs makes sense from their point of view. (This is the *local rationality principle*; see "On whose shoulders".)
+3. **First understand what the work rests on, then place performers.**
+4. **Every number has a source.** No data — we write "no data".
+
+## Companion documents
+
+- [terms.md](terms.md): kuse, asobi, transfer, mod, workaround, hole; the asobi test; the negative outcome.
+- [decisions.md](decisions.md): the decision table per asobi, with tie-break rules; the asobi-risk of a role.
+- [people.md](people.md): safety and consent rules for the people whose work is studied.
+- [validation.md](validation.md): success metrics, when not to use the method, re-check triggers, and the protocol for validating the method itself.
+- [templates/](templates/): the asobi card, the role sheet, the forecast record, the one-page founder summary. **Planned:** the same fields in the package schema, so that `ops` can check completeness against them. Not implemented.
+- [shadow-properties.md](shadow-properties.md): finding asobi in three levels, the working table with mods that hold, the interview.
 - [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 kuse in six families, for high-stakes substitutions.
-- [principles.md](principles.md): the principles, each with its strength and source. The engineering detail lives there.
+- [principles.md](principles.md): the principles, each with its strength and source.
+- [CHANGES.md](CHANGES.md): the change log of the method. Each change names the case that forced it.
 - [../methodology.md](../methodology.md): when a simulation tool may call a result a recommendation. This method inherits those rules.
+
+## Who uses the method
+
+The user of the method is the **founder's agent**: an AI agent working for the founder with the `ops` CLI (see [AGENTS.md](../../AGENTS.md)). The founder is the beneficiary. The protocol is written so that an agent can follow it step by step and a person can check what the agent did. A person can also run it by hand.
 
 ## How to read this document
 
-Three labels are used for what the tool can and cannot do:
+Three labels say what the tool can and cannot do:
 
 - **computed today**: printed by `ops agent-fit` in the current code, shown in the worked example below;
 - **planned**: decided by the author, not implemented yet;
@@ -36,219 +48,289 @@ Three labels are used for what the tool can and cannot do:
 
 Everything `ops agent-fit` prints is subject to the gate from [../methodology.md](../methodology.md): a result built on assumed inputs is printed as a hypothesis, with the list of numbers to measure. Before a pilot, an agent's speed, escalation share and rework share are assumptions by construction, so "put an agent on step X" can only ever be a hypothesis at that point.
 
-## The order of work
-
-Seven steps. The order is the method: process before technology, the outside of a step before its inside, what the work rests on before who does it, and the fit of a performer before its price.
-
-**Steps 2 and 3 are a loop, not a sequence.** Exceptions change the map of work, and the map shows new exceptions. Go round (exceptions ⇄ map of work) until the price of the exceptions stops changing from one pass to the next. Then look for asobi.
+## The protocol at a glance
 
 ```
-1 boundaries → [ 2 exceptions ⇄ 3 map of work ] → 4 find asobi → 5 decide for each asobi → 6 placement → 7 control
-                 until the exception price stops changing           person / mod / accept the risk
+1 boundaries → 2 map of work ⟲ → 3 find asobi → 4 placement → 5 forecast and control
+                (until the price         collect → understand    per asobi:            forecast before,
+                 of exceptions stops     → confirm → test        transfer / mod /      check after
+                 changing)               → sort                  keep the person
 ```
 
-How the manifesto maps onto the steps:
+The order is the method: process before technology, the outside of a step before its inside, what the work rests on before who does it, the fit of a performer before its price.
 
 | Manifesto | Step |
 |---|---|
-| "I start not with the agent, but with what the work rests on." | 4. Find asobi |
-| "One thing I hand to another person. Another I build into the process itself." | 5. Decide for each asobi |
-| "I put the agent where it is stronger. Where a script is enough, I put a script." | 6. Placement by matching |
-| "Where there is no order, I bring order first." | 1–3, and the class "formalize first" |
+| "I start not with the agent, but with what the work rests on." | 3. Find asobi |
+| "One thing I hand to another person. Another I build into the process itself." | 4. Placement: the decision per asobi |
+| "I put the agent where it is stronger. Where a script is enough, I put a script." | 4. Placement: matching |
+| "Where there is no order, I bring order first." | 1–2, and the class "formalize first" |
 | "Every number has a source. No data — I write 'no data'." | every step; enforced by the trust rules |
 
-### Step 1. Boundaries: inputs and outputs first
+## Depth levels
 
-**Purpose.** A step with a dirty input looks chaotic, or looks like an agent candidate, until the input is fixed. A person who receives a bad input usually notices and asks. An agent usually patches it quietly and produces a plausible output, faster and in parallel, so the input problem disappears from view. That is a kuse of the performer, not a fault, and the process has to be built for it. So the standard of what enters and what leaves each step is set before anyone looks inside the step.
+The method runs at three depths. Each has its own output and its own limit on what it may claim. Pick the depth by the stakes of the decision, and say which depth was used in every output.
 
-**Questions.**
+| Level | Time | What is done | Output | May claim | May not claim |
+|---|---|---|---|---|---|
+| **Express** | 1–2 hours | Step 1; three questions of step 3 (who notices first if they stop; what stops first under work-to-instruction; what changes when they are away); a list of candidates | Boundaries of the step; a candidate list; "what to check" | "These are candidates. This is what to check next." | That an asobi exists or does not exist. That a place is replaceable. Any decision per asobi. |
+| **Standard** | 1–3 days | Steps 1–4, and the forecast records of step 5 (written, not yet checked): the map of work with priced exceptions, the journal, asobi confirmed at least "medium", decisions per asobi | Asobi cards, role sheets with asobi-risk, the decision list, forecast records | "This asobi passed the test at this strength. This is the decision and its owner." | That a decision works. That a placement will pay. That a negative outcome was right (it is a forecast until checked). |
+| **Full** | 2–4 weeks | All five steps: measurements, comparison of absence periods with similar periods, forecasts recorded before the change and checked after | Everything above, plus forecast records and their checks | "This forecast was recorded on date X and came true / failed." | Anything beyond the processes and periods measured. A general claim about the method. |
 
-- What counts as a valid input for this step, and who checks it at the entry?
-- What counts as a finished output? (The output standard of one step is the input standard of the next.)
-- Who silently repairs a bad input instead of returning it?
+Express never gives the right to claim. It gives a list of what to check.
 
-**Computed today.** The share of items a step sends back; which steps have a non-standard input; a variant "input standard plus entry control" run against the base on the same random seeds; and a direct comparison of that variant with "an agent on the raw input".
+---
+
+## Step 1. Boundaries
+
+**Purpose.** Decide what is about to be given to an agent, and put the input and output of that work in order. Without an input standard an agent will not help. A person who receives a bad input usually notices and asks. An agent usually patches it quietly and produces a plausible output, faster and in parallel, so the input problem disappears from view. That is a kuse of the performer, not a fault, and the process has to be built for it.
+
+**Input.** The founder's intent: which role or step they want to give to an agent, and why.
+
+**Actions.**
+
+1. Name the scope: the role, the steps, the performer today.
+2. For each step: what is a valid input, who checks it at the entry.
+3. What is a finished output. (The output standard of one step is the input standard of the next.)
+4. Who silently repairs a bad input instead of returning it.
+
+**Output.** A list of steps in scope, each with an input standard, an output standard and the known silent repairs.
+
+**Template.** The "Boundaries" section of the [role sheet](templates/role-sheet.md).
+
+**Computed today.** The share of items a step sends back; which steps have a non-standard input; a variant "input standard plus entry control" run against the base on the same random seeds; a direct comparison of that variant with "an agent on the raw input".
 
 **Planned.** A counter of silent input repairs per step. Every silent repair, by a person or an agent, becomes a record in the exception flow of step 2. A growing counter means "fix the input".
 
-**Interview.** What exactly gets repaired silently. By definition it is not in the log until the repair becomes a record. Also the share of items that arrive incomplete, and clarifications made "in words" between two steps.
+**Interview.** What exactly gets repaired silently. By definition it is not in the log until the repair becomes a record.
 
-### Step 2. Exceptions: one visible, formalized flow
+**Honest limit.** The boundaries come from what people say and what the log shows. Silent repairs are, by definition, the part nobody reports. A clean boundary on paper is a hypothesis until the input counter or the journal shows it.
 
-**Purpose.** Workarounds and special cases are not forbidden. If they exist, they must be formalized and visible: a reason, an owner who decided, where the item went, how it ended. An invisible exception can be neither priced nor cancelled, and an agent placed in a process with invisible exceptions learns from rules nobody can see.
+## Step 2. Map of work
 
-Every exception has a price. A special order adds variability to shared queues, and more variability at the same utilization means longer waiting for every other item. The margin of the special order is visible at the moment of the deal. Its cost is spread thinly over all other orders and appears on no invoice.
+**Purpose.** See the steps, the queues and the exceptions as they are done, not as they are imagined. Every exception is visible and has a price for the rest of the flow. Workarounds are not forbidden; they are made visible.
 
-**Questions.**
+**Input.** The output of step 1; exports and logs if they exist; the interview.
 
-- Who allowed this departure, why, where did the item go, how did it end?
-- What does this exception bring, and what does it cost the rest of the flow?
-- What would forbidding it cost, including the work that would leave the system unobserved?
+**Actions.**
 
-**Computed today.** Whether exceptions are scattered (how many exception routes, from how many steps, how many without a named reason); branches that split almost evenly with no rule; and the **price of an exception**: what an exception class brings and what it costs everyone else in throughput, waiting and losses, from a with-and-without run on the same seeds. The tool gives no verdict here. It lists the options: a surcharge no smaller than the cost to the rest of the flow, conversion into a standard class, or declining.
+1. Draw the steps, who does each, in which hours, how long it takes, where work waits, who approves.
+2. List the exceptions. For each: who allowed it, why, where the item went, how it ended.
+3. Price each exception: what it brings, and what it costs the rest of the flow in throughput, waiting and losses.
+4. Record workarounds as exceptions with a reason and an owner. Do not forbid them; the one exception is an abuse point (step 3e; [people.md](people.md)).
+5. Find the constraint, and size approval against production (below).
+6. Repeat 1–5. The map shows routes nobody called exceptions, and pricing an exception can move the constraint. Stop when the price of the exceptions stops changing from one pass to the next.
 
-**Not computed.** The gain from merging scattered exceptions into one flow. The exception step has no service time or owner in the model, and the tool refuses to invent them.
+**Exceptions have a price.** A special order adds variability to shared queues. More variability at the same utilization means longer waiting for every other item. The margin of the special order is visible at the moment of the deal. Its cost is spread thinly over all other orders and appears on no invoice.
 
-**Interview.** The reason for each exception and who sold it to the customer. Exceptions settled "in words" that never reach the log.
+**Production is parallel, approval is sequential.** An agent is never saturated: its output has no ceiling, and the queue moves to whoever accepts the work. If the two are not sized against each other, drafts and replies pile up in front of the approver, age while they wait, and get redone or dropped. Approval is a separate step with its own capacity.
 
-**Back to this step from step 3.** After the map of work is drawn, the exception list is read again: the map usually shows routes nobody had called exceptions, and pricing an exception usually changes where the constraint sits. The loop ends when another pass leaves the exception price within its interval. Today this loop is run by hand, by rerunning the command; the stopping rule is a convention of the method and is not computed.
-
-### Step 3. Map of work
-
-**Purpose.** Agents produce in parallel; people approve in sequence. An agent is never saturated: it has no "enough" of its own, so its output has no ceiling, and the queue moves to whoever accepts the work. If the two are not sized against each other, the result is overproduction: drafts, replies and proposals pile up in front of the person who has to accept them, age while they wait, and get redone or dropped. Approval is therefore a separate step with its own capacity.
-
-The share of work that cannot be parallelized limits what any number of performers can add. The sequential share is `s = critical path / total work`: the work that has to happen one thing after another, divided by all the work. With `n` performers the speed-up cannot exceed `1 / (s + (1 − s) / n)`, and however many performers are added it never passes `1 / s` (Amdahl, 1967; Brooks made the organizational version of the argument in 1975; both are standard references that we did not re-open).
-
-The rule that follows: **if parallel work cannot give even ×2, use one performer or a checkpoint.** A ceiling of `1 / s` that does not exceed ×2 means `s ≥ 0.5`: half the work or more is sequential. In that case adding performers buys little and costs coordination, so the step is given to one performer, or a checkpoint is inserted to cut the sequential chain. ×2 is the default and is configurable: a required speed-up of `k` gives the threshold `s ≥ 1 / k`. Kyle Mathews applied this to AI agents in February 2026 ("Amdahl's Law for AI Agents"): the speed-up is bounded by `1/H`, where `H` is the share of work that needs human judgment, and the reviewing human is a single server in a queue. We use his formulation with credit. What we add is the application to approvals in a business process and the intent to compute `s` from the process model.
-
-**Questions.**
-
-- Where is the constraint? Which part of the work does not parallelize?
-- How many items can the approving person accept per day?
-- Is this step judgment, or an unwritten rule? (A log shows both as spread.)
-
-**Computed today.** The main constraint (by probing "this step three times faster" and reading the whole-process result). Four classes of step, in a fixed order of tests:
+**Output.** The map of work; the exception list with a price per exception class; the constraint; the overproduction check; the classes of step:
 
 | Class | Meaning | What to do |
 |---|---|---|
 | formalize first | no stable way of doing the step yet; often the cause is the input | boundaries, exception flow, then a rule; no agent yet |
 | rule or script | the step is deterministic | a rule, a form, a routing table, a script |
-| agent candidate | the process around the step is formalized, the step is the constraint, the work needs judgment | find its asobi, simulate, pilot, forecast, then deploy |
+| agent candidate | the process around the step is formalized, the step is the constraint, the work needs judgment | find its asobi (step 3), place (step 4), forecast (step 5) |
 | no gain | an agent would work, but the process would not notice | nothing; record where the queue would have moved |
 
-And the **overproduction check**: the agent's possible output rate against the capacity of the approving step, the queue in front of the approver before and after, the share of produced work that goes stale, and a WIP-limit variant.
+**Template.** The "Map and exceptions" section of the [role sheet](templates/role-sheet.md); the workspace `model.json` and `journal.md` (see [AGENTS.md](../../AGENTS.md)).
 
-**Planned.** The sequential share `s = critical path / total work`, the speed-up ceiling `1 / (s + (1 − s) / n)` with its limit `1 / s`, and the ×2 rule above with a configurable target. None of this is computed today.
+**Computed today.** Whether exceptions are scattered; branches that split almost evenly with no rule; the price of an exception from a with-and-without run on the same seeds (the tool lists options: a surcharge no smaller than the cost to the rest of the flow, conversion into a standard class, or declining; it gives no verdict); the main constraint; the four classes; the overproduction check (agent output rate against approver capacity, the queue in front of the approver, stale work, a WIP-limit variant).
 
-**Interview.** Telling judgment from a missing rule.
+**Not computed.** The gain from merging scattered exceptions into one flow. The stopping rule of the loop is a convention; today the loop is run by hand by rerunning the command.
 
-### Step 4. Find the asobi
+**Interview.** The reason for each exception and who sold it to the customer. Exceptions settled "in words". Telling judgment from an unwritten rule (a log shows both as spread).
 
-**Purpose.** The map of work answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Those kuse are what the work rests on. Replace the performer and the declared work continues, while the asobi disappears without a signal.
+**Honest limit.** The map covers recorded work and what people tell. Work done around the system shows up only as far as people report it. The stop rule "price stops changing" is a convention, not a proof of completeness.
 
-For each step that may change its performer, ask one question before any substitution: **which kuse of the current performer, in this setting, is useful to the work although no instruction mentions it?** Each answer is an asobi, with every function it performs written down. A kuse that turns out to be harmful (it slows the work and holds nothing) is not an asobi: record it, and let the substitution remove it.
+## Step 3. Find the asobi
 
-People do not name their asobi; to them it is "how it has always been". So the search runs on the interview and the working table, at three depths, so that it costs as much as the decision is worth:
+**Purpose.** The map answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Those kuse are what the work rests on. Replace the performer and the declared work continues, while the asobi disappears without a signal.
 
-- **Six families, for the founder.** *Body* (the performer tires and gets full), *Place* (they are physically there), *Uniqueness and lifetime* (there is one of them; they do not know everything; they grow in the work), *Stake* (the outcome touches them), *Multitude* (different people decide differently), *Thing and ritual* (the work lives in an object or a ceremony). One plain question per family.
-- **Lead kuse, checked by default.** One or two per family, which the agent running the check goes through without being asked: saturation; presence ("walked past and noticed"); non-copyability and ignorance; shame; diversity and disagreement; the cost of ritual (friction).
-- **The full catalog of 28 kuse**, for high-stakes substitutions: [shadow-properties-catalog.md](shadow-properties-catalog.md).
+**Input.** The map of work; the steps that may change their performer; access to the people who do the work, under the rules of [people.md](people.md).
 
-The families, the questions, the lead kuse and the working table are set out in [shadow-properties.md](shadow-properties.md).
+Step 3 has five parts. Only the last one sorts; no decision about performers is made here.
 
-**The search runs in both directions.** What the old performer's asobi held, and what the new performer's kuse will bring. The agent's kuse are listed under step 6.
+### 3a. Collect candidates, without judging them
 
-**Questions.** The twelve interview questions in [shadow-properties.md](shadow-properties.md#the-interview). They are about absences, delays and awkwardness, each answered with an example from the last month.
+Sources:
 
-**Computed today.** Nothing. The search is a checklist and an interview.
+- deviations from the imagined process in the journal or log;
+- absences: what changes when the person is on holiday;
+- channels that run past the system;
+- rules that did not work, or worked the opposite way;
+- different people in the same role (who does better, and how);
+- interviews about concrete cases, and circular questions: "who would be the first to notice if they stopped doing this?";
+- "if we worked strictly by the instruction, what would stop first?";
+- an agent understudy, if an agent already exists: run it alongside and see where it diverges.
 
-**Planned / proposed.** Asobi candidates per step from the log: working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals; and an explicit list of what the log cannot see. None of this is implemented.
+The families, the lead kuse and the twelve interview questions are in [shadow-properties.md](shadow-properties.md#the-interview). Depth follows the stakes: six families for the founder, lead kuse by default, the full catalog for high-stakes substitutions.
 
-**Interview.** All of it. A log can propose candidates; a person confirms them.
+**The search runs in both directions:** what the old performer's asobi held, and what the new performer's kuse will bring (the agent's kuse are listed under step 4).
 
-### Step 5. Decide for each asobi: a person, a mod, or the risk
+### 3b. Understand from the inside
 
-**Purpose.** An asobi found is not yet a decision. For each one there are three ways:
+For each candidate, assume the person is rational from the inside. The behaviour is one of four cases:
 
-1. **Hand it to another person.** The task moves, and the place where the asobi works stays with a person: the same one or another. The accountant's postings go to the machine; "sign and answer to the tax authority" stays with a person.
-2. **Build it into the process: a mod.** A change to how the process is built that gives back what the asobi did.
-3. **Accept the risk knowingly.** Write down what is lost, who decided, and what would show that the loss matters.
+1. they do not know something;
+2. they know, but judge it wrongly;
+3. we misread what they gain;
+4. we do not see something hidden.
 
-**What a mod can be.** Automation is only one way.
+Cases 1 and 2 point to a **knowledge hole**. Cases 3 and 4 point to a possible asobi or a **workaround**. A third thing shows up here too: a **structural hole**, where nobody is at the place when needed. It is found from the map and from absences, not from one person's behaviour.
 
-| Kind | Example |
+### 3c. Confirm
+
+| Strength | What counts |
 |---|---|
-| A rule without code | Two people sign; a question the client must always be asked. |
-| A restriction: information is taken away | The cell number shows only after the scan. Nothing is automated; something is hidden. |
-| A script | The bot does not close the intake until there is a photo for every item on the list. |
-| An agent | It checks what does not fit a hard rule. |
-| A physical change | Move the rack, change the form, add a stop. |
+| **strong** | A natural experiment: the carrier's absence gives a shift in the data, **compared with a similar period** (same season, same holidays, similar volume), **and** the presence data is reliable (who was actually there, on which days). Missing either condition: medium at best. |
+| **medium** | In the model the asobi is removed, and the consequences diverge from the base, **and the conclusion survives a sensitivity check**: vary the assumption that drives it across its range; if the verdict flips, it stays weak. Or: a shift in the data that lacks a comparable period or reliable presence data. |
+| **weak** | Only from words, or a model result that flips under the sensitivity check. Recorded as an assumption. |
 
-A mod is defined by its function: it gives back what the asobi did. Its performer is chosen afterwards, by the same matching as in step 6: rule → script → agent, and among those that fit, the most verifiable. Often the best mod is not automation but a restriction. This is how ignorance as a tool works (see "Ignorance as a design tool" below).
+**Expect medium and weak.** Strong confirmation is rarely available: absences are confounded by season, and presence records are often unreliable. Most findings will be medium or weak. That is fine as long as each is labelled with its strength.
 
-**Mods that hold.** Historical cases give an order from durable to fragile: remove the capability altogether → a constraint at the resource → a default delay before the irreversible step → a signal on deviation → enforced absence with a handover → an independent blind check → a request for confirmation → a right that has to be exercised → training and reminders. What acts on the world holds; what acts on attention wears out. A property usually did several jobs, and a mod gives back one, so every function is written down first. The rules are in [shadow-properties.md](shadow-properties.md#rules-for-mods-that-hold).
+**The opening test.** The knowledge is passed on, and the benefit stays with the other person. Then it was knowledge, not an asobi of this person. Record it in the system (a rule, a note, a field), and close the candidate.
 
-**The decision can cancel the substitution.** A mod with no owner, or no outcome by which to verify it, is not a mod yet, and the step is not ready.
+### 3d. The asobi test
 
-**Questions.**
+A candidate becomes an asobi only if all four hold:
 
-- Does this asobi need a person, or only the function a person happened to provide?
-- Which kind of mod gives back this function? Can it be done by hiding something instead of adding something?
-- Who owns the mod, by what outcome is it verified, and what stops when it is switched off?
-- If the risk is accepted: who decided, and what would show it matters?
+1. it is an action, a habit, a decision right or a property of a **specific carrier** (a person, a group or a role) **at a specific point** of the process;
+2. it is **not** in the instruction and not in the system;
+3. without it the outcome **observably changes**: an error, a delay, a lost client, growth. "No effect observed" and "effect not measured" are different answers;
+4. the change is confirmed at least **"medium"**.
 
-**Computed today.** Some mods can be written as model variants and compared with the base on the same random seeds: an input standard with entry control, a WIP limit in front of the approver (both in the worked example).
+Fails (3) because no effect was observed when it was looked for: a habit, not an asobi. Fails (3) because the effect was not measured: an **untested candidate**, not a habit. Fails (4): it stays a candidate. Details in [terms.md](terms.md#the-asobi-test).
 
-**Not computed.** The choice itself, and whether a mod really gives back the asobi. That is verified by outcome after the change, through the forecast registry.
+**The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md). A negative outcome at express depth is not allowed (see "Depth levels").
 
-**Interview.** Who would own the mod, and who would notice if it stopped working.
+### 3e. Sort
 
-### Step 6. Placement by matching
+| What it is | What follows |
+|---|---|
+| **knowledge hole**: someone does not know, or judges wrongly | information or feedback; not an asobi decision |
+| **structural hole**: nobody is at the place when needed | a placement question for step 4: who or what should be there |
+| **asobi**: passed the test | protective (it catches errors) or generative (it gives growth); goes to step 4 |
+| **workaround**, or holding on to knowledge | make it visible; first remove the benefit of holding on, then review the role |
+| **workaround of a system defect**: the system lacks a way to do something legitimate | fix the system so the legitimate way exists; the workaround may benefit both the person and the process and still spoil the data |
 
-**Purpose.** Match each step, and each mod that needs a performer, with a performer. Placement is a matching, in three moves, in this order:
+**Visible, not forbidden, with one exception.** The default for every workaround is to make it visible, not to forbid it. Visibility alone is not enough at an **abuse point**: the workaround starts to pay the person more than it serves the process, or it hides other work. There a restriction or a ban is right. Rules: [decisions.md](decisions.md#before-the-table-holes-and-workarounds).
 
-1. **Kuse.** The kuse the step needs, including the asobi kept or given back in step 5, are matched with the kuse of the performer. A step that needs someone to answer for it by name needs punishability. A step that must give the same answer every time needs a rule. A step that must not see a fact needs a performer that can be kept ignorant of it.
+**Output.** The asobi list for each step in scope, each with its carrier, point, kind, all its functions, its strength of confirmation, and its test result; the candidate list; the holes and workarounds with what follows.
+
+**Template.** The [asobi card](templates/asobi-card.md), one per candidate.
+
+**Computed today.** Nothing. The search is a checklist and an interview. Some model variants can serve as "medium" confirmation: remove the asobi in the model and compare on the same seeds.
+
+**Planned / proposed.** Candidates per step from the log: working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals, the effect of an absence. None is implemented.
+
+**Honest limit.** An asobi can always be found in hindsight. The test makes the claim checkable, not true. Without a comparable period and reliable presence data, "strong" is not available. A model-based "medium" is only as good as its sensitivity check. What people hide is not found; the safety rules exist to reduce hiding, not to remove it.
+
+## Step 4. Placement
+
+**Purpose.** Match each step with a performer, and decide for each asobi what happens to it.
+
+**Input.** The map of work (step 2); the asobi cards (step 3).
+
+### 4a. Match performers to steps
+
+Three moves, in this order:
+
+1. **Kuse.** The kuse the step needs, including the asobi kept or given back, are matched with the kuse of the performer. A step that needs someone to answer for it by name needs punishability. A step that must give the same answer every time needs a rule. A step that must not see a fact needs a performer that can be kept ignorant of it.
 2. **Verifiability.** Among the performers that fit, take the most verifiable: the one whose work is easiest to check by its outcome. A rule or a script is usually more verifiable than an agent, and that is the only reason it often comes first.
 3. **Price.** Price decides last, among performers that fit and can be checked.
 
-A human is not "the last and most expensive resort". A human is the performer whose kuse the step needs. The same holds for an agent: it belongs where its kuse (speed, patience with volume, being held in ignorance by construction) are what the step needs.
+A human is not "the last and most expensive resort". A human is the performer whose kuse the step needs. The same holds for an agent: it belongs where its kuse are what the step needs.
 
-Value moves from having the resource to knowing where to apply it.
+**If parallel work cannot give even ×2, use one performer or a checkpoint.** The sequential share is `s = critical path / total work`. With `n` performers the speed-up cannot exceed `1 / (s + (1 − s) / n)`, and never passes `1 / s` (Amdahl, 1967; Brooks, 1975; standard references we did not re-open). `1 / s ≤ 2` means `s ≥ 0.5`. ×2 is the default; a required speed-up `k` gives the threshold `s ≥ 1 / k`. Kyle Mathews applied this to AI agents in February 2026 ("Amdahl's Law for AI Agents"); we use his formulation with credit.
 
-"Start with the simplest thing that works" is a consensus among practitioners. Here it lives inside move 2, as a rule of thumb: simpler performers are usually more verifiable. It is not the ordering principle, because an order by price puts the human at the end as a cost.
+### 4b. Decide for each asobi
 
-**The agent's kuse.** A process starts resting on them, or tripping over them, without anyone deciding so. Three to check for every agent placement:
+For each asobi, one of three:
 
-- **It is copied together with its mistake.** Copies fail together, so a check of one copy by another is not an independent check. Diversify the task across performers in time: a checker of a different origin, a handover, a checkpoint.
-- **It is never saturated.** Output has no ceiling, and the queue moves to whoever accepts the work. This is the overproduction of step 3.
-- **It quietly patches a dirty input.** It proceeds confidently, and the input problem disappears from view. Every silent input fix must be logged into the single exception flow of step 2; a growing counter means "fix the input".
+1. **Transfer**: the asobi moves to another living carrier, while the old carrier is still near.
+2. **Mod**: a change to the process that gives back the function of the asobi. Kinds: a rule, a restriction (information is taken away), a script, an agent, a physical change (move the rack, change the form, add a stop).
+3. **Keep the person** in the place where the asobi works.
 
-These are stated in the same tone as a person's fatigue or shame. They are not flaws. In the right place each of them is what makes an agent worth having.
+The decision table, with tie-break rules, is in [decisions.md](decisions.md). A mod with no owner, or no outcome to verify it by, is not a mod yet, and the step is not ready.
 
-**Questions.**
+**Without asobi, the place is replaceable, not the person.** The person is moved to where their kuse works. This is a commitment to re-placement, not to dismissal (see [people.md](people.md)).
 
-- Which kuse does this step need, and which performer has them?
-- Among the performers that fit, whose work is easiest to verify by its outcome?
-- Does the performer have capabilities this step does not need? (Removing a capability is stronger than guarding it.)
-- Who owns the stop condition? It should live outside the performer.
-- Do the performer and its checker differ in origin?
+**Mods that hold.** From durable to fragile: remove the capability → a constraint at the resource → a default delay before the irreversible step → a signal on deviation → enforced absence with a handover → an independent blind check → a request for confirmation → a right that has to be exercised → training and reminders. What acts on the world holds; what acts on attention wears out. Rules: [shadow-properties.md](shadow-properties.md#rules-for-mods-that-hold).
 
-**Computed today.** The comparison of placements on the same random seeds: an agent on a step against the base, a script against an agent, with the agent's numbers as labelled assumptions with ranges, and a statement of whether the verdict holds at each end of each range.
+### 4c. Asobi-risk of the role
 
-**Not computed.** The matching itself. Today the tool compares placements that a person proposes; it does not derive the needed kuse of a step or rank performers by verifiability.
+For each role, the asobi-risk is an ordinal level (none / low / medium / high), always printed with what it is made of: how many asobi, how many without a second carrier, how many confirmed strongly, how many with a decision. Several asobi on one person is a separate risk. It is an estimate, not a measurement. Definition: [decisions.md](decisions.md#asobi-risk-of-a-role).
 
-**Interview.** Which kuse the step needs that the log does not show: who answers for it by name, who must not see what.
+### The agent's kuse
 
-### Step 7. Control without attention
+Three to check for every agent placement:
 
-**Purpose.** Assume the human is hardly watching. Control is built around what the person is busy with and shows only what is needed for the decision. Work is divided between person and agent, not re-checked by one after the other. A mod that depends on someone's attention will wear out like any other control.
+- **It is copied together with its mistake.** Copies fail together, so a check of one copy by another is not an independent check. Use a checker of a different origin, a handover, a checkpoint.
+- **It is never saturated.** Output has no ceiling, and the queue moves to whoever accepts the work (the overproduction of step 2).
+- **It quietly patches a dirty input.** Every silent input fix must be logged into the exception flow of step 2; a growing counter means "fix the input".
 
-Five constructions:
+These are stated in the same tone as a person's fatigue or shame.
+
+**Output.** A placement per step; a decision per asobi with its owner and the outcome by which it is checked; the asobi-risk per role; the list of actions: where a transfer, where a mod, where a script, where order first.
+
+**Template.** The "Decision" section of the [asobi card](templates/asobi-card.md); the "Asobi-risk" section of the [role sheet](templates/role-sheet.md).
+
+**Computed today.** Comparison of placements on the same random seeds: an agent on a step against the base, a script against an agent, an entry control, a WIP limit. The agent's numbers are labelled assumptions with ranges, and the tool says whether the verdict holds at each end of each range.
+
+**Not computed.** The matching itself; the decision per asobi; the asobi-risk; the sequential share and the ×2 rule.
+
+**Honest limit.** A decision is a judgment until step 5 checks it. A mod gives back one function; an asobi usually had several, so every function is written down first. The matching is done by a person or an agent, not by the tool.
+
+## Step 5. Forecast and control
+
+**Purpose.** Make the method checkable by reality, and build control that does not depend on someone watching.
+
+**Input.** The decisions of step 4.
+
+**Actions.**
+
+1. **Before the re-placement**, record a forecast: what will break or stall without the asobi, and what will happen with each transfer and each mod. Also record negative outcomes ("no asobi; nothing breaks"). Use `ops forecast record`.
+2. **After**, check against the facts at the agreed date. Use `ops forecast check`.
+3. **Control without attention.** Assume the human is hardly watching. Divide the work so that a re-check is not needed. Show only what the decision needs.
+4. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](CHANGES.md) if it shows a fault in the steps or the terms.
+5. Set the re-check triggers (see [validation.md](validation.md#re-check-triggers)).
+
+Five constructions of control without attention:
 
 1. **Provenance.** Every number carries an interval and a source, enforced by a test-time guard.
-2. **Gated recommendation.** The tool judges forecasts, not people: the word "recommend" appears only when the model has passed a backtest on held-out data and rests mostly on measured inputs. Otherwise the output is a hypothesis. The tool has a blind spot of its own; see "The tool is a performer too" below.
-3. **Diverse checks.** A second checker of the same origin repeats the first one's error, and copies of one agent fail together. Prefer a different mechanism over more of the same one.
-4. **Built-in misunderstanding signals.** Not trained into people or agents, but built into the system: an input that fails its schema stops the step and the system asks a question; a statement without a source is marked as an assumption; zero questions where questions are normal triggers a sample check; people who do not complain are surveyed and compared with those who do.
-5. **The number of attempts is part of the result.** "Passed on the seventh attempt" and "passed" are different statements. A check should be repeatable, so that a rerun without a change of approach gives the same refusal.
+2. **Gated recommendation.** The word "recommend" appears only when the model has passed a backtest on held-out data and rests mostly on measured inputs.
+3. **Diverse checks.** A second checker of the same origin repeats the first one's error. Prefer a different mechanism over more of the same.
+4. **Built-in misunderstanding signals.** An input that fails its schema stops the step; a statement without a source is marked as an assumption; zero questions where questions are normal triggers a sample check; people who do not complain are surveyed and compared with those who do.
+5. **The number of attempts is part of the result.** "Passed on the seventh attempt" and "passed" are different statements.
 
-**Questions.**
+**Output.** Forecast records; their checks; the re-check triggers; the [founder summary](templates/founder-summary.md).
 
-- Which controls act on the world, and which act on someone's attention?
-- Which approvals have already become a gesture?
-- Where does the error of one step become the input of the next without a checkpoint?
-- Does switching each mod off stop the process, or does nobody notice?
+**Template.** The [forecast record](templates/forecast-record.md); the [founder summary](templates/founder-summary.md).
 
-**Computed today.** Provenance and the gate (items 1 and 2), for every command.
+**Computed today.** The forecast registry (append-only, hash-chained: a forecast cannot be quietly adjusted once the outcome is known); provenance and the gate for every command.
 
-**Planned.** The misunderstanding signals, marked by the author as "we are trying this". Attempts per item, the origin of the checker, and the length of a chain without a checkpoint are proposals.
+**Planned.** The misunderstanding signals ("we are trying this"); attempts per item, the origin of the checker, the length of a chain without a checkpoint.
 
-**Interview.** Who actually reads what they are shown.
+**Honest limit.** No live forecast about an agent placement has been registered yet. A forecast that came true on one process says nothing about another.
+
+## What the founder gets
+
+- the map of asobi on the map of the process;
+- the asobi-risk of each role;
+- the list of actions: where a transfer, where a mod, where a script, where order first;
+- the gaps: what is missing before anything can be claimed.
+
+The map of asobi and the asobi-risk are outputs of the method today, written by hand in the templates. The tool does not compute them yet; that is planned for later versions. The one-page form: [templates/founder-summary.md](templates/founder-summary.md).
+
+---
 
 ## Worked example: a synthetic service desk
 
 **This case is synthetic.** Every number in the model, including all step times, is an assumption of the case author, not a measurement and not client data. It illustrates the mechanics and proves nothing about real businesses. Accordingly the tool prints every class below as a hypothesis ("measured 0 of N key numbers") and names what to measure.
 
-The example covers steps 1–3, plus model comparisons that belong to steps 5 and 6 (an entry control, a WIP limit, an agent on a step). Finding asobi (step 4) and choosing among mods are interview work, and a synthetic case has nobody to ask.
+The example covers steps 1 and 2, plus model comparisons that belong to step 4 (an entry control, a WIP limit, an agent on a step). Finding asobi (step 3) and the decision per asobi are interview work, and a synthetic case has nobody to ask.
 
 The process: 20 requests per hour; a sorting step; a first line of three people answering typical questions; one senior person who approves every answer; a small claims desk; a documents desk. Run settings: seed 1, 5 replications, window 100 to 1100 hours; intervals are 95 % over replications. The CLI text is currently Russian; the numbers below are quoted from the real output of `ops agent-fit` and the meaning is translated.
 
@@ -265,7 +347,7 @@ The input standard beats the agent on raw input; the paired difference is 0.1382
 
 **Step 2, exceptions.** Three exception routes from three steps, one with no named reason: scattered. The price of the "VIP" exception (5 % of the flow, answered out of turn): it brings 0.937 requests per hour [0.9009; 0.9731], and it costs the rest of the flow 0.82 requests per hour [0.7859; 0.8541], 0.1422 h of extra time each [0.1099; 0.1745], and 3.364 percentage points of losses for the whole flow [3.166; 3.562]. No verdict is given, only the three options.
 
-**Step 3, the trap.** An agent on the first line looks like the obvious move, and for the process as a whole it is an improvement: throughput +2.753 per hour [2.668; 2.837], which is +18.24 %, and losses down by 13.78 points. But the queue moved to the senior approver: from 1.311 items [1.232; 1.39] to 11.75 [11.33; 12.17]. Under the assumed agent numbers the agent can deliver 26.19 answers per hour [13.1; 52.38]; the approver clears 14.29 [11.9; 17.86], 1.833 times less. 12.3 % of submitted answers [11.95; 12.65] go stale waiting for approval. In the base, the first line's limited capacity also rationed what reached the approver; the agent has no such ceiling.
+**Step 2, the trap.** An agent on the first line looks like the obvious move, and for the process as a whole it is an improvement: throughput +2.753 per hour [2.668; 2.837], which is +18.24 %, and losses down by 13.78 points. But the queue moved to the senior approver: from 1.311 items [1.232; 1.39] to 11.75 [11.33; 12.17]. Under the assumed agent numbers the agent can deliver 26.19 answers per hour [13.1; 52.38]; the approver clears 14.29 [11.9; 17.86], 1.833 times less. 12.3 % of submitted answers [11.95; 12.65] go stale waiting for approval. In the base, the first line's limited capacity also rationed what reached the approver; the agent has no such ceiling.
 
 A WIP limit of 3 in front of the approver, a mod of the rule kind, brings the approver's queue to 2.598 [2.573; 2.623] and stale work to 2.967 %. The queue reappears upstream, where it is created (0.2628 → 2.854). Against the variant without the limit the tool's verdict is **mixed**, and it says so: mean time −0.2285 h, but throughput −0.2184 per hour, losses +1.124 points, and profit worse. The limit does not cure overproduction for free. It makes its price visible; the remaining remedies are review by risk, quality rules at the entry, and unloading the approver.
 
@@ -273,18 +355,16 @@ A WIP limit of 3 in front of the approver, a mod of the rule kind, brings the ap
 
 ## The tool is a performer too
 
-The tool that runs this method is itself a performer, and it has a kuse of its own: **it sees only what is recorded.** Work done around the system (a phone call, a favour, a fix made in passing) does not exist for it. A tool that forgets this will report "no problems found" about exactly the work it cannot see. Most asobi live in that unrecorded part, which is why step 4 is an interview.
+The tool that runs this method is itself a performer, and it has a kuse of its own: **it sees only what is recorded.** Work done around the system (a phone call, a favour, a fix made in passing) does not exist for it. A tool that forgets this will report "no problems found" about exactly the work it cannot see. Most asobi live in that unrecorded part, which is why step 3 is an interview.
 
 The method answers in four parts.
 
-1. **The judge judges forecasts, not people.** The tool's verdicts are about a model and a prediction: this change, in this process, is expected to give this result. It does not rate performers.
-2. **The judge of the judge is reality.** Every forecast goes into the forecast registry (`ops forecast record` / `ops forecast check`): written down **before** the change, checked against what happened **after**. The registry is an append-only, hash-chained file, so a forecast cannot be quietly adjusted once the outcome is known.
-3. **The blind spot is reduced by design.** Ignorance as a design tool (next section) routes the path to the needed information through the system, so that more of the work leaves a record. Bypasses are allowed, but they are formalized and visible: they enter the record as exceptions, with a reason and an owner (step 2).
+1. **The judge judges forecasts, not people.** The tool's verdicts are about a model and a prediction. It does not rate performers.
+2. **The judge of the judge is reality.** Every forecast goes into the forecast registry (`ops forecast record` / `ops forecast check`): written down **before** the change, checked against what happened **after**.
+3. **The blind spot is reduced by design.** Ignorance as a design tool (next section) routes the path to the needed information through the system, so that more of the work leaves a record. Workarounds are allowed, but they are formalized and visible (step 2).
 4. **What stays invisible is stated as a gap.** The tool lists what it could not see as open items, never as "no risks found".
 
 In one line: **impartial about what it sees, honest about what it does not, checked by reality through the forecast registry.**
-
-The registry and the gate exist in code today. No live forecast about an agent placement has been registered yet (see "Limits").
 
 ## Ignorance as a design tool
 
@@ -292,21 +372,19 @@ The restriction is the kind of mod most often overlooked, because it adds nothin
 
 The author's example comes from a fulfilment warehouse. If the customer tells the worker which cell the parcel is in, the worker goes straight to the cell and enters nothing in the database. If the customer does not know the cell, the worker has to open the database to find it, and records the work on the way. Nothing was forbidden and nobody was trained. The worker's ignorance of the cell is what makes the record happen.
 
-The principle: **the path to the needed information passes through the system that records the work.** Show what is needed for the decision, but not a shortcut around the record.
+The principle: **the path to the needed information passes through the system that records the work.** Show what is needed for the decision, but not a shortcut around the record. It applies to agents directly, and often more easily than to people, because an agent's access to information can be set by construction. An instruction to "disregard" a fact does not work as isolation, for people or for agents; a wall does.
 
-This fits with "show only what is needed" from step 7: the question in both cases is what a performer should see, and the answer is designed, not left to chance. It applies to agents directly, and often more easily than to people, because an agent's access to information can be set by construction. An instruction to "disregard" a fact does not work as isolation, for people or for agents; a wall does.
-
-Nearest relatives, which we credit and do not claim to improve on: **blind receiving** and blind counts in warehouse and audit practice (the receiver is not shown the expected quantity, so the count is really made); **forcing functions** (Norman, cited from memory); **poka-yoke** (Shingo; see "On whose shoulders"). In blind receiving the aim is an independent count; here the aim is to make the recording system the only path to the information. In our review of 28 Nov 2026 we did not find this used as a design principle for processes with agents.
+Nearest relatives, which we credit and do not claim to improve on: **blind receiving** and blind counts in warehouse and audit practice; **forcing functions** (Norman, cited from memory); **poka-yoke** (Shingo; see "On whose shoulders"). In blind receiving the aim is an independent count; here the aim is to make the recording system the only path to the information. In our review of 28 Nov 2026 we did not find this used as a design principle for processes with agents.
 
 ## Where masters come from
 
-A master used to grow on the apprentice's rough work: the trainee was needed as a second pair of hands, and learning was a by-product of that need. That by-product is an asobi of the novice. When the rough work goes to a performer that does it better than a novice, the result improves at once and the supply of masters stops, with a delay equal to the length of an apprenticeship (Beane, 2019; see "Development in the work" in [shadow-properties.md](shadow-properties.md)).
+A master used to grow on the apprentice's rough work: the trainee was needed as a second pair of hands, and learning was a by-product of that need. That by-product is a generative asobi of the novice. When the rough work goes to a performer that does it better than a novice, the result improves at once and the supply of masters stops, with a delay equal to the length of an apprenticeship (Beane, 2019; see "Development in the work" in [shadow-properties.md](shadow-properties.md)).
 
-The method's position is not to hold the skill by the old means, by keeping rough work with people for the sake of training. **The skill must be trained on other material and in other settings**, outside the flow of work. How to do that well is open; the research we found documents the problem and gives no tested design.
+The method's position is not to hold the skill by the old means. **The skill must be trained on other material and in other settings**, outside the flow of work. How to do that well is open; the research we found documents the problem and gives no tested design.
 
 ## It is not jobs that disappear, it is places
 
-A job is a bundle of places: points in a process where an asobi of a performer holds the order. When a new performer arrives, some of those places move and some stay, and the job is redrawn along that line. Take the accountant. The postings go to the machine: they are deterministic, and a rule carries them better. The place "sign and answer to the tax authority" stays with a person, because it rests on punishability (the Stake family): a penalty that lands on this particular person and cannot be passed on. The forecast registry checks places inside concrete processes: this step, this performer, this predicted result, written before and checked after. Any claim about the labour market as a whole is an inference from that data and is stated as an inference. Today the registry holds no live placements, so the accountant is an illustration of the reasoning, not a finding.
+A job is a bundle of places: points in a process where an asobi of a performer holds the order. When a new performer arrives, some of those places move and some stay, and the job is redrawn along that line. Take the accountant. The postings go to the machine: they are deterministic, and a rule carries them better. The place "sign and answer to the tax authority" stays with a person, because it rests on punishability (the Stake family). The forecast registry checks places inside concrete processes. Any claim about the labour market as a whole is an inference from that data and is stated as an inference. Today the registry holds no live placements, so the accountant is an illustration of the reasoning, not a finding.
 
 ## Why not let the model figure it out
 
@@ -314,78 +392,121 @@ The strongest objection to step 1 is Ethan Mollick's essay "The Bitter Lesson ve
 
 The bitter lesson (Sutton, 2019) holds where millions of trials can be run against a fixed and verifiable reward: games, code with tests. In a business the reward is the reaction of people, and three things change.
 
-1. **Trials are few and costly.** There is no replay on customers and staff. Each attempt spends real trust and money.
+1. **Trials are few and costly.** There is no replay on customers and staff.
 2. **The environment reacts to the experiment.** Observation changes behaviour (the Hawthorne studies). A measure that becomes a target stops measuring (Goodhart; Campbell). A regularity found under one policy shifts when the policy leans on it (the Lucas critique).
-3. **The most effective mechanics are pushed to extremes and break.** An optimizer takes whatever works and drives it until it no longer does.
+3. **The most effective mechanics are pushed to extremes and break.**
 
-So as long as the beneficiary is a human, the boundaries of the process are set by design and not learned. Mollick's argument concerns how an agent reaches an outcome. Steps 1, 2 and 4–6 concern what must stay true around the agent, whichever path it takes: the asobi it does not carry are given back by design.
+So as long as the beneficiary is a human, the boundaries of the process are set by design and not learned. Mollick's argument concerns how an agent reaches an outcome. Steps 1–4 concern what must stay true around the agent, whichever path it takes: the asobi it does not carry are given back by design.
 
 **The honest boundary.** Where the beneficiary is not a human, machine to machine with a verifiable reward, Mollick may be right, and the design effort there can be lighter. This is the author's position, not an experimental result. Of the references in this section we read Mollick's essay in full; the others are standard and were not re-opened.
 
 ## On whose shoulders
 
-Four debts are large enough to name before anything else.
+The asobi idea is close to ideas described long ago. We say so first.
 
-- **Lisanne Bainbridge, "Ironies of Automation"** (*Automatica*, vol. 19, no. 6, 1983, pp. 775–779). Automating a process can expand the problems of the human operator instead of removing them: the person is left with the tasks the designer could not automate, and with monitoring, which people do poorly. Step 7 ("the human is hardly watching") and the point about atrophying skill stand on this paper.
-- **Shigeo Shingo, poka-yoke** (*Zero Quality Control: Source Inspection and the Poka-Yoke System*, English edition 1986). Make the error impossible or immediately visible at its source, by the construction of the work and not by asking for attention. Step 1 (control at the entry), the physical and restriction kinds of mod, and the rule "what acts on the world holds; what acts on attention wears out" are in this line.
-- **Lean and the Theory of Constraints.** From Lean (Ohno and the Toyota Production System; Womack & Jones): overproduction is a waste, work in progress is limited, and a problem is made visible instead of being absorbed. From Goldratt (*The Goal*, 1984): the throughput of the whole is set by its constraint, and an improvement anywhere else changes nothing. Step 3 is these two ideas applied to agents and approvers.
-- **Chesterton's fence** (G. K. Chesterton, *The Thing*, 1929, the chapter "The Drift from Domesticity"). A reformer finds a fence or gate across a road, sees no use for it and wants it cleared away; the answer is that he may clear it away only once he can say what its use is. **This is the closest relative of the asobi, and the asobi check is the same principle.** What Nercy adds is narrow and practical:
-  1. a **systematic check before a substitution**: one question per step that changes its performer, with a catalog of the fences that are usually there and an interview for finding them, including the ones nobody built on purpose;
-  2. the **price of an exception**: a number for what an arrangement brings and what it costs everyone else, so that "keep the fence" and "remove it" can be compared;
-  3. making both a **tool output**, with provenance and a gate on its own wording, so the check does not depend on someone remembering to ask.
+**Four large debts** (from the first version of this document):
 
-Bainbridge's and Shingo's publication details and the source of Chesterton's passage were confirmed by search on 28 Nov 2026; the full texts were not re-read for this document, and the summaries above are ours. The Lean and Goldratt references are standard and were not re-opened.
+- **Lisanne Bainbridge, "Ironies of Automation"** (*Automatica*, vol. 19, no. 6, 1983, pp. 775–779). Automating a process can expand the problems of the human operator instead of removing them. Step 5 ("the human is hardly watching") and the point about atrophying skill stand on this paper.
+- **Shigeo Shingo, poka-yoke** (*Zero Quality Control: Source Inspection and the Poka-Yoke System*, English edition 1986). Make the error impossible or immediately visible at its source, by the construction of the work. Step 1 (control at the entry), the restriction and physical kinds of mod, and "what acts on the world holds" are in this line. A poka-yoke is a mod of the restriction or physical kind.
+- **Lean and the Theory of Constraints.** Overproduction is a waste, work in progress is limited, a problem is made visible (Ohno; Womack & Jones). The throughput of the whole is set by its constraint (Goldratt, *The Goal*, 1984). Step 2 is these ideas applied to agents and approvers.
+- **Chesterton's fence** (G. K. Chesterton, *The Thing*, 1929). Do not clear away a fence until you can say what its use is. This is the closest relative of the asobi check.
+
+Bainbridge's and Shingo's publication details and the source of Chesterton's passage were confirmed by search on 28 Nov 2026. The Lean and Goldratt references are standard and were not re-opened.
+
+**The near relatives of the protocol.** Each was checked by web search on 28 Nov 2026 for author, work and year. Tags follow [shadow-properties.md](shadow-properties.md#source-tags): **[verified]** means the publication details and the main idea were confirmed, usually from a catalogue record, an abstract or a reliable secondary account; the full texts were not re-read. The summaries are ours.
+
+| Idea | Source | What we take | Tag |
+|---|---|---|---|
+| Work-as-imagined vs work-as-done; Safety-II (study what goes right, not only what goes wrong) | Erik Hollnagel, *Safety-I and Safety-II: The Past and Future of Safety Management*, Ashgate, 2014 | Step 3a collects deviations from the imagined process. A protective asobi is a useful deviation. | [verified] |
+| FRAM: performance varies, and variability is the source of both success and failure | Erik Hollnagel, *FRAM: The Functional Resonance Analysis Method*, Ashgate, 2012 | An asobi is described by its functions, not by its form; a mod gives back a function. | [verified] |
+| Socio-technical systems: the social and the technical are designed together | E. L. Trist and K. W. Bamforth, "Some social and psychological consequences of the longwall method of coal-getting", *Human Relations* 4(1), 1951, pp. 3–38 | A change of technology removes social functions nobody listed. This is the oldest form of "asobi do not transfer". | [verified] |
+| Principles of socio-technical design, including minimal critical specification | Albert Cherns, "The principles of sociotechnical design", *Human Relations* 29(8), 1976, pp. 783–792 | Specify only what is critical; leave the rest to those who do the work. This is why workarounds are made visible, not forbidden. | [verified] |
+| Tacit knowledge: "we can know more than we can tell" | Michael Polanyi, *The Tacit Dimension*, 1966 | People do not name their asobi; the search asks about cases, not about the job. | [verified] |
+| SECI: tacit and explicit knowledge convert into each other | Ikujiro Nonaka, "A dynamic theory of organizational knowledge creation", *Organization Science* 5(1), 1994, pp. 14–37; I. Nonaka and H. Takeuchi, *The Knowledge-Creating Company*, Oxford University Press, 1995 | The opening test of step 3c: if passed knowledge keeps its benefit with another person, it was knowledge (externalised), not an asobi. | [verified] |
+| Cognitive Task Analysis; the Critical Decision Method (interviews about concrete incidents) | G. A. Klein, R. Calderwood and D. MacGregor, "Critical decision method for eliciting knowledge", *IEEE Transactions on Systems, Man, and Cybernetics* 19(3), 1989, pp. 462–472; B. Crandall, G. Klein and R. R. Hoffman, *Working Minds: A Practitioner's Guide to Cognitive Task Analysis*, MIT Press, 2006 | Interviews by cases ("last Tuesday"), not by "describe your job". | [verified] |
+| Local rationality: people do what makes sense to them at the time, given their goals, attention and knowledge | Sidney Dekker, *The Field Guide to Understanding 'Human Error'*, Ashgate (2006; 3rd ed. 2014). Secondary sources trace the principle to Herbert Simon (1969), which we did not check. | The basis ("a person is rational from the inside") and step 3b. | [verified] for Dekker; (unverified) for Simon |
+| Positive deviance: a few people in a group solve the same problem better with the same resources | Richard Pascale, Jerry Sternin and Monique Sternin, *The Power of Positive Deviance*, Harvard Business Press, 2010; the Sternins' work in Vietnam with Save the Children from the early 1990s | Step 3a source "different people in the same role". A generative asobi is often found this way. | [verified] |
+| Circular questions | M. Selvini Palazzoli, L. Boscolo, G. Cecchin and G. Prata, "Hypothesizing–circularity–neutrality: three guidelines for the conductor of the session", *Family Process* 19(1), 1980, pp. 3–12 | The question "who would be the first to notice if they stopped doing this?" is a circular question in this sense. | [verified] |
+
+## What is new in Nercy
+
+Against this background, Nercy adds four things. Each is a claim that can be withdrawn if a reader shows it is described elsewhere.
+
+1. **Agents have kuse too, and asobi do not transfer with tasks.** The literature above is about people and machines in general. Nercy states the agent's kuse in the same terms as a person's (never saturated, wrong with confidence, copied with its mistake, patching a dirty input), and checks before every substitution which asobi the new performer will not carry.
+2. **A decision per asobi.** Not "keep the fence" or "remove it", but one of three for each asobi: transfer, mod, or keep the person, with a decision table and tie-break rules ([decisions.md](decisions.md)).
+3. **Number honesty and a forecast registry.** Every number has a source and an interval; a recommendation passes a gate; every placement and every negative outcome is a forecast written before and checked after, in an append-only registry. The method can be wrong, and the error is visible.
+4. **The user of the method is the founder's agent.** The protocol is written for an AI agent to run on the founder's behalf, with the `ops` tool, so that the method itself is a place where an agent works under the rules it describes.
 
 ## What is ours and what is not
 
 Almost every ingredient is established. The list of ancestors is long, and we would rather name them before a reader does.
 
-**Ancestors.**
+**Ancestors (from the first version).**
 
-- Chesterton (1929): the fence. See above.
+- Chesterton (1929): the fence.
 - Merton (1949): mechanisms have latent functions nobody intended or acknowledges.
 - Woods and colleagues (Sarter, Woods & Billings 1997; Dekker & Woods 2002): the "substitution myth". Putting a machine in a person's place does not leave the rest of the system unchanged.
-- Bainbridge (1983): the ironies of automation. See above.
-- Surden (2007): latent structural constraints. Protections that rested on cost vanish silently when technology removes the cost, and should be identified and replaced explicitly.
+- Bainbridge (1983): the ironies of automation.
+- Surden (2007): latent structural constraints. Protections that rested on cost vanish silently when technology removes the cost.
 - Sellen & Harper (2002): practices rest on the properties of paper; a replacement must reproduce the properties, not the look.
 - Latour (1988, 1992): norms delegated to things, such as the door-closer and the speed bump.
 - HSE CHIS7 (2003): a formal check before organizational change, mapping tasks and individuals from the old organization to the new.
-- Hollnagel: work as imagined versus work as done.
 - Hammer (1990): do not automate a broken process. Goldratt: throughput is set by the constraint.
 - Wilson & Perumal (2009): complexity costs, on which the price of an exception builds.
 
-Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Harper and Latour were checked through abstracts or reliable secondary accounts; Bainbridge's publication details were confirmed by search; Hollnagel is cited from memory. Hammer, Goldratt and Wilson & Perumal are carried over from the project's existing methodology documents.
+Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Harper and Latour were checked through abstracts or reliable secondary accounts. Hammer, Goldratt and Wilson & Perumal are carried over from the project's existing methodology documents. Hollnagel is now in the table above.
 
 **Recent neighbours (2025–2026).**
 
-- Mathews, "Amdahl's Law for AI Agents" (2026): the formula of step 3.
-- Jansen, Lean Enterprise Institute (2026): jidoka, poka-yoke and review-debt limits for coding agents. Steps 3 and 7 in Lean language, for software.
-- adyog WebPulse, "AI Agents Are Testing Limits Built on Human Slowness" (2026), and Tallam in CIO.com (2026), who calls the same thing an "accidental safety property". Both describe controls that silently rested on human slowness, boredom and fatigue. The first even gives a four-step method for friction. This is the closest prior statement of the asobi idea for agents.
+- Mathews, "Amdahl's Law for AI Agents" (2026): the formula of step 4.
+- Jansen, Lean Enterprise Institute (2026): jidoka, poka-yoke and review-debt limits for coding agents.
+- adyog WebPulse, "AI Agents Are Testing Limits Built on Human Slowness" (2026), and Tallam in CIO.com (2026), who calls the same thing an "accidental safety property". This is the closest prior statement of the asobi idea for agents.
 - Winter (2026): six questions about decision rights before an agent acts.
-- "Automation Auditor" (aicompetence.org, 2026): a six-step procedure with a "standardize first" outcome, close in form to our steps 1, 2 and 6.
+- "Automation Auditor" (aicompetence.org, 2026): a six-step procedure with a "standardize first" outcome.
 - Microsoft's "Core business process transformation pattern" (2026): redesign before you automate.
-- Calvanese, Dumas and colleagues, "Agentic BPM: A Research Manifesto" (2026), and Yang and colleagues on agentic process mining (2026): the academic umbrella, read by abstract only.
+- Calvanese, Dumas and colleagues, "Agentic BPM: A Research Manifesto" (2026), and Yang and colleagues on agentic process mining (2026), read by abstract only.
 - Garicano, Li & Wu (2026): jobs as bundles of tasks that are costly to separate; read by abstract only.
 
 **What we claim.** In our review of 28 Nov 2026 we did not find these assembled elsewhere:
 
-1. **The assembly** of known ideas into one ordered procedure for placing AI agents in a business process.
-2. **The extended catalog of kuse.** The principle is Chesterton's fence, and slowness, fatigue, boredom and friction were already described for agents in 2026. Shame and the witness, non-copyability, physical presence, the fresh look, turnover, saturation and ignorance we did not find as one working list, nor applied to replacing a performer inside a business process.
-3. **Ignorance as routing**, as a general design device for processes with agents. The mechanism itself is known from blind receiving.
+1. **The assembly** of known ideas into one ordered protocol for placing AI agents in a business process, with a decision per asobi.
+2. **The extended catalog of kuse,** including the agent's, applied to replacing a performer inside a business process.
+3. **Ignorance as routing**, as a general design device for processes with agents.
 4. **The price of an exception** as a number assigned to each exception before the decision.
-5. **An executable tool** that computes part of this from a process model and event logs, with provenance and a gate on its own wording.
+5. **An executable tool** that computes part of this from a process model and event logs, with provenance, a gate on its own wording, and a forecast registry.
 
-That review was targeted, not systematic. It ran in English-language search, did not reach paid reports or books, and found no German or Japanese sources on Lean and AI, which is a gap in the search and not evidence of absence. The field is converging from several sides right now. If any of the five turns out to be described elsewhere, the claim should be withdrawn and the reference added. None of this is a claim to a new science; it is an assembly and a tool.
+That review was targeted, not systematic. It ran in English-language search, did not reach paid reports or books, and found no German or Japanese sources on Lean and AI, which is a gap in the search and not evidence of absence. If any of the five turns out to be described elsewhere, the claim should be withdrawn and the reference added. None of this is a claim to a new science; it is an assembly and a tool.
 
 ## Limits
 
-- **No live validation.** No registered live forecasts for agent placements exist. Everything here is a working hypothesis and a procedure.
-- **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. To be more than a vocabulary, the method needs at least one case where the asobi question, asked before a substitution, predicted a loss that an ordinary task mapping missed. The forecast registry exists for recording such a prediction beforehand.
-- **Steps 4 to 7 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The asobi search at all three levels, the choice of mods, the matching of step 6, the sequential share with the ×2 rule, the stopping rule of the exceptions ⇄ map loop, and the misunderstanding signals are not.
-- **The tool sees only what is recorded.** Its verdicts cover the recorded part of the work. The registry checks its forecasts; nothing checks what never entered a record, except the interview.
-- **The agent's own kuse are reasoning,** drawn from how agents are built and from analogies in other fields, not from measurements on live processes.
-- **The labour-market paragraph is an inference** with no registry data behind it yet.
+- **No live validation.** No registered live forecasts for agent placements exist. The only use on a real process was a private retrospective pilot with one coder; it forced the v3 changes ([CHANGES.md](CHANGES.md)) and is not evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
+- **No inter-rater test.** Whether two people find the same asobi on the same process is unknown.
+- **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. The method needs at least one case where the asobi question, asked before a substitution, predicted a loss that an ordinary task mapping missed.
+- **Steps 3 to 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The asobi search, the decision per asobi, the asobi-risk, the matching, the sequential share with the ×2 rule, the stopping rule of the map loop, and the misunderstanding signals are not.
+- **The tool sees only what is recorded.**
+- **The agent's own kuse are reasoning,** drawn from how agents are built and from analogies, not from measurements on live processes.
+- **The depth levels' times (1–2 hours, 1–3 days, 2–4 weeks) are the author's estimates,** not measured.
 - **Thresholds are conventions** until calibrated on real logs.
-- **A kuse belongs to a performer in a setting.** Shame, presence and irreplaceability are relations between a performer and its surroundings (Latour's objection). The question is useful; as an ontology it is exposed.
-- **The catalog could decay into an arbitrary list** of "people are better at X" (the objection of Dekker and Woods to such lists). Our answer so far: rows are split where they fail separately.
-- **Value outside flow is out of scope.** An agent may be worth having for quality, night coverage or a new service. The method prices time, throughput and money in an existing process and says nothing about the rest.
+- **A kuse belongs to a performer in a setting** (Latour's objection). The question is useful; as an ontology it is exposed.
+- **The catalog could decay into an arbitrary list** (the objection of Dekker and Woods to such lists). Our answer so far: rows are split where they fail separately.
+- **Value outside flow is out of scope.** An agent may be worth having for quality, night coverage or a new service. The method prices time, throughput and money in an existing process.
+- **When not to use the method:** see [validation.md](validation.md#when-not-to-use-the-method).
+
+## Open for the author
+
+Version 2 applies seven editorial fixes proposed to the author on 28 Nov 2026. The author has not decided on them. Each can be reverted.
+
+1. **"Decide" appeared twice.** In step 3 the last part is now "Sort" (hole / asobi / workaround). The decision about performers is only in step 4 (transfer / mod / keep the person).
+2. **The physical change is back among the kinds of mod** in step 4 (move the rack, change the form, add a stop).
+3. **The asobi-risk of a role is defined** as an ordinal level with visible components, marked "estimate" ([decisions.md](decisions.md#asobi-risk-of-a-role)). The alternative was to describe it in words only.
+4. **"Absence gives a shift in the data" counts as strong only against a similar period** (season, holidays, volume). Without one it is medium.
+5. **Step 5 says "before the re-placement"**, not "before the replacement".
+6. **"A person is rational from the inside" is linked to local rationality** (Sidney Dekker), checked by search.
+7. **"What the founder gets":** the map of asobi and the asobi-risk are outputs of the method today; in the tool they come in later versions.
+
+Version 3 adds lessons from a private retrospective pilot on a real process (see [CHANGES.md](CHANGES.md)). They are not editorial and are not in this list.
+
+Two further choices were made while writing, also open:
+
+8. **"Accept the loss knowingly"**, an option of version 1, is kept only as the last row of the decision table in [decisions.md](decisions.md), recorded as a forecast. Version 2 of the author's text has three options only.
+9. **The seven steps of version 1 are merged into five.** Old 2 (exceptions) and 3 (map) are now step 2; old 5 (decide) and 6 (placement) are now step 4; old 7 (control) is part of step 5. Principles keep their numbers; their step references were updated ([principles.md](principles.md)).

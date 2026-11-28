@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes may happen in minor versions).
 
+## [0.1.1-alpha] - 2026-11-28
+
+### Method v3
+- The Nercy Method as a 5-step protocol: boundaries; map of work with exceptions; find the asobi (4-question test); placement with a decision per asobi (transfer / mod / keep the person); forecast and control.
+- New terms: transfer, workaround, hole; protective and generative asobi. Negative outcome "no asobi found" recorded as a forecast.
+- New docs: decisions.md, people.md (safety and consent), validation.md (metrics, scope, re-check triggers, validation protocol), CHANGES.md (method change log), templates/ (asobi card, role sheet, forecast record, founder summary), docs/ru/method.md.
+- "On whose shoulders": sources checked and marked.
+
 ## [0.1.0-alpha] - 2026-11-28
 
 Initial public release.

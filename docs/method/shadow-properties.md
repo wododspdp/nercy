@@ -6,7 +6,7 @@
 
 A clerk who tires by evening ends an argument that would otherwise never end. A reviewer who is one person cannot approve the same thing in two places at once. A manager who walks through the workshop sees what nobody assigned them to see. Replace the performer with one that lacks the kuse and the declared work goes on. The asobi is gone, and no indicator moves, because it was never in the plan.
 
-Tasks move to a new performer; asobi does not move with them. This document covers steps 4 and 5 of the order of work in [README.md](README.md): how to find the asobi, and what to do with each one.
+Tasks move to a new performer; asobi does not move with them. This document covers step 3 of the protocol in [README.md](README.md) (finding the asobi) and the mods used in step 4. The test an asobi must pass is in [terms.md](terms.md#the-asobi-test); the decision table is in [decisions.md](decisions.md).
 
 The observation is old. Its closest relative is Chesterton's fence: do not remove a fence until you know why it was put up (see "On whose shoulders" and "What is ours and what is not" in [README.md](README.md)). Published near-synonyms: *latent function* (Merton), *latent structural constraint* (Surden), *accidental safety property* (Tallam, 2026). What this document offers is one working question across the known families of cases, asked **before** a substitution:
 
@@ -14,9 +14,11 @@ The observation is old. Its closest relative is Chesterton's fence: do not remov
 
 Each answer is an asobi. For each asobi there are three decisions:
 
-1. **hand it to another person**: the task moves, and the place where the asobi works stays with a person;
+1. **transfer** it to another living carrier, while the old carrier is still near;
 2. **build it into the process**: a mod (see "Mods" below);
-3. **accept the risk knowingly**: write down what is lost and who decided.
+3. **keep the person** in the place where the asobi works.
+
+Accepting the loss knowingly is only the last row of the decision table ([decisions.md](decisions.md)).
 
 A kuse that turns out to hold nothing, or to harm the work, is not an asobi. Then the substitution is simply better, and that is recorded too.
 
@@ -188,12 +190,12 @@ This is the tool's own kuse: it sees only what is recorded and does not see work
 
 ### The record for each asobi
 
-One line per asobi, for each step that changes its performer:
+One line per asobi, for each step that changes its performer. The full form is the [asobi card](templates/asobi-card.md):
 
 - the kuse, and what confirmed that it works as an asobi;
 - **all** the functions it performed;
 - whether the new performer loses it;
-- the decision: another person / a mod / the risk accepted (who decided) / not an asobi, substitution is better;
+- the decision: transfer / a mod / keep the person / the loss accepted (the last row of the decision table) (who decided) / not an asobi, substitution is better;
 - if a mod: its kind, its performer, the outcome by which it is verified, its owner, and what stops when it is switched off.
 
 A mod with no owner, or no outcome to verify by: the step is not ready for substitution.
