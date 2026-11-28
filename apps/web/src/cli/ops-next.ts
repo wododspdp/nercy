@@ -12,7 +12,7 @@
  * human summary goes to stdout; with `--json` — the envelope (command name `next`). In a workspace the envelope is
  * also written to `<dir>/out/next.json` (the UI picture mode reads the same data).
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
 import { opsValidate, opsBacktestRun, packageAsSandboxText, outPathError, toJson, writeAtomic, type OpsRunArgs } from './ops-run.js';
@@ -178,7 +178,11 @@ export async function opsNextMain(argv: readonly string[], log: (s: string) => v
   const json = toJson(doc);
   const writes: string[] = [];
   if (a.out !== undefined) writes.push(a.out);
-  if (t.workspace !== null && doc.status === 'ok' && existsSync(join(t.workspace, 'out'))) writes.push(join(t.workspace, 'out', 'next.json'));
+  // a workspace (dir with nercy.json) ALWAYS gets <dir>/out/next.json — the UI picture mode (ops view) reads it
+  if (t.workspace !== null && doc.status === 'ok') {
+    try { mkdirSync(join(t.workspace, 'out'), { recursive: true }); } catch { /* writeAtomic below reports it */ }
+    writes.push(join(t.workspace, 'out', 'next.json'));
+  }
   for (const w of writes) {
     try { writeAtomic(w, json); } catch (e) { log(`ops: результат не записан в ${w}: ${e instanceof Error ? e.message : String(e)}`); return 3; }
   }
