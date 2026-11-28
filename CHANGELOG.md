@@ -2,9 +2,30 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes may happen in minor versions).
 
-## [0.1.0-alpha] - 2026-11-27
+## [0.1.1-alpha] - 2026-11-28
 
-Initial public snapshot.
+### Method v3
+- The Nercy Method as a 5-step protocol: boundaries; map of work with exceptions; find the asobi (4-question test); placement with a decision per asobi (transfer / mod / keep the person); forecast and control.
+- New terms: transfer, workaround, hole; protective and generative asobi. Negative outcome "no asobi found" recorded as a forecast.
+- New docs: decisions.md, people.md (safety and consent), validation.md (metrics, scope, re-check triggers, validation protocol), CHANGES.md (method change log), templates/ (asobi card, role sheet, forecast record, founder summary), docs/ru/method.md.
+- "On whose shoulders": sources checked and marked.
+
+## [0.1.0-alpha] - 2026-11-28
+
+Initial public release.
+
+### Founder's-agent loop
+- `AGENTS.md` and `skills/nercy/`: a founder gives their AI agent the repository link; the agent interviews them following the Nercy Method and runs the tools.
+- `ops start <dir>`: creates a founder workspace (`nercy.json`, `model.json`, `sources.md`, `journal.md`, `data/`, `out/`); never overwrites.
+- `ops next`: one "where are we" report — completeness score 0–100, what sticks out, what is missing (ranked, with the question to ask the founder), claims that cannot be made yet, next quests; with `--log`, the check against the past row by row.
+- `ops view`: local read-only picture of the process; each number coloured measured / assumed / gap.
+- `apps/mcp`: MCP server (stdio) exposing the same commands as tools.
+- Milestone-only exports (`ops import --spans`): time between marks, labelled as waiting included.
+- `ops agent-fit`: physical steps are never agent candidates; a verdict that rests on a placeholder number says "cannot say yet" and names the number.
+
+### Method and manifesto
+- Manifesto and terms: kuse, asobi, mod (`MANIFESTO.md`, `docs/method/terms.md`, Russian in `docs/ru/`).
+- The Nercy Method rewritten around finding asobi and choosing mods; catalog of 28 kuse.
 
 ### Simulation engine (`packages/core`)
 - Discrete-event simulation with seeded RNG, one stream per replication; same seed gives byte-identical output.
