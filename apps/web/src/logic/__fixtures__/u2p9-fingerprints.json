@@ -82,6 +82,13 @@
   "cfg": "166ffcd11ce3ec62",
   "run": "719c346a6362846a"
  },
+ "contract/examples/valid/labelled-numbers.json": {
+  "issues": "4f53cda18c2baa0c",
+  "overlay": "771046e11595fa20",
+  "refs": "4f53cda18c2baa0c",
+  "cfg": "b60aad9a1e0952af",
+  "run": "1b678519baedd3e3"
+ },
  "contract/examples/valid/minimal.json": {
   "issues": "4f53cda18c2baa0c",
   "overlay": "39f1e3b8d0eb9542",
