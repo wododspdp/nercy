@@ -5,7 +5,7 @@
 set -eu
 ROOT=$(pwd)
 E=$ROOT/docs/agent/examples
-OPS="npx tsx $ROOT/scripts/ops-run.ts"
+OPS="$ROOT/node_modules/.bin/tsx $ROOT/scripts/ops-run.ts"
 T=$(mktemp -d)
 ( cd "$T"
   $OPS start founder-ws > "$E/start.txt"
