@@ -31,7 +31,7 @@ import { tagOf } from '../logic/origin.js';
 import { parseSceneSet, expandScenes } from '../logic/scenes.js';
 import { mainWaitCause } from '../logic/layers/lens.js';
 import { parseLog, type LogRecord } from '../logic/import-log.js';
-import { parseRestored } from '../logic/event-journal.js';
+import { isSpanRecord, parseRestored } from '../logic/event-journal.js';
 import { applyLogToNet, presenceFromLog, type PresenceResult } from '../logic/log-profile.js';
 import { calibrate, type CalReport } from '../logic/calibration.js';
 import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type OptReport } from '../logic/optimize.js';
@@ -1123,6 +1123,8 @@ export function restoredCount(records: readonly LogRecord[]): RestoredCount | un
   const by: RestoredCount['bySteps'] = {};
   let n = 0;
   for (const r of records) {
+    // milestone visits (--spans) are not "planned or entered after the fact" — discover reports them separately
+    if (isSpanRecord(r)) continue;
     const b = (by[r.node] ??= { n: 0, of: 0, fields: [] });
     b.of++;
     const f = r.restored !== undefined ? parseRestored(r.restored).fields : [];
@@ -1178,7 +1180,7 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
   // restored times (planned, entered after the fact) are not measurements; the draft is built on them too — say so
   const restored = restoredCount(records);
   if (restored !== undefined) report.push(restoredLine(restored));
-  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, работа ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
+  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
   for (const e of r.edges) report.push(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`);
   if (r.rare.length > 0) report.push(`⚠ редкие переходы не в схеме: ${r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ')}${r.rare.length > 6 ? '…' : ''}`);
   for (const c of r.changes) report.push(`✓ ${c}`);

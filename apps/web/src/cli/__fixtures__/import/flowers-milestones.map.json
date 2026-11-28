@@ -1,0 +1,11 @@
+{
+  "case": "order_id",
+  "cls": "type",
+  "steps": [
+    {"name": "reply", "arrival": "received_at", "end": "first_reply_at"},
+    {"name": "approve", "arrival": "first_reply_at", "end": "approved_at"},
+    {"name": "assemble", "arrival": "approved_at", "end": "assembled_at"},
+    {"name": "deliver", "arrival": "assembled_at", "end": "delivered_at"}
+  ],
+  "time": {"format": "YYYY-MM-DD HH:mm", "tz": "UTC"}
+}

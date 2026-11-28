@@ -11,6 +11,9 @@
  *  - work time — mean and spread (end − start) per step (mark "measured, log N"); servers — the observed
  *    concurrency (a LOWER bound: idle people are not visible in a log) — mark "assumed";
  *  - then the weekly rhythm, request types and per-class shares — as in `ops log`.
+ *  - milestone journals (`ops import --spans`: start restored and equal to the arrival) give the TIME BETWEEN MARKS,
+ *    waiting included: such a step's time is marked "assumed" with that wording (an upper bound on work, not
+ *    measured service time), its observed concurrency includes the waiting, and the report flags the step `between`.
  */
 import type { LogRecord } from './import-log.js';
 import { observedConcurrency } from './estimate-from-log.js';
@@ -19,12 +22,14 @@ import { MAX_SERVERS, validateSandbox, SANDBOX_SINK, type SandboxNet, type Sandb
 import { stampLogMarks, type ParamMark } from './param-marks.js';
 import { CV_MIN_N } from './origin.js';
 import { cmpCode } from './cmp.js';
+import { isSpanRecord } from './event-journal.js';
 
 /** technical entry without work: 16 servers (not derived from the diagram's ceiling — otherwise the draft from a log would change bit for bit) */
 const ENTRY_SERVERS = 16;
 
 export interface DiscoverReport {
-  steps: Array<{ id: string; visits: number; serviceMean: number; serviceCv: number; servers: number }>;
+  /** `between` — the step time is the time between milestone marks (waiting included), not service time */
+  steps: Array<{ id: string; visits: number; serviceMean: number; serviceCv: number; servers: number; between?: true }>;
   edges: Array<{ from: string; to: string; n: number; share: number }>;
   rare: Array<{ from: string; to: string; n: number; share: number }>;
   entries: Array<{ node: string; n: number; share: number }>;
@@ -103,8 +108,11 @@ export function discoverNet(records: readonly LogRecord[], clock: WeekClock, opt
     // unfinished records used to count as busy until the end of the window ("399 concurrent") — only finished ones count
     const conc = observedConcurrency(done, windowEnd);
     if (conc > MAX_SERVERS) warnings.push(`шаг «${id}»: одновременно до ${conc} дел — больше предела схемы ${MAX_SERVERS}; поставлено ${MAX_SERVERS}, проверьте (возможна многозадачность)`);
-    return { id, visits: rs.length, serviceMean: mean, serviceCv: mean > 0 && Number.isFinite(sd) ? sd / mean : 1, servers: Math.min(MAX_SERVERS, Math.max(1, conc)), workN: work.length };
+    const spanN = done.filter(isSpanRecord).length;
+    return { id, visits: rs.length, serviceMean: mean, serviceCv: mean > 0 && Number.isFinite(sd) ? sd / mean : 1, servers: Math.min(MAX_SERVERS, Math.max(1, conc)), workN: work.length, spanN };
   });
+  const spanSteps = steps.filter((s) => s.spanN > 0);
+  if (spanSteps.length > 0) warnings.push(`время шагов ${spanSteps.map((s) => `«${s.id}»${s.spanN < s.workN ? ` (${s.spanN} из ${s.workN})` : ''}`).join(', ')} — время между отметками (журнал отметок, --spans): ожидание включено, это не чистое время работы, а его верхняя граница; одновременность по нему завышена`);
   for (const s of steps) if (!Number.isFinite(s.serviceMean)) warnings.push(`шаг «${s.id}»: в журнале нет начала и конца работы — время работы не измерено (поставлена заглушка 1, помечено «не задано»)`);
 
   // links: share ≥ minShare — into the diagram; rarer ones — as a list
@@ -139,6 +147,14 @@ export function discoverNet(records: readonly LogRecord[], clock: WeekClock, opt
   }
   const params: Record<string, ParamMark> = {};
   for (const s of steps) {
+    // time between milestone marks: not service time — "assumed" with the honest wording, never "measured"
+    if (s.spanN > 0 && Number.isFinite(s.serviceMean) && s.serviceMean > 0) {
+      const between = `журнал отметок: время между отметками, ожидание включено (не чистая работа) — ${s.spanN}${s.spanN < s.workN ? ` из ${s.workN}` : ''} визитов`;
+      params[`${s.id}.serviceMean`] = { tag: 'assumed', source: between };
+      params[`${s.id}.serviceCv`] = { tag: 'assumed', source: `${between}; разброс включает ожидание` };
+      params[`${s.id}.servers`] = { tag: 'assumed', source: `одновременность по времени между отметками ${s.servers} — включает ожидание, людей столько может не быть`, lo: 1, hi: s.servers };
+      continue;
+    }
     // not measured — the placeholder 1 is marked "not set" instead of standing there silently
     params[`${s.id}.serviceMean`] = Number.isFinite(s.serviceMean) && s.serviceMean > 0
       ? { tag: 'measured', source: `журнал: ${s.workN} визитов`, sources: [{ kind: 'log', note: `журнал: ${s.workN} визитов` }] }
@@ -186,7 +202,7 @@ export function discoverNet(records: readonly LogRecord[], clock: WeekClock, opt
   return {
     net,
     report: {
-      steps: steps.map(({ workN: _w, ...s }) => s), edges, rare, entries, cases,
+      steps: steps.map(({ workN: _w, spanN, ...s }) => (spanN > 0 ? { ...s, between: true as const } : s)), edges, rare, entries, cases,
       changes: applied.changes, assumptions, warnings: [...warnings, ...applied.warnings.filter((w) => !/нет на схеме/.test(w))], errors,
     },
   };
