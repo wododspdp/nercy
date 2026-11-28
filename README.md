@@ -89,10 +89,14 @@ A step-by-step explanation, including how to read a refused gate, is in [docs/ge
 
 ## Commands
 
-All commands are `pnpm ops <command> …`. Every command writes the same envelope (`contract/output.schema.json`); `--out -` writes it to stdout. Exit codes: `0` done, `1` input rejected, `2` bad arguments, `3` result not written. `pnpm ops --help` prints the full usage.
+All commands are `pnpm ops <command> …`, run from the repository root; relative paths are relative to it. Every command writes the same envelope (`contract/output.schema.json`); `--out -` writes it to stdout (use `pnpm -s ops` so pnpm's banner stays out of it). Exit codes: `0` done, `1` input rejected, `2` bad arguments, `3` result not written. `pnpm ops --help` prints the full usage. The same loop over MCP: [apps/mcp/README.md](apps/mcp/README.md) (`pnpm mcp`).
 
 | Command | Purpose |
 |---|---|
+| `start` | Create a founder workspace (`nercy.json`, `model.json`, `sources.md`, `journal.md`, `data/`, `out/`). Put it outside the clone: `pnpm ops start ../acme-ops` |
+| `next` | "Where are we": completeness score, what sticks out, what is missing, locked claims, next quests ([docs/agent/next.md](docs/agent/next.md)) |
+| `view` | Local UI in picture mode for the founder: map by evidence, bottleneck, completeness and quests |
+| `agent-fit` | Per step: formalize first / a rule or script is enough / agent candidate / no gain; overproduction at the approver |
 | `run` (`sweep` = `run --sweep`) | Simulate a model, optionally sweeping every parameter range end |
 | `scenes` | Run a set of scenes over a template model into one table |
 | `validate` | Schema and linter check of a model package (or legacy network) |
