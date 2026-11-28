@@ -18,7 +18,7 @@
 
 - Seven steps merged into five: boundaries; map of work (old exceptions + map); find asobi; placement (old decide + placement); forecast and control.
 - New terms: transfer, workaround, hole, protective and generative asobi; the four-question asobi test; the negative outcome.
-- The decision per asobi is now transfer / mod / keep the person; "accept the risk knowingly" kept only as the last tie-break.
+- The decision per asobi is now transfer / mod / keep the person; "accept the risk knowingly" kept only as "accept the loss knowingly", the last row of the decision table.
 - Added: depth levels, decision table, asobi-risk scale, templates, safety and consent rules, success metrics, scope limits, re-check triggers, the validation protocol, this log.
 - Positioning: "On whose shoulders" extended with Hollnagel, Trist and Bamforth, Cherns, Polanyi, Nonaka, Klein, Dekker, the Sternins, Selvini Palazzoli et al.; "What is new in Nercy" stated.
 

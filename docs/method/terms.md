@@ -109,6 +109,6 @@ The ordinal level of risk a role carries through its asobi (none / low / medium 
 
 ## Earlier names
 
-Earlier drafts called kuse "shadow properties" and the place where work rests on an asobi a "root". The file names `shadow-properties.md` and `shadow-properties-catalog.md` are kept so that links do not break. Version 1 of the method had a third decision, "accept the risk knowingly"; version 2 keeps it only as a last tie-break (see [decisions.md](decisions.md)).
+Earlier drafts called kuse "shadow properties" and the place where work rests on an asobi a "root". The file names `shadow-properties.md` and `shadow-properties-catalog.md` are kept so that links do not break. Version 1 of the method had a third decision, "accept the risk knowingly"; from version 2 it is kept only as "accept the loss knowingly", the last row of the decision table (see [decisions.md](decisions.md)).
 
 How the method finds asobi: the interview and the working table in [shadow-properties.md](shadow-properties.md). The catalog of 28 kuse in six families: [shadow-properties-catalog.md](shadow-properties-catalog.md).

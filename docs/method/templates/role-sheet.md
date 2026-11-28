@@ -47,10 +47,10 @@ Components (see decisions.md):
 - B without a second carrier: <n>
 - C confirmed strong: <n>
 - D with a decision: <n>
-- E most undecided asobi on one person without a second carrier: <n>
-- K candidates: <n>
+- E most asobi on one carrier with neither a second carrier nor a decision: <n>
+- K open candidates (weak or untested): <n>
 
-Level: none / low / medium / high (estimate)
+Level: not set (express, or open candidates with no asobi) / none / low / medium / high (estimate)
 Printed line: "<role>: asobi-risk <level> (estimate). ..."
 
 If level is none: forecast record id for the negative outcome: <F-...>

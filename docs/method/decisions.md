@@ -30,7 +30,7 @@ For each asobi, read the rows from the top. The first row whose sign holds gives
 | 1 | The function rests on shame, face, responsibility by name, a witness, or consent | **Keep a person** in the place (the same or another) | A mod can support it, not replace it. |
 | 2 | The function can be checked from the input or the output | **Mod**: first a rule, a restriction or a physical change; then a script; then an agent | Choose by the durable-to-fragile order ([shadow-properties.md](shadow-properties.md#rules-for-mods-that-hold)). |
 | 3 | The carrier is leaving, and a successor can work alongside | **Transfer**, while the carrier is still near | Set a date; the transfer is done when the successor carries the function without the old carrier. |
-| 4 | None of the above, the carrier stays | **Keep the person** in the place, and look for a mod or a second carrier | Raises the asobi-risk of the role until a second carrier or a mod exists. |
+| 4 | None of the above, and the carrier is still there (staying, or leaving with no successor yet) | **Keep the person** in the place, and look for a mod or a second carrier. If they are leaving: find a successor now and start a transfer while they are near | Raises the asobi-risk of the role until a second carrier or a mod exists. |
 | 5 | None of the above, the carrier is gone and no mod is possible | **Accept the loss knowingly** | Who decided, what is lost, recorded as a forecast of what will break. Kept from version 1; open for the author. |
 
 Every decision has an **owner** and an **outcome** by which it is checked, and goes into a forecast record in step 5. Without an owner or an outcome, the step is not ready.
@@ -59,17 +59,17 @@ The asobi-risk is an **ordinal level**, not a percentage. It is always printed t
 | B | of A, without a second carrier |
 | C | of A, confirmed strong |
 | D | of A, with a decision that has an owner and an outcome |
-| E | the largest number of asobi on one person that have neither a second carrier nor a decision |
-| K | candidates (failed only test 4, still weak) |
+| E | the largest number of asobi on one carrier (a person, a group or a role) that have neither a second carrier nor a decision |
+| K | open candidates: failed only test 4 (still weak), or untested (test 3: effect not measured) |
 
-**Levels:**
+**Levels.** Take the highest level whose rule holds. At express depth no level is set; the role sheet lists candidates only.
 
 | Level | Rule |
 |---|---|
-| **none** | A = 0 at standard or full depth. This is the negative outcome, recorded as a forecast. |
+| **none** | A = 0 **and** K = 0, at standard or full depth. This is the negative outcome, recorded as a forecast. With A = 0 and K > 0 the level is **not set**: the candidates must be checked first. |
 | **low** | A > 0, and every asobi has a second carrier or a decision. |
 | **medium** | At least one asobi without a second carrier and without a decision. |
-| **high** | E ≥ 2 (several asobi on one person, none with a second carrier or a decision), or one such asobi on an irreversible, legal, safety or money step. |
+| **high** | E ≥ 2 (several asobi on one carrier, none with a second carrier or a decision), or one such asobi on an irreversible, legal, safety or money step. |
 
 Two notes are added to every level:
 

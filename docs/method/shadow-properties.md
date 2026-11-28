@@ -18,7 +18,7 @@ Each answer is an asobi. For each asobi there are three decisions:
 2. **build it into the process**: a mod (see "Mods" below);
 3. **keep the person** in the place where the asobi works.
 
-Accepting the loss knowingly is only the last tie-break ([decisions.md](decisions.md)).
+Accepting the loss knowingly is only the last row of the decision table ([decisions.md](decisions.md)).
 
 A kuse that turns out to hold nothing, or to harm the work, is not an asobi. Then the substitution is simply better, and that is recorded too.
 
@@ -195,7 +195,7 @@ One line per asobi, for each step that changes its performer. The full form is t
 - the kuse, and what confirmed that it works as an asobi;
 - **all** the functions it performed;
 - whether the new performer loses it;
-- the decision: transfer / a mod / keep the person / the loss accepted as the last tie-break (who decided) / not an asobi, substitution is better;
+- the decision: transfer / a mod / keep the person / the loss accepted (the last row of the decision table) (who decided) / not an asobi, substitution is better;
 - if a mod: its kind, its performer, the outcome by which it is verified, its owner, and what stops when it is switched off.
 
 A mod with no owner, or no outcome to verify by: the step is not ready for substitution.

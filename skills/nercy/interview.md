@@ -116,9 +116,9 @@ The decision table and tie-breaks: [docs/method/decisions.md](../../docs/method/
 | Is there something a hard rule cannot catch, that someone or something should look at? | a mod: agent, or a person |
 | Would moving a thing, changing a form or adding a stop do it? | a mod: physical change |
 | Who would own it, and how would we see that it works? | owner and outcome; no owner → the step is not ready |
-| If nothing else is possible and we accept the loss: who decides, and what would tell us it matters? | the last tie-break; `assumptions[]`, `journal.md`, a forecast |
+| If nothing else is possible and we accept the loss: who decides, and what would tell us it matters? | the last row of the decision table; `assumptions[]`, `journal.md`, a forecast |
 
-For every asobi, record on its card: every function it performed, the decision (transfer / mod / keep the person / loss accepted as the last tie-break / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it. Then state the asobi-risk of each role with its components ([role sheet](../../docs/method/templates/role-sheet.md)).
+For every asobi, record on its card: every function it performed, the decision (transfer / mod / keep the person / loss accepted (the last row of the decision table) / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it. Then state the asobi-risk of each role with its components ([role sheet](../../docs/method/templates/role-sheet.md)).
 
 ### 4b. Matching
 

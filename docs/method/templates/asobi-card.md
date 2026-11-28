@@ -2,7 +2,7 @@
 
 *Template. One card per candidate. Steps 3 and 4 of [the Nercy Method](../README.md). Copy into the founder's workspace (`journal.md` or a file next to it), never into this repository. Write "no data" where nothing is known.*
 
-The carrier knows this card exists and may read it ([people.md](../people.md)).
+The carrier knows this card exists and may read it ([people.md](../people.md)). Planned: the same fields in the package schema, checked for completeness by `ops`; not implemented.
 
 ```markdown
 ## Asobi card: <short name>

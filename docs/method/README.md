@@ -1,6 +1,6 @@
 # The Nercy Method: placing people and agents
 
-*By Dmitry Nercy. Version 3 (28 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases and in one private retrospective pilot with one coder, and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
+*By Dmitry Nercy. Version 3 (28 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases and in one private retrospective pilot with one coder (which is not evidence for the method), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
 
 Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**. In practice an asobi is often not a trait at all but an action or a decision right someone holds, and its carrier may be a person, a group or a role.
 
@@ -27,7 +27,7 @@ This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md). It is
 - [decisions.md](decisions.md): the decision table per asobi, with tie-break rules; the asobi-risk of a role.
 - [people.md](people.md): safety and consent rules for the people whose work is studied.
 - [validation.md](validation.md): success metrics, when not to use the method, re-check triggers, and the protocol for validating the method itself.
-- [templates/](templates/): the asobi card, the role sheet, the forecast record, the one-page founder summary.
+- [templates/](templates/): the asobi card, the role sheet, the forecast record, the one-page founder summary. **Planned:** the same fields in the package schema, so that `ops` can check completeness against them. Not implemented.
 - [shadow-properties.md](shadow-properties.md): finding asobi in three levels, the working table with mods that hold, the interview.
 - [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 kuse in six families, for high-stakes substitutions.
 - [principles.md](principles.md): the principles, each with its strength and source.
@@ -74,7 +74,7 @@ The method runs at three depths. Each has its own output and its own limit on wh
 | Level | Time | What is done | Output | May claim | May not claim |
 |---|---|---|---|---|---|
 | **Express** | 1–2 hours | Step 1; three questions of step 3 (who notices first if they stop; what stops first under work-to-instruction; what changes when they are away); a list of candidates | Boundaries of the step; a candidate list; "what to check" | "These are candidates. This is what to check next." | That an asobi exists or does not exist. That a place is replaceable. Any decision per asobi. |
-| **Standard** | 1–3 days | Steps 1–4: the map of work with priced exceptions, the journal, asobi confirmed at least "medium", decisions per asobi | Asobi cards, role sheets with asobi-risk, the decision list | "This asobi passed the test at this strength. This is the decision and its owner." | That a decision works. That a placement will pay. A negative outcome stronger than "medium". |
+| **Standard** | 1–3 days | Steps 1–4, and the forecast records of step 5 (written, not yet checked): the map of work with priced exceptions, the journal, asobi confirmed at least "medium", decisions per asobi | Asobi cards, role sheets with asobi-risk, the decision list, forecast records | "This asobi passed the test at this strength. This is the decision and its owner." | That a decision works. That a placement will pay. That a negative outcome was right (it is a forecast until checked). |
 | **Full** | 2–4 weeks | All five steps: measurements, comparison of absence periods with similar periods, forecasts recorded before the change and checked after | Everything above, plus forecast records and their checks | "This forecast was recorded on date X and came true / failed." | Anything beyond the processes and periods measured. A general claim about the method. |
 
 Express never gives the right to claim. It gives a list of what to check.
@@ -117,7 +117,7 @@ Express never gives the right to claim. It gives a list of what to check.
 1. Draw the steps, who does each, in which hours, how long it takes, where work waits, who approves.
 2. List the exceptions. For each: who allowed it, why, where the item went, how it ended.
 3. Price each exception: what it brings, and what it costs the rest of the flow in throughput, waiting and losses.
-4. Record workarounds as exceptions with a reason and an owner. Do not forbid them (see [people.md](people.md)).
+4. Record workarounds as exceptions with a reason and an owner. Do not forbid them; the one exception is an abuse point (step 3e; [people.md](people.md)).
 5. Find the constraint, and size approval against production (below).
 6. Repeat 1–5. The map shows routes nobody called exceptions, and pricing an exception can move the constraint. Stop when the price of the exceptions stops changing from one pass to the next.
 
@@ -186,7 +186,7 @@ Cases 1 and 2 point to a **knowledge hole**. Cases 3 and 4 point to a possible a
 |---|---|
 | **strong** | A natural experiment: the carrier's absence gives a shift in the data, **compared with a similar period** (same season, same holidays, similar volume), **and** the presence data is reliable (who was actually there, on which days). Missing either condition: medium at best. |
 | **medium** | In the model the asobi is removed, and the consequences diverge from the base, **and the conclusion survives a sensitivity check**: vary the assumption that drives it across its range; if the verdict flips, it stays weak. Or: a shift in the data that lacks a comparable period or reliable presence data. |
-| **weak** | Only from words. Recorded as an assumption. |
+| **weak** | Only from words, or a model result that flips under the sensitivity check. Recorded as an assumption. |
 
 **Expect medium and weak.** Strong confirmation is rarely available: absences are confounded by season, and presence records are often unreliable. Most findings will be medium or weak. That is fine as long as each is labelled with its strength.
 
@@ -508,5 +508,5 @@ Version 3 adds lessons from a private retrospective pilot on a real process (see
 
 Two further choices were made while writing, also open:
 
-8. **"Accept the loss knowingly"**, an option of version 1, is kept only as the last tie-break row in [decisions.md](decisions.md), recorded as a forecast. Version 2 of the author's text has three options only.
+8. **"Accept the loss knowingly"**, an option of version 1, is kept only as the last row of the decision table in [decisions.md](decisions.md), recorded as a forecast. Version 2 of the author's text has three options only.
 9. **The seven steps of version 1 are merged into five.** Old 2 (exceptions) and 3 (map) are now step 2; old 5 (decide) and 6 (placement) are now step 4; old 7 (control) is part of step 5. Principles keep their numbers; their step references were updated ([principles.md](principles.md)).
