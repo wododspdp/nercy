@@ -61,6 +61,12 @@ export interface SandboxAgentFit {
   /** share of cases where the human works the old way, without the agent, [0; 1] */
   bypassShare?: number;
   bypassReason?: string;
+  /**
+   * The step's work is physical (carrying, delivering, assembling by hand): a software agent cannot do it.
+   * `true` — agent-fit never calls the step an agent candidate; `false` — information work, stated by the founder;
+   * absent — unknown (agent-fit does not call the step a candidate either, it asks). Not physics.
+   */
+  physical?: boolean;
 }
 
 /**

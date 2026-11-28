@@ -6488,6 +6488,10 @@ export function importSandbox(text: string): { net: SandboxNet; positions: Recor
         f[k] = v;
       }
       if (typeof fit['hasRulesKb'] === 'boolean') f.hasRulesKb = fit['hasRulesKb'];
+      if (fit['physical'] !== undefined) {
+        if (typeof fit['physical'] !== 'boolean') throw new Error(`stations[${i}] (${id}): agentFit.physical — true | false`);
+        f.physical = fit['physical'];
+      }
       if (typeof fit['bypassReason'] === 'string') f.bypassReason = fit['bypassReason'];
       st.agentFit = f;
     }

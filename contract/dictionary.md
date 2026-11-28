@@ -12,7 +12,7 @@ Shared by the engine and every tool that builds packages: do not invent your own
 - **Step** (`stations[]`) — service time (`serviceMean`, `serviceCv`, shape), the number of performers (`servers`) or a shared pool (`staffedBy: pool`), exits (`out`).
   - **AI agent on a step** (`agent`) — replacement (`replace`: time ÷ speed) or assistance (`assist`: the agent takes subtasks); price per call, rework share, escalation share and the human step it escalates to.
   - **Subtask** (`subtasks[]`) — a share of the step's time (Σ = 1), its kind, who can do it (human / agent / either), `fit` — the share of cases the agent handles.
-  - **Agent fit** (`agentFit`) — kind of input, cost of an error, whether rules exist, bypass share (`bypassShare` acts in assist mode; the rest is reserved).
+  - **Agent fit** (`agentFit`) — kind of input, cost of an error, whether rules exist, bypass share (`bypassShare` acts in assist mode; the rest is reserved), physical work (`physical`: `true` — delivering, carrying, assembling by hand, a software agent cannot do it, `ops agent-fit` gives the class "physical step" and never "agent candidate"; `false` — information work; absent — unknown, and `ops agent-fit` does not call the step a candidate until `physical` or `inputKind` is set). Not physics.
 - **Edge** (`edge`) — where to (`to`, `SINK` = exit), share (`prob`), repeats, shares by type and tag.
 - **Performer** (`resources[]`) — skills with speeds; type `human` / `agent` (reserved); an agent has an `agent` block with a version.
 - **Department** (`departments[]`) — an organisational unit of the process; the list is set by the user: `id`, `title`; a step's department is `stations[].department`, a person's home department `resources[].department`. Not physics. Not to be confused with the direction `business[].branch` (a domain of the business map).
@@ -37,6 +37,6 @@ The path is the same as in the constructor file: `source.lambda`, `S1.serviceMea
 - **Journal** (`eventLog`) — OCEL 2.0 by reference or inline; quality: recorded / reconstructed.
 - **Evidence** (`evidence[]`) — id from the collecting tool, kind, date, hash. The raw material stays in that tool.
 - **Assumption** (`assumptions[]`) — text, which paths it concerns, who introduced it (log import / migration / person / agent).
-- **Informal path** (`informalPaths[]`, reserved) — how people work around the process, and the decision: formalize / cut off / accept the risk.
+- **Informal path** (`informalPaths[]`, reserved) — how people work around the process, and the decision: formalize / cut off / accept the risk / not decided yet (`undecided` — the founder has not chosen; `ops validate` warns `L044_INFORMAL_UNDECIDED`, `ops next` asks).
 - **Report** (`report.solutionSeller`, reserved) — who sells the solution and how they relate to the model's author.
 - **View** (`view`) — layout and the "People" layer; not part of the model hash.

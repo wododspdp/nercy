@@ -874,3 +874,21 @@ describe('Б-14: flowVisits — формы сборок, которые вали
     expect(why({ source: { ...src, route: 'S1' }, stations: [st('S1', 'J')], joins: [{ id: 'J', out: [{ to: SANDBOX_SINK, prob: 1 }] }] })).toMatch(/сборка без развилки/);
   });
 });
+
+describe('informalPaths[].decision "undecided" and agentFit.physical (e2e friction F3/F10)', () => {
+  const withInformal = (decision: string): unknown => ({ ...pkgOf(base()), informalPaths: [{ id: 'promise-time', description: 'обещают срок, ни у кого не спросив', decision }] });
+  it('"undecided" passes the schema and gives exactly L044 (warn) at the decision; "risk" — clean; an unknown word — L000', () => {
+    const r = lintPackage(withInformal('undecided'));
+    expect(r.ok).toBe(true);
+    expect(r.issues.map((i) => [i.code, i.level, i.path])).toEqual([['L044_INFORMAL_UNDECIDED', 'warn', '/informalPaths/0/decision']]);
+    expect(r.issues[0]!.text).toMatch(/«promise-time»: решение не принято/);
+    expect(lintPackage(withInformal('risk')).issues).toEqual([]);
+    expect(codes(lintPackage(withInformal('later')))).toEqual(['L000_SHAPE']);
+  });
+  it('agentFit.physical: a boolean passes the schema and the import; a string is a shape error', () => {
+    const p = (v: unknown): unknown => { const x = pkgOf(base()); (x.model['stations'] as Array<Record<string, unknown>>)[0]!['agentFit'] = { physical: v }; return rehash(x); };
+    expect(lintPackage(p(true)).issues).toEqual([]);
+    expect(lintPackage(p(false)).issues).toEqual([]);
+    expect(codes(lintPackage(p('yes')))).toEqual(['L000_SHAPE']);
+  });
+});

@@ -97,7 +97,7 @@ Status words: **yes** — implemented and locked by a test; **partial** — impl
 | 1.14 | partial (C-8) | `sourceProblem`, `handSourceProblem`, `addSource` in `web/logic/param-marks.ts`; `web/logic/mark-trail.ts` | `web/logic/source-marks.test.ts`, `web/logic/param-marks.test.ts` |
 | 1.15 | yes | `confidenceOf` in `web/logic/vars/values.ts`; `withDecided` in `web/logic/param-marks.ts` | `web/logic/origin.test.ts`, `web/logic/decision-marks.test.ts` |
 | 1.16 | partial (C-9) | `L017_HASH_STALE` in `web/contract/lint.ts` | `web/contract/lint.test.ts` |
-| 1.17 | yes | `web/contract/validate.ts` (shape), `web/contract/lint.ts` (meaning, codes `L000`…`L043`) | `web/contract/lint.test.ts`, `web/cli/ops-validate.test.ts` |
+| 1.17 | yes | `web/contract/validate.ts` (shape), `web/contract/lint.ts` (meaning, codes `L000`…`L044`) | `web/contract/lint.test.ts`, `web/cli/ops-validate.test.ts` |
 | 1.18 | yes | `web/contract/migrate.ts` | `web/contract/migrate.test.ts`, `web/cli/ops-migrate.test.ts` |
 | 1.19 | **no** (C-1) | — | — |
 
