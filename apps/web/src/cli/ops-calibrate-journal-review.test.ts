@@ -1,7 +1,7 @@
 /**
  * `ops calibrate-journal` edge cases: people with --write, model unit, incomplete cycles, zero durations, min/max
  * without RangeError, path comparison. The journals are committed fixtures in the format of a shift bot journal (the generator stays with the bot, outside this repository; it runs
- * `_journal` from the private bot of the reference bot): `bot-journal-synth.jsonl` and the edge-case
+ * `_journal` from a private shift bot (not in this repository)): `bot-journal-synth.jsonl` and the edge-case
  * `bot-journal-edge.jsonl` (`--edge`). Plate numbers and people are made up.
  */
 import { describe, it, expect } from 'vitest';

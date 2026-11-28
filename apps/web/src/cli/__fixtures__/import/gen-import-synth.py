@@ -1,7 +1,7 @@
 """SYNTHETIC exports for the ops import tests (deterministic, without network and without real data).
 
 rentprog-bookings.synth.json — the shape of the all_bookings response of the public RentProg API (fields and types as in the client
-proto/rentprog.py of the reference bot and its test bk(): id, state, active/in_rent/ride, start_date/end_date "DD-MM-YYYY H:mm",
+the booking client of a private shift bot (not in this repository) and its test bk(): id, state, active/in_rent/ride, start_date/end_date "DD-MM-YYYY H:mm",
 car{id,number,code}, car_name, car_code, location_*, deposit, the customer's personal data first_name/last_name/client{phone}).
 The values are invented. Two pages (an array of pages), with a booking repeated at the boundary, as when pages shift.
 

@@ -1,7 +1,7 @@
 /**
  * `ops calibrate-journal <journal.jsonl> --model <net.json>` — step times from the shift-bot journal (private reference case).
  *
- * The journal is written by `the private bot` of the reference bot (`journal()` → `_journal()`): JSONL where every
+ * The journal is written by a private shift bot (not in this repository) (`journal()` → `_journal()`): JSONL where every
  * record has `n` (number from 1), `ts` (server time, s), `ev`, `prev` (fingerprint of the previous record, 64 zeros
  * for the first) and `hash` = sha256 of `json.dumps(record without hash, ensure_ascii=False, sort_keys=True)`.
  * A task is an `ev: "task"` record with task/kind/plate/state/who/approval… fields on every state change (`hist()`).

@@ -10,8 +10,7 @@ Nercy is in alpha (`0.1.0-alpha`). Only the latest commit on the default branch 
 
 Report privately by one of these channels:
 
-- GitHub private vulnerability reporting (the "Report a vulnerability" button on the repository's Security tab), if it is enabled; or
-- email **a private GitHub security advisory (TBD)**.
+- GitHub private vulnerability reporting: the "Report a vulnerability" button on the repository's Security tab.
 
 Please include:
 

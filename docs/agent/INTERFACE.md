@@ -45,6 +45,6 @@ Starts the local UI with the model loaded in **picture mode**: process map; each
 
 ## Rules for all pieces
 - The LLM never supplies numbers (existing principle). New code only reads engine/readiness/agent-fit/lint outputs.
-- Code, identifiers, docs, comments in English. Do not add real client data.
+- Code, identifiers, docs, comments in English. Never add real client data; cases are synthetic.
 - Tests next to code (vitest). `pnpm -s test:full` must stay green; test count must not drop.
-- Heavy runs only through the queue: `bash <scratch> <cmd> <args...>` (separate args).
+- Heavy runs only through the queue: one at a time (the full suite takes about 35 minutes).

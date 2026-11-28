@@ -1,6 +1,6 @@
 /**
  * `ops calibrate-journal` — shift-bot journal → step times. The fixture `__fixtures__/bot-journal-synth.jsonl` is
- * written by the REAL bot writer (`the bot's journal writer, outside this repository` runs `_journal` from the private bot of the reference bot);
+ * committed fixtures in the shift bot journal format (the generator stays with the bot; it runs `_journal` from a private shift bot (not in this repository));
  * plate numbers and people are made up. The judge of the numbers is the generator scenario (how many tasks, which
  * senior delays), not the command's code.
  */
