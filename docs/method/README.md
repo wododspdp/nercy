@@ -18,7 +18,8 @@ This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md): not r
 
 Companion documents:
 
-- [shadow-properties.md](shadow-properties.md): shadow properties in three levels, the working table, the rules for externalizing them, the interview.
+- [terms.md](terms.md): kuse, asobi, mod.
+- [shadow-properties.md](shadow-properties.md): kuse in three levels, the working table, the rules for externalizing them, the interview.
 - [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 properties, for high-stakes substitutions.
 - [principles.md](principles.md): the principles, each with its strength and source. The engineering detail lives there.
 - [../methodology.md](../methodology.md): when a simulation tool may call a result a recommendation. This method inherits those rules.
@@ -123,7 +124,7 @@ Value moves from having the resource to knowing where to apply it.
 
 "Start with the simplest thing that works" is a consensus among practitioners. Here it lives inside move 2, as a rule of thumb: simpler performers are usually more verifiable. It is not the ordering principle, because an order by price puts the human at the end as a cost.
 
-**The shadow-property check is part of this step.** The map of work answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Replace the performer and the declared work continues, while that part disappears without a signal. We call such a side property a *shadow property* (defined in [shadow-properties.md](shadow-properties.md); it does not mean "unsanctioned", as in "shadow AI").
+**The asobi check is part of this step.** The map of work answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Replace the performer and the declared work continues, while that part disappears without a signal. We call such a side property a *shadow property* (defined in [shadow-properties.md](shadow-properties.md); it does not mean "unsanctioned", as in "shadow AI").
 
 Before any substitution, for each step that changes its performer, ask: **which property of the current performer, in this setting, holds the order in place?** The check has four outcomes:
 
@@ -142,7 +143,7 @@ The check can cancel the substitution. A step with no owner for the explicit sup
 
 The families, the questions and the lead properties are set out in [shadow-properties.md](shadow-properties.md).
 
-**Agents have shadow properties too.** The check runs in both directions: what the old performer took away, and what the new one brings. Three properties of an agent that a process starts resting on without anyone deciding so:
+**Agents have kuse too.** The check runs in both directions: what the old performer took away, and what the new one brings. Three properties of an agent that a process starts resting on without anyone deciding so:
 
 - **It is copied together with its mistake.** Copies fail together, so a check of one copy by another is not an independent check. Diversify the task across performers in time: a checker of a different origin, a handover, a checkpoint.
 - **It is never saturated.** Output has no ceiling, and the queue moves to whoever accepts the work. This is the overproduction of step 3.
@@ -164,7 +165,7 @@ These are stated in the same tone as a person's fatigue or shame. They are not f
 
 **Not computed.** The matching itself. Today the tool compares placements that a person proposes; it does not derive the needed properties of a step or rank performers by verifiability.
 
-**Interview.** The twelve questions in [shadow-properties.md](shadow-properties.md). People do not name shadow properties; to them it is "how it has always been". The questions are therefore about absences, delays and awkwardness, each answered with an example from the last month.
+**Interview.** The twelve questions in [shadow-properties.md](shadow-properties.md). People do not name their asobi; to them it is "how it has always been". The questions are therefore about absences, delays and awkwardness, each answered with an example from the last month.
 
 ### Step 5. Control without attention
 
@@ -217,7 +218,7 @@ A WIP limit of 3 in front of the approver brings the approver's queue to 2.598 [
 
 ## The tool is a performer too
 
-The tool that runs this method is itself a performer, and it has a shadow property of its own: **it sees only what is recorded.** Work done around the system (a phone call, a favour, a fix made in passing) does not exist for it. A tool that forgets this will report "no problems found" about exactly the work it cannot see.
+The tool that runs this method is itself a performer, and it has a kuse of its own: **it sees only what is recorded.** Work done around the system (a phone call, a favour, a fix made in passing) does not exist for it. A tool that forgets this will report "no problems found" about exactly the work it cannot see.
 
 The method answers in four parts.
 
@@ -314,7 +315,7 @@ Our research notes opened HSE CHIS7 in full; Merton, Woods, Surden, Sellen & Har
 **What we claim.** In our review of 28 Nov 2026 we did not find these assembled elsewhere:
 
 1. **The assembly** of known ideas into one ordered procedure for placing AI agents in a business process.
-2. **The extended catalog of shadow properties.** The principle is Chesterton's fence, and slowness, fatigue, boredom and friction were already described for agents in 2026. Shame and the witness, non-copyability, physical presence, the fresh look, turnover, saturation and ignorance we did not find as one working list, nor applied to replacing a performer inside a business process.
+2. **The extended catalog of kuse.** The principle is Chesterton's fence, and slowness, fatigue, boredom and friction were already described for agents in 2026. Shame and the witness, non-copyability, physical presence, the fresh look, turnover, saturation and ignorance we did not find as one working list, nor applied to replacing a performer inside a business process.
 3. **Ignorance as routing**, as a general design device for processes with agents. The mechanism itself is known from blind receiving.
 4. **The price of an exception** as a number assigned to each exception before the decision.
 5. **An executable tool** that computes part of this from a process model and event logs, with provenance and a gate on its own wording.
@@ -327,7 +328,7 @@ That review was targeted, not systematic. It ran in English-language search, did
 - **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. To be more than a vocabulary, the method needs at least one case where the question, asked before a substitution, predicted a loss that an ordinary task mapping missed. The forecast registry exists for recording such a prediction beforehand.
 - **Steps 4 and 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The matching of step 4, the shadow-property check at all three levels, the sequential share with the ×2 rule, the stopping rule of the exceptions ⇄ map loop, and the misunderstanding signals are not.
 - **The tool sees only what is recorded.** Its verdicts cover the recorded part of the work. The registry checks its forecasts; nothing checks what never entered a record, except the interview.
-- **The agent's own shadow properties are reasoning,** drawn from how agents are built and from analogies in other fields, not from measurements on live processes.
+- **The agent's own kuse are reasoning,** drawn from how agents are built and from analogies in other fields, not from measurements on live processes.
 - **The labour-market paragraph is an inference** with no registry data behind it yet.
 - **Thresholds are conventions** until calibrated on real logs.
 - **A property belongs to a performer in a setting.** Shame, presence and irreplaceability are relations between a performer and its surroundings (Latour's objection). The question is useful; as an ontology it is exposed.

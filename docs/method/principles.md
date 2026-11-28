@@ -42,9 +42,9 @@ Numbering is stable: a principle keeps its number when its wording changes. P7 w
 | P20 | **Track, do not forbid.** A ban pushes work out of the system where nobody sees it; price the ban before imposing it. | medium | Alter (2014); the electronic logging mandate [verified from a press release]. |
 | P21 | **Shared synchronization points** are part of system design: performers who never meet at a common point drift apart. | speculative | [Nercy reasoning]. |
 | P22 | **Exceptions and the map of work are a loop.** Steps 2 and 3 are repeated (exceptions ⇄ map of work) until the price of the exceptions stops changing between passes. | speculative | [Nercy reasoning]. The stopping rule is a convention and is not computed today. |
-| P23 | **The tool is a performer with a shadow property:** it sees only what is recorded and does not see work done around the system. It is impartial about what it sees, honest about what it does not, and checked by reality through the forecast registry. Details in "The tool as a performer" below. | medium | The forecast registry and the gate exist in code ([../../MANIFESTO.md](../../MANIFESTO.md), the trust rules); no live agent-placement forecast is registered yet. |
+| P23 | **The tool is a performer with a kuse of its own:** it sees only what is recorded and does not see work done around the system. It is impartial about what it sees, honest about what it does not, and checked by reality through the forecast registry. Details in "The tool as a performer" below. | medium | The forecast registry and the gate exist in code ([../../MANIFESTO.md](../../MANIFESTO.md), the trust rules); no live agent-placement forecast is registered yet. |
 | P24 | **The shadow-property check has three levels:** six families for the founder; lead properties checked by default; the full catalog for high-stakes substitutions. The depth of the check follows the stakes. | speculative | [Nercy reasoning]; the choice of lead properties is the author's decision. See [shadow-properties.md](shadow-properties.md) and [shadow-properties-catalog.md](shadow-properties-catalog.md). |
-| P25 | **Agents have shadow properties too,** stated in the same tone as people's: copied together with the mistake (R16, P18); never saturated (R14, P5); quietly patching a dirty input (P14). | medium as mechanisms, speculative for agents | [Nercy reasoning] on the cases cited in the rows referred to. |
+| P25 | **Agents have kuse too,** stated in the same tone as people's: copied together with the mistake (R16, P18); never saturated (R14, P5); quietly patching a dirty input (P14). | medium as mechanisms, speculative for agents | [Nercy reasoning] on the cases cited in the rows referred to. |
 | P26 | **It is not jobs that disappear, it is places.** The forecast registry checks places inside concrete processes. Any claim about the labour market is an inference from that data and is stated as such. | speculative | [Nercy reasoning]. Garicano, Li & Wu (2026) on jobs as bundles of tasks, read by abstract only. No registry data yet. |
 
 ## Principles derived from research
@@ -75,7 +75,7 @@ Numbering is stable: a principle keeps its number when its wording changes. P7 w
 
 Placement is decided per step, in three moves, in a fixed order.
 
-1. **Fit.** List the properties the step needs, including the shadow properties found by the check, and compare them with the properties of each candidate performer. A performer that lacks a needed property fits only together with an explicit support for it (see "Rules for durable externalization" in [shadow-properties.md](shadow-properties.md)); the support, its owner and the outcome by which it is verified are part of the candidate.
+1. **Fit.** List the properties the step needs, including the asobi found by the check, and compare them with the properties of each candidate performer. A performer that lacks a needed property fits only together with an explicit support for it (see "Rules for durable externalization" in [shadow-properties.md](shadow-properties.md)); the support, its owner and the outcome by which it is verified are part of the candidate.
 2. **Verifiability.** Among the candidates that fit, prefer the one whose work is easiest to verify by its outcome: a deterministic performer over a non-deterministic one, a repeatable check over a single attempt (R4), a checker of a different origin over a copy (P12, R16).
 3. **Price.** Only among candidates that fit and can be verified does price decide.
 
@@ -101,7 +101,7 @@ One pass: price the exception classes (with-and-without runs on the same seeds),
 
 ### The tool as a performer (P23)
 
-- **Shadow property.** The tool sees only what is recorded. Work done around the system is invisible to it.
+- **Kuse.** The tool sees only what is recorded. Work done around the system is invisible to it.
 - **What it judges.** Forecasts, not people: a model and a prediction about a change in a process.
 - **Who judges it.** Reality, through the forecast registry: a forecast is written **before** the change and checked **after** it, in an append-only, hash-chained file (`ops forecast record` / `ops forecast check`).
 - **How the blind spot is reduced.** By design: P19 routes the path to information through the recording system; P3 and P20 keep bypasses allowed but formalized and visible, so they enter the record as exceptions.

@@ -1,10 +1,10 @@
-# Shadow properties
+# Kuse and asobi
 
 *By Dmitry Nercy. Part of [the Nercy Method](README.md). Status: a working hypothesis and a checklist. Not tested on a live process.*
 
-A **shadow property** is a side property of the current performer that silently holds an order in place.
+**Kuse** are the properties of a performer: how it tires, gets embarrassed, makes mistakes. An **asobi** is a kuse of the current performer that silently holds an order in place although no instruction mentions it (see [terms.md](terms.md)).
 
-In plain words we call the place where work rests on a shadow property a **root**. Tasks move to a new performer; roots do not move with them.
+Tasks move to a new performer; asobi does not move with them. What gives it back is a **mod**: a change to how the process is built, not necessarily an automation.
 
 "Shadow" here does **not** mean "unsanctioned", as it does in "shadow AI" or "shadow IT". It means that the property is in nobody's job description and nobody performs it as an action. Published near-synonyms: *latent function* (Merton), *latent structural constraint* (Surden), *accidental safety property* (Tallam, 2026).
 
@@ -88,7 +88,7 @@ Column H / S / A / P: does a **h**uman, a **s**cript, an **a**gent, a **p**latfo
 - **Effort as a filter.** When a language model made the cover letter free, the link between letter quality and callbacks fell (Cui, Dias & Ye, 2025, report 51 %), and in the model of Galdin & Silbert (2025) the signal disappears [verified]. This is the most direct measurement of the effect we know.
 - **Non-copyability.** The railway single-line token: only the holder of the physical token may enter the section. Abermule, 1921: a crew was handed the wrong token and did not check it; 17 dead [verified]. The software descendant is the fencing token: a growing number checked by the resource itself, which rejects a write with an old number [verified through secondary accounts].
 - **Presence.** Jacobs (1961): street safety as a by-product of shopkeepers and passers-by minding their own business [verified]. Catalini (Management Science, 2018): researchers placed near each other collaborated 3.5 times more, most of all those who would otherwise not have met [verified].
-- **Witness.** Köbis, Rahwan and colleagues (Nature, 2025): a fully dishonest instruction was carried out by human performers in 42 % of cases and by machines in 93 % [verified]. The human performer's refusal was a shadow property of delegation. A caution on supports: the "watching eyes" poster effect did not hold up for generosity in 2017 reviews [verified], which is why a camera or a reminder is listed under "not".
+- **Witness.** Köbis, Rahwan and colleagues (Nature, 2025): a fully dishonest instruction was carried out by human performers in 42 % of cases and by machines in 93 % [verified]. The human performer's refusal was an asobi property of delegation. A caution on supports: the "watching eyes" poster effect did not hold up for generosity in 2017 reviews [verified], which is why a camera or a reminder is listed under "not".
 - **Stake.** In a bank run, long-standing customers and those with a loan at the bank ran less (Iyer & Puri, AER 2012) [verified]. Coffee (1981) on why a fine on a corporation does not work as punishment: it lands on those who did not decide [verified].
 - **Invested effort.** The weakest row. The classic experiment on effort and attachment (Aronson & Mills, 1959) has failed replications [verified: the failures]. Treat the row as [Nercy reasoning].
 - **Live time.** Johnson (2011) on Civilization III: once players could reload a save until the dice came out right, the outcome stopped meaning anything; the fix was to store the random seed in the save, so a reload repeats the same result [verified]. This is the model for "a repeatable check".
@@ -99,7 +99,7 @@ Column H / S / A / P: does a **h**uman, a **s**cript, an **a**gent, a **p**latfo
 - **Cost of a ritual.** The surgical checklist mandated across 101 Ontario hospitals showed no significant change in mortality or complications (Urbach et al., NEJM 2014) [verified]; a stepped-wedge trial in two Norwegian hospitals, with local implementation, did show improvement (Haugen et al., 2015) [verified by abstract].
 - **Development in the work.** Beane, "Shadow Learning" (2019): in open surgery the trainee was needed as a second pair of hands, and learning was a by-product of that need; the robot removed the need and practice fell several-fold [verified]. The author's decision for this row: do not try to hold the skill with the old means. The master used to grow on the apprentice's rough work; once that work has another performer, the skill must be trained on other material and in other settings, outside the flow of work. How to do that well is open.
 
-## Agents have shadow properties too
+## Agents have kuse too
 
 The check is usually told as "a person had a property and the agent lacks it". That is half of it. An agent brings properties of its own that a process starts resting on, or tripping over, without anyone deciding so. They are stated here in the same tone as a person's fatigue or shame: not flaws, properties. The same property is the reason an agent is valuable in the right place.
 
@@ -143,7 +143,7 @@ The first rung is Kletz's principle of inherent safety, "what you don't have, ca
 
 ## The interview
 
-People do not name shadow properties. Asked "what matters here?", they recite the job description. So the questions are about absences, delays, incidents and awkwardness, and each answer comes with an example from the last month. About 30 minutes; the log-based questions are run first, and the interviewer arrives with candidates.
+People do not name their asobi. Asked "what matters here?", they recite the job description. So the questions are about absences, delays, incidents and awkwardness, and each answer comes with an example from the last month. About 30 minutes; the log-based questions are run first, and the interviewer arrives with candidates.
 
 Column "From a log": **yes** means computable from an event log in principle; **candidates** means the log proposes and a person confirms; **no** means interview or observation only.
 
@@ -166,7 +166,7 @@ Column "From a log": **yes** means computable from an event log in principle; **
 
 **What a log cannot see:** shame (7), the indisputability of an artifact in a dispute (10), attachment to a case (9), oversight on the way (6), and foresight, "noticing that this is needed at all". A tool must list these as open items, never as "no risks found".
 
-This is the tool's own shadow property: it sees only what is recorded and does not see work done around the system. How the method deals with that is in "The tool is a performer too" in [README.md](README.md).
+This is the tool's own kuse: it sees only what is recorded and does not see work done around the system. How the method deals with that is in "The tool is a performer too" in [README.md](README.md).
 
 ### The output of the check
 

@@ -1,4 +1,4 @@
-# Shadow properties: the full catalog
+# Kuse: the full catalog
 
 *By Dmitry Nercy. Part of [the Nercy Method](README.md). Status: research notes turned into a reference. Not tested on a live process.*
 

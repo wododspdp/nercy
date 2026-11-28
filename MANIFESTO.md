@@ -1,39 +1,42 @@
 # Nercy manifesto
 
-People and agents do not replace each other.  
-Every performer — a person, a rule, a script, an agent — has its place.
+I bring agents into work.
 
-People tire, feel shame, remember faces, and cannot be copied.  
-Scripts never tire and never bargain.  
-Agents never get saturated, quietly patch a dirty input,  
-and get copied — mistake included.  
-These are not strengths or weaknesses.  
-They are the properties the work rests on.
+Work does not rest on instructions alone.
+Awkwardness in front of a client makes you double-check.
+Boredom with routine makes you simplify it.
+This had no name. I called it **asobi**.
 
-When AI does not pay off, the cause is rarely the AI.  
-It is put in someone else's place.  
-A person's work is read as a list of tasks,  
-and no one sees what was resting on them.  
-The tasks moved to the agent. What was held quietly is gone.  
-From the outside everything works. The order is not there.
+Tasks move to the agent. Asobi does not.
+Without it, the process breaks or stalls.
 
-As long as the beneficiary is a human,  
-the right place is not learned on its own. It is designed.
+The agent has its own properties.
+It does not tire and is not embarrassed.
+It is wrong with confidence.
+Its copies are wrong in the same way.
 
-First boundaries and exceptions.  
-Then the map of the work.  
-Then placement: each performer where its properties hold the order.  
-Among those that fit — the most verifiable.  
-Price decides last.
+So I start not with the agent, but with what the work rests on.
+One thing I hand to another person.
+Another I build into the process itself.
+I put the agent where it is stronger.
+Where a script is enough, I put a script.
+Where there is no order, I bring order first.
 
-Nercy makes these places visible.  
-Every number comes with its source. Every forecast is written down before.  
-What we do not know, we say.
+Every number has a source.
+No data — I write "no data".
 
-It is not jobs that disappear. It is places.  
-Whoever sees the places keeps what was resting on them.
+The tool is open.
+Use it.
 
-**Not replacement — placement.**
+— Dmitry Nercy
+
+## Terms
+
+- **Kuse** (癖, "habit, quirk"): the properties of a performer — how it tires, gets embarrassed, makes mistakes. A person has one set, an agent another.
+- **Asobi** (遊び, "play, slack"): a kuse that is useful in the work although no instruction mentions it.
+- **Mod:** a change to how a process is built that gives back what an asobi did. Automation is only one way to make one; often the best mod is a restriction.
+
+Full glossary: [docs/method/terms.md](docs/method/terms.md).
 
 *Russian version: [docs/ru/manifesto.md](docs/ru/manifesto.md). The method behind it: [docs/method/](docs/method/README.md).*
 

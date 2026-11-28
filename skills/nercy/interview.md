@@ -63,7 +63,7 @@ Ask for each step that might change its performer (a rule, a script, a bot, an a
 |---|---|
 | Is step X the same every time, or does it need judgment? | rule or script vs. agent candidate; check with `ops agent-fit` |
 | If it is a rule, is it written down anywhere? | "formalize first" if not |
-| What happens when the person on step X is ill, on holiday, or has left? | shadow property: tacit knowledge; `journal.md` |
+| What happens when the person on step X is ill, on holiday, or has left? | asobi: tacit knowledge; `journal.md` |
 | What stops being done towards the end of a shift? What happens to it the next morning? | fatigue as a limit |
 | Who finds other people's mistakes, and when? | fresh look, background presence |
 | Which step is never done by two at once? Why? | non-copyability; a resource of capacity 1 |
