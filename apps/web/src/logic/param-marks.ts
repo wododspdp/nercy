@@ -13,7 +13,7 @@ import type { SandboxNet } from './sandbox.js';
 import { looksLikeSecret } from './secrets.js';
 import { originOf, tagOf } from './origin.js';
 import type { TrailEntry } from './mark-trail.js';
-import { getLang } from '@ops/core';
+import { getLang, tr } from '@ops/core';
 import type { Confidence } from './vars/types.js';
 import type { SourceKind, SourceTag } from './vars/types.js';
 
@@ -230,6 +230,13 @@ export const PRICE_WORD: Record<PriceKey, string> = {
   costOfDelayPerUnitTime: 'цена времени заявки в системе', slaBreachPenalty: 'штраф за опоздание', costPerVisit: 'цена визита на шаг',
   lostPenalty: 'штраф за потерю (сверх выручки)', perLost: 'цена потерянной заявки', perPreemption: 'цена прерывания',
 };
+const PRICE_WORD_EN: Record<PriceKey, string> = {
+  revenuePerUnit: 'revenue per item', costPerServer: 'cost of a person without a rate', costPerBufferSlot: 'cost of a queue place',
+  costOfDelayPerUnitTime: 'cost of item time in the system', slaBreachPenalty: 'late penalty', costPerVisit: 'cost of a step visit',
+  lostPenalty: 'loss penalty (on top of revenue)', perLost: 'cost of a lost item', perPreemption: 'cost of a preemption',
+};
+/** PRICE_WORD in the CLI language (`--lang`) */
+export const priceWord = (k: PriceKey): string => (getLang() === 'en' ? PRICE_WORD_EN : PRICE_WORD)[k];
 /** Path of a number that can be marked (earlier kinds or newer ones). */
 const isPath = (path: string): boolean => PATH.test(path) || extraParamOf(path) !== null;
 const ownNum = (o: Record<string, number>, k: string): number | undefined => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
@@ -392,17 +399,17 @@ const isShare = (path: string): boolean => EDGE.test(path);
 /** The edge for a share path: the step and the edge index in `out`, or why there is none / more than one. */
 export function edgeOf(net: SandboxNet, path: string): { from: string; to: string; idx: number } | { why: string } {
   const e = edgePathOf(path);
-  if (e === null) return { why: `«${path}» — не путь доли (нужно «шаг.to.цель»)` };
+  if (e === null) return { why: tr(`«${path}» — не путь доли (нужно «шаг.to.цель»)`, `"${path}" is not a share path ("step.to.target" is needed)`) };
   const st = net.stations.find((s) => s.id === e.from);
-  if (st === undefined) return { why: `шага ${e.from} нет` };
+  if (st === undefined) return { why: tr(`шага ${e.from} нет`, `no step ${e.from}`) };
   const hits = st.out.flatMap((x, i) => (x.to === e.to ? [i] : []));
-  if (hits.length === 0) return { why: `перехода ${e.from} → ${e.to} нет` };
-  if (hits.length > 1) return { why: `из ${e.from} в ${e.to} ведут ${hits.length} ребра (разные типы заявок, повтор, окна или метка пути) — долю одного путь не называет` };
+  if (hits.length === 0) return { why: tr(`перехода ${e.from} → ${e.to} нет`, `no transition ${e.from} → ${e.to}`) };
+  if (hits.length > 1) return { why: tr(`из ${e.from} в ${e.to} ведут ${hits.length} ребра (разные типы заявок, повтор, окна или метка пути) — долю одного путь не называет`, `${hits.length} edges lead from ${e.from} to ${e.to} (different item types, a repeat, windows or a path label): the path does not name the share of one`) };
   return { from: e.from, to: e.to, idx: hits[0]! };
 }
 
 const specialShare = (from: string, to: string): string =>
-  `у выходов ${from} есть доли по типам заявок, метки пути или окна времени — долю ${from} → ${to} с перенормировкой не сдвинуть`;
+  tr(`у выходов ${from} есть доли по типам заявок, метки пути или окна времени — долю ${from} → ${to} с перенормировкой не сдвинуть`, `the exits of ${from} have shares by item type, path labels or time windows: the share ${from} → ${to} cannot be moved with renormalization`);
 
 /**
  * Why a share LEVER in the tornado is dishonest (null — honest). The path does not name a single edge, or the
@@ -851,11 +858,19 @@ export function restoreMarks(restored: SandboxNet, snapshot: SandboxNet['params'
 const AGENT_WORD: Record<'speed' | 'reworkShare' | 'escalateShare' | 'costPerCall', string> = {
   speed: 'скорость агента', reworkShare: 'доля переделки агента', escalateShare: 'доля эскалации агента', costPerCall: 'цена вызова агента',
 };
+const AGENT_WORD_EN: typeof AGENT_WORD = { speed: 'agent speed', reworkShare: 'agent rework share', escalateShare: 'agent escalation share', costPerCall: 'agent cost per call' };
+const agentWord = (k: keyof typeof AGENT_WORD): string => (getLang() === 'en' ? AGENT_WORD_EN : AGENT_WORD)[k];
 const FIELD_WORD: Record<string, string> = {
   serviceMean: 'время', serviceCv: 'разброс', servers: 'люди', lambda: 'поток', cv: 'разброс прихода',
   lateShift: 'сдвиг клиента', lateScale: 'растяжка опоздания',
   rate: 'ставка', share: 'вес типа', unitsPerWeek: 'единица времени', presence: 'присутствие в смене',
 };
+const FIELD_WORD_EN: Record<string, string> = {
+  serviceMean: 'time', serviceCv: 'spread', servers: 'people', lambda: 'flow', cv: 'arrival spread',
+  lateShift: 'client shift', lateScale: 'lateness stretch',
+  rate: 'rate', share: 'type weight', unitsPerWeek: 'time unit', presence: 'shift presence',
+};
+const fieldWord = (k: string): string | undefined => (getLang() === 'en' ? FIELD_WORD_EN : FIELD_WORD)[k];
 
 /** Live marks of the network (dead ones — no edge, no class — are not model numbers). */
 export function liveMarks(net: SandboxNet): string[] {
@@ -866,27 +881,27 @@ export function liveMarks(net: SandboxNet): string[] {
 /** Marks in words by owner (UI text is Russian): «Выдача (время, люди); вход (поток)». */
 /** Whose number and which one, in words: { owner: «Выдача» | «вход» | «класс «vip»», word: «время» | «доля → Приёмка» }. */
 export function markOwnerWord(net: SandboxNet, p: string): { owner: string; word: string } {
-  const name = (id: string): string => (id === 'SINK' ? 'выход' : net.stations.find((s) => s.id === id)?.label?.trim() || id);
+  const name = (id: string): string => (id === 'SINK' ? tr('выход', 'exit') : net.stations.find((s) => s.id === id)?.label?.trim() || id);
   const x = extraParamOf(p);
   if (x !== null) {
     const person = (id: string): string => net.resources?.find((r) => r.id === id)?.label?.trim() || id;
     switch (x.kind) {
-      case 'stAgent': return { owner: name(x.id), word: AGENT_WORD[x.field] };
-      case 'subFit': return { owner: name(x.id), word: `агент справляется с подзадачей «${net.stations.find((s) => s.id === x.id)?.subtasks?.find((u) => u.id === x.sub)?.label?.trim() || x.sub}»` };
-      case 'poolAgent': return { owner: `агент «${person(x.id)}»`, word: AGENT_WORD[x.field] };
+      case 'stAgent': return { owner: name(x.id), word: agentWord(x.field) };
+      case 'subFit': { const sub = net.stations.find((s) => s.id === x.id)?.subtasks?.find((u) => u.id === x.sub)?.label?.trim() || x.sub; return { owner: name(x.id), word: tr(`агент справляется с подзадачей «${sub}»`, `the agent handles the subtask "${sub}"`) }; }
+      case 'poolAgent': return { owner: tr(`агент «${person(x.id)}»`, `agent "${person(x.id)}"`), word: agentWord(x.field) };
       case 'skill': {
         const agent = net.resources?.find((r) => r.id === x.id)?.executorType === 'agent';
-        return { owner: `${agent ? 'агент' : 'человек'} «${person(x.id)}»`, word: `скорость на «${name(x.st)}»` };
+        return { owner: tr(`${agent ? 'агент' : 'человек'} «${person(x.id)}»`, `${agent ? 'agent' : 'person'} "${person(x.id)}"`), word: tr(`скорость на «${name(x.st)}»`, `speed at "${name(x.st)}"`) };
       }
-      case 'transit': return { owner: `дорога «${net.transits?.find((t) => t.id === x.id)?.label?.trim() || x.id}»`, word: x.field === 'meanTime' ? 'время в пути' : 'разброс' };
-      case 'classFlow': return { owner: `класс «${x.id}»`, word: 'поток (профиль по часам)' };
-      case 'assetCap': return { owner: `ресурс-место «${x.id}»`, word: 'мест (ёмкость)' };
-      case 'transitCap': return { owner: `дорога «${net.transits?.find((t) => t.id === x.id)?.label?.trim() || x.id}»`, word: 'вместимость' };
-      case 'patience': return { owner: x.id === 'source' ? 'вход' : name(x.id), word: 'терпение (среднее)' };
+      case 'transit': { const tn = net.transits?.find((t) => t.id === x.id)?.label?.trim() || x.id; return { owner: tr(`дорога «${tn}»`, `road "${tn}"`), word: x.field === 'meanTime' ? tr('время в пути', 'travel time') : tr('разброс', 'spread') }; }
+      case 'classFlow': return { owner: tr(`класс «${x.id}»`, `class "${x.id}"`), word: tr('поток (профиль по часам)', 'flow (hourly profile)') };
+      case 'assetCap': return { owner: tr(`ресурс-место «${x.id}»`, `place resource "${x.id}"`), word: tr('мест (ёмкость)', 'places (capacity)') };
+      case 'transitCap': { const tn = net.transits?.find((t) => t.id === x.id)?.label?.trim() || x.id; return { owner: tr(`дорога «${tn}»`, `road "${tn}"`), word: tr('вместимость', 'capacity') }; }
+      case 'patience': return { owner: x.id === 'source' ? tr('вход', 'entry') : name(x.id), word: tr('терпение (среднее)', 'patience (mean)') };
       // price
-      case 'price': return { owner: 'цены', word: PRICE_WORD[x.key] };
-      case 'waitPrice': return { owner: 'цены', word: x.cls === '*' ? 'час ожидания' : `час ожидания «${x.cls}»` };
-      case 'leverCost': return { owner: `рычаг «${net.levers?.find((l) => l.id === x.id)?.label?.trim() || x.id}»`, word: 'цена в неделю' };
+      case 'price': return { owner: tr('цены', 'prices'), word: priceWord(x.key) };
+      case 'waitPrice': return { owner: tr('цены', 'prices'), word: x.cls === '*' ? tr('час ожидания', 'waiting hour') : tr(`час ожидания «${x.cls}»`, `waiting hour "${x.cls}"`) };
+      case 'leverCost': { const ln = net.levers?.find((l) => l.id === x.id)?.label?.trim() || x.id; return { owner: tr(`рычаг «${ln}»`, `lever "${ln}"`), word: tr('цена в неделю', 'cost per week') }; }
     }
   }
   const e = edgePathOf(p);
@@ -895,13 +910,13 @@ export function markOwnerWord(net: SandboxNet, p: string): { owner: string; word
   const late = lateParamOf(p);
   const mp = modelParamOf(p);
   if (mp !== null) {
-    const word = FIELD_WORD[p.slice(dot + 1)] ?? p.slice(dot + 1);
-    if (mp.kind === 'person') return { owner: `человек «${net.resources?.find((r) => r.id === mp.id)?.label?.trim() || mp.id}»`, word };
-    if (mp.kind === 'class') return { owner: `класс «${mp.id}»`, word: mp.field === 'serviceMean' ? 'время' : word };
-    return { owner: 'модель', word };
+    const word = fieldWord(p.slice(dot + 1)) ?? p.slice(dot + 1);
+    if (mp.kind === 'person') { const pn = net.resources?.find((r) => r.id === mp.id)?.label?.trim() || mp.id; return { owner: tr(`человек «${pn}»`, `person "${pn}"`), word }; }
+    if (mp.kind === 'class') return { owner: tr(`класс «${mp.id}»`, `class "${mp.id}"`), word: mp.field === 'serviceMean' ? tr('время', 'time') : word };
+    return { owner: tr('модель', 'model'), word };
   }
-  const owner = late?.cls !== undefined ? `класс «${late.cls}»` : p.startsWith('source.') ? 'вход' : name(id);
-  const word = e !== null ? `доля → ${name(e.to)}` : FIELD_WORD[p.slice(dot + 1)] ?? p.slice(dot + 1);
+  const owner = late?.cls !== undefined ? tr(`класс «${late.cls}»`, `class "${late.cls}"`) : p.startsWith('source.') ? tr('вход', 'entry') : name(id);
+  const word = e !== null ? tr(`доля → ${name(e.to)}`, `share → ${name(e.to)}`) : fieldWord(p.slice(dot + 1)) ?? p.slice(dot + 1);
   return { owner, word };
 }
 

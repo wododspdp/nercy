@@ -16,7 +16,7 @@
  */
 import { payroll } from './payroll.js';
 import { lostCount, lossMoneyOfRun, lossPricesOf, ECONOMICS_LOSS_BASIS, type LossBasis, type LossPrices } from './losses.js';
-import type { RunResult } from '@ops/core';
+import { tr, type RunResult } from '@ops/core';
 import type { SandboxNet } from './sandbox.js';
 import { poolAgentCost } from './agent.js';
 import { ECONOMICS_COST_KEYS, economicsCostOk, parallelWaitNote } from './findings-money.js';
@@ -626,6 +626,10 @@ export const PRICE_LABEL: Readonly<Record<Exclude<keyof EconomicsSpec, 'sloLeadT
   costPerVisit: 'цена визита',
   lostPenalty: 'цена потери',
 };
+const PRICE_LABEL_EN: typeof PRICE_LABEL = {
+  costPerServer: 'server price', costPerBufferSlot: 'queue place price', costOfDelayPerUnitTime: 'waiting price',
+  revenuePerUnit: 'revenue per item', slaBreachPenalty: 'broken promise penalty', costPerVisit: 'visit price', lostPenalty: 'loss price',
+};
 
 /**
  * The decision card used to count money at the trainer's tutorial prices silently. Which prices are still tutorial
@@ -635,7 +639,7 @@ export function trainingPricesNote(spec: EconomicsSpec): string | null {
   const keys = (Object.keys(PRICE_LABEL) as (keyof typeof PRICE_LABEL)[]).filter((k) => spec[k] === DEFAULT_ECONOMICS[k]);
   if (keys.length === 0) return null;
   if (keys.length === Object.keys(PRICE_LABEL).length) {
-    return 'Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»).';
+    return tr('Цены не заданы: все суммы посчитаны по учебным ценам тренажёра — это не деньги этого бизнеса. Задай свои цены («💰 Цены сети»).', 'Prices are not set: all sums use the trainer tutorial prices, this is not the money of this business. Set your own prices ("💰 Network prices").');
   }
-  return `Учебными (не заданными) остались: ${keys.map((k) => PRICE_LABEL[k]).join(', ')} — суммы с ними условны.`;
+  return tr(`Учебными (не заданными) остались: ${keys.map((k) => PRICE_LABEL[k]).join(', ')} — суммы с ними условны.`, `Still tutorial (not set): ${keys.map((k) => PRICE_LABEL_EN[k]).join(', ')}; sums with them are conditional.`);
 }

@@ -27,6 +27,7 @@ import { originOf, tagOf } from './origin.js';
 import { DEFAULT_ECONOMICS, trainingPricesNote, type EconomicsSpec } from './economics.js';
 import { timeUnit } from './system-headline.js';
 import { payroll } from './payroll.js';
+import { tr } from '@ops/core';
 
 export type AssumptionKind = 'gap' | 'assumed' | 'draft' | 'unmarked' | 'default';
 
@@ -66,13 +67,13 @@ export function unreadNumber(net: SandboxNet, p: string): boolean {
  */
 export function unreadPaths(net: SandboxNet): Array<{ path: string; why: string }> {
   const out: Array<{ path: string; why: string }> = [];
-  if (net.source.profile !== undefined) out.push({ path: 'source.cv', why: 'поток на входе задан профилем по часам — разброс cv входа в симуляции не действует' });
+  if (net.source.profile !== undefined) out.push({ path: 'source.cv', why: tr('поток на входе задан профилем по часам — разброс cv входа в симуляции не действует', 'the entry flow is set by an hourly profile: the entry cv has no effect in the simulation') });
   for (const st of net.stations) {
-    if (st.staffedBy === 'pool') out.push({ path: `${st.id}.servers`, why: `людей шага «${st.label?.trim() || st.id}» задаёт пул (кто из людей умеет шаг) — число servers не действует` });
-    else if (st.staffing !== undefined) out.push({ path: `${st.id}.servers`, why: `людей шага «${st.label?.trim() || st.id}» задают смены по часам — число servers не действует` });
+    if (st.staffedBy === 'pool') out.push({ path: `${st.id}.servers`, why: tr(`людей шага «${st.label?.trim() || st.id}» задаёт пул (кто из людей умеет шаг) — число servers не действует`, `the people of step "${st.label?.trim() || st.id}" come from the pool (who can do the step): the servers number has no effect`) });
+    else if (st.staffing !== undefined) out.push({ path: `${st.id}.servers`, why: tr(`людей шага «${st.label?.trim() || st.id}» задают смены по часам — число servers не действует`, `the people of step "${st.label?.trim() || st.id}" are set by hourly shifts: the servers number has no effect`) });
   }
   for (const c of net.source.classes ?? []) {
-    if (c.profile !== undefined) out.push({ path: `class.${c.id}.share`, why: `у типа «${c.id}» свой профиль по часам — интенсивность задаёт профиль, доля share не действует` });
+    if (c.profile !== undefined) out.push({ path: `class.${c.id}.share`, why: tr(`у типа «${c.id}» свой профиль по часам — интенсивность задаёт профиль, доля share не действует`, `type "${c.id}" has its own hourly profile: the profile sets the rate, the share has no effect`) });
   }
   return out.filter((x) => unreadNumber(net, x.path));
 }
@@ -141,7 +142,7 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   };
   const line = (p: string, withValue = true): string => {
     const v = paramValue(net, p);
-    return `${ownerOf(p)} — ${markOwnerWord(net, p).word}${withValue && v !== undefined ? ` (сейчас ${v})` : ''}`;
+    return `${ownerOf(p)} — ${markOwnerWord(net, p).word}${withValue && v !== undefined ? tr(` (сейчас ${v})`, ` (now ${v})`) : ''}`;
   };
   const live = liveMarks(net).filter((p) => !unreadNumber(net, p));
   for (const p of live) if (tagOf(net, p) === 'gap') out.push({ kind: 'gap', about: aboutOf(p), text: line(p) });
@@ -149,7 +150,7 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   for (const p of live) {
     const t = tagOf(net, p);
     if ((t === 'interview' || t === 'measured') && originOf(net, p).confidence === 'draft') {
-      out.push({ kind: 'draft', about: aboutOf(p), text: `${line(p)} — ${t === 'interview' ? 'из интервью' : 'замер'}, не подтверждено` });
+      out.push({ kind: 'draft', about: aboutOf(p), text: tr(`${line(p)} — ${t === 'interview' ? 'из интервью' : 'замер'}, не подтверждено`, `${line(p)}: ${t === 'interview' ? 'from an interview' : 'measured'}, not confirmed`) });
     }
   }
 
@@ -168,19 +169,19 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   // numbers that cannot be marked (there is no mark path for them) — named honestly
   const stName = (id: string): string => net.stations.find((s) => s.id === id)?.label?.trim() || id;
   for (const st of net.stations) {
-    if (st.staffing !== undefined) out.push({ kind: 'unmarked', about: st.id, text: `${stName(st.id)} — смены (сколько людей по часам): пометить нельзя` });
+    if (st.staffing !== undefined) out.push({ kind: 'unmarked', about: st.id, text: tr(`${stName(st.id)} — смены (сколько людей по часам): пометить нельзя`, `${stName(st.id)}: shifts (how many people by the hour): cannot be marked`) });
   }
   // accepted assumption "a queue before the shift is normal" (L004 on such a step says "accepted assumption")
   for (const st of net.stations) {
     const why = st.queueUntilShift?.trim();
-    if (why !== undefined && why !== '') out.push({ kind: 'assumed', about: st.id, text: `${stName(st.id)} — в часы без людей очередь копится до смены, это норма: ${why}` });
+    if (why !== undefined && why !== '') out.push({ kind: 'assumed', about: st.id, text: tr(`${stName(st.id)} — в часы без людей очередь копится до смены, это норма: ${why}`, `${stName(st.id)}: in hours without people the queue builds up until the shift, this is normal: ${why}`) });
   }
   // presence set in the schedule is a markable number (`person.<id>.presence`); shifts and speeds are not
   const withPresence = (net.resources ?? []).some((r) => presenceMean(r.staffing) !== undefined);
-  if ((net.resources ?? []).length > 0) out.push({ kind: 'unmarked', about: '*', text: `люди пула (${net.resources!.length}): ${withPresence ? 'смены (часы) — пометить нельзя; присутствие в смене — число «person.<id>.presence»' : 'смены, присутствие — пометить нельзя'}; скорости по шагам — число «person.<id>.skill.<шаг>»` });
-  if (net.source.profile !== undefined) out.push({ kind: 'unmarked', about: 'source', text: `вход — поток по часам (профиль): пометить нельзя${net.params?.['source.lambda'] !== undefined ? ' (метка λ — о масштабе профиля)' : ''}` });
-  const appts = [...(net.source.appointment !== undefined ? ['вход'] : []), ...(net.source.classes ?? []).filter((c) => c.appointment !== undefined).map((c) => `тип «${c.id}»`)];
-  if (appts.length > 0) out.push({ kind: 'unmarked', about: 'source', text: `опоздание клиента к записи (${appts.join(', ')}): распределение пометить нельзя` });
+  if ((net.resources ?? []).length > 0) out.push({ kind: 'unmarked', about: '*', text: tr(`люди пула (${net.resources!.length}): ${withPresence ? 'смены (часы) — пометить нельзя; присутствие в смене — число «person.<id>.presence»' : 'смены, присутствие — пометить нельзя'}; скорости по шагам — число «person.<id>.skill.<шаг>»`, `pool people (${net.resources!.length}): ${withPresence ? 'shifts (hours) cannot be marked; shift presence is the number "person.<id>.presence"' : 'shifts and presence cannot be marked'}; speeds by step are the number "person.<id>.skill.<step>"`) });
+  if (net.source.profile !== undefined) out.push({ kind: 'unmarked', about: 'source', text: tr(`вход — поток по часам (профиль): пометить нельзя${net.params?.['source.lambda'] !== undefined ? ' (метка λ — о масштабе профиля)' : ''}`, `entry: hourly flow (profile): cannot be marked${net.params?.['source.lambda'] !== undefined ? ' (the λ mark is about the profile scale)' : ''}`) });
+  const appts = [...(net.source.appointment !== undefined ? [tr('вход', 'entry')] : []), ...(net.source.classes ?? []).filter((c) => c.appointment !== undefined).map((c) => tr(`тип «${c.id}»`, `type "${c.id}"`))];
+  if (appts.length > 0) out.push({ kind: 'unmarked', about: 'source', text: tr(`опоздание клиента к записи (${appts.join(', ')}): распределение пометить нельзя`, `client lateness to the appointment (${appts.join(', ')}): the distribution cannot be marked`) });
 
   // tool rules in place of data
   if (economics !== undefined) {
@@ -189,12 +190,12 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
     // payroll: whoever has no rate is costed at the tutorial "server price"; on-call duty is unpaid
     const pay = payroll(net, 1, economics.costPerServer);
     const training = economics.costPerServer === DEFAULT_ECONOMICS.costPerServer;
-    if (pay.unknownRates > 0) out.push({ kind: 'default', about: '*', text: `ставка не задана у ${pay.unknownRates} из ${pay.lines.length} (шаги со своими людьми и люди пула) — ФОТ по ${training ? 'учебной ' : 'общей '}цене прибора ${economics.costPerServer}` });
-    if (pay.externalSkipped.length > 0) out.push({ kind: 'default', about: '*', text: `внешние исполнители (${pay.externalSkipped.join(', ')}) в ФОТ не входят — их цена в договоре, в деньгах модели её нет` });
-    if (pay.onCallUnpaid) out.push({ kind: 'default', about: '*', text: 'дежурство «по звонку» в ФОТ не входит — если его оплачивают, ФОТ занижен' });
+    if (pay.unknownRates > 0) out.push({ kind: 'default', about: '*', text: tr(`ставка не задана у ${pay.unknownRates} из ${pay.lines.length} (шаги со своими людьми и люди пула) — ФОТ по ${training ? 'учебной ' : 'общей '}цене прибора ${economics.costPerServer}`, `no rate for ${pay.unknownRates} of ${pay.lines.length} (steps with their own people and pool people): payroll at the ${training ? 'tutorial ' : 'common '}server price ${economics.costPerServer}`) });
+    if (pay.externalSkipped.length > 0) out.push({ kind: 'default', about: '*', text: tr(`внешние исполнители (${pay.externalSkipped.join(', ')}) в ФОТ не входят — их цена в договоре, в деньгах модели её нет`, `external performers (${pay.externalSkipped.join(', ')}) are not in the payroll: their price is in the contract, the model money does not have it`) });
+    if (pay.onCallUnpaid) out.push({ kind: 'default', about: '*', text: tr('дежурство «по звонку» в ФОТ не входит — если его оплачивают, ФОТ занижен', 'on-call duty is not in the payroll; if it is paid, the payroll is understated') });
   }
   if (!timeUnit(net.costs?.unitsPerWeek).known) {
-    out.push({ kind: 'default', about: '*', text: 'единица времени не задана — время везде в «ед. времени» (час? минута?), ставки в час к ним не привязать' });
+    out.push({ kind: 'default', about: '*', text: tr('единица времени не задана — время везде в «ед. времени» (час? минута?), ставки в час к ним не привязать', 'the time unit is not set: time is in "time units" everywhere (hour? minute?), hourly rates cannot be tied to them') });
   }
   // engine (toNetworkCfg): a class with no numbers of its own uses EACH step's numbers; a class with at least one
   // number of its own has a single service time ON ALL steps, the missing parts taken from the entry step (1 if
@@ -203,29 +204,29 @@ export function assumptionsOf(net: SandboxNet, economics?: EconomicsSpec): Assum
   const entry = net.stations.find((s) => s.id === entryId);
   for (const c of net.source.classes ?? []) {
     if (c.serviceMean === undefined && c.serviceCv === undefined) {
-      out.push({ kind: 'default', about: 'source', text: `тип заявок «${c.id}»: время и разброс — как у каждого шага (своих нет)` });
+      out.push({ kind: 'default', about: 'source', text: tr(`тип заявок «${c.id}»: время и разброс — как у каждого шага (своих нет)`, `item type "${c.id}": time and spread as at each step (none of its own)`) });
       continue;
     }
-    const from = entry !== undefined ? `входного шага «${stName(entry.id)}»` : 'по умолчанию (входного шага нет)';
-    const miss = [c.serviceMean === undefined ? `время ${entry?.serviceMean ?? 1}` : null, c.serviceCv === undefined ? `разброс ${entry?.serviceCv ?? 1}` : null].filter((x): x is string => x !== null);
+    const from = entry !== undefined ? tr(`входного шага «${stName(entry.id)}»`, `the entry step "${stName(entry.id)}"`) : tr('по умолчанию (входного шага нет)', 'the default (no entry step)');
+    const miss = [c.serviceMean === undefined ? `${tr('время', 'time')} ${entry?.serviceMean ?? 1}` : null, c.serviceCv === undefined ? `${tr('разброс', 'spread')} ${entry?.serviceCv ?? 1}` : null].filter((x): x is string => x !== null);
     // the shape of such a service time is the entry step's, and it applies on ALL steps; steps with another shape are named
-    const shapeWord = (sh: SandboxStation['shape']): string => (sh === 'gamma' ? '«как в калькуляторах очередей»' : sh === 'lognormal' ? '«длинный хвост»' : sh === 'weibull' ? '«Вейбулл»' : sh === 'quantiles' ? '«по квантилям журнала»' : '«не выбрана»');
+    const shapeWord = (sh: SandboxStation['shape']): string => (sh === 'gamma' ? tr('«как в калькуляторах очередей»', '"as in queue calculators"') : sh === 'lognormal' ? tr('«длинный хвост»', '"long tail"') : sh === 'weibull' ? tr('«Вейбулл»', '"Weibull"') : sh === 'quantiles' ? tr('«по квантилям журнала»', '"by journal quantiles"') : tr('«не выбрана»', '"not chosen"'));
     const otherShape = net.stations.filter((s) => s.id !== entry?.id && s.shape !== entry?.shape).map((s) => stName(s.id));
-    const shapeNote = otherShape.length > 0 ? `; форма разброса — ${shapeWord(entry?.shape)} с входного шага, в том числе у шагов с другой формой (${otherShape.join(', ')})` : '';
-    out.push({ kind: 'default', about: 'source', text: `тип заявок «${c.id}»: одно обслуживание на ВСЕХ шагах${miss.length > 0 ? `; ${miss.join(' и ')} — с ${from}` : ''}${shapeNote}` });
+    const shapeNote = otherShape.length > 0 ? tr(`; форма разброса — ${shapeWord(entry?.shape)} с входного шага, в том числе у шагов с другой формой (${otherShape.join(', ')})`, `; the spread shape is ${shapeWord(entry?.shape)} from the entry step, also at steps with another shape (${otherShape.join(', ')})`) : '';
+    out.push({ kind: 'default', about: 'source', text: tr(`тип заявок «${c.id}»: одно обслуживание на ВСЕХ шагах${miss.length > 0 ? `; ${miss.join(' и ')} — с ${from}` : ''}${shapeNote}`, `item type "${c.id}": one service on ALL steps${miss.length > 0 ? `; ${miss.join(' and ')} from ${from}` : ''}${shapeNote}`) });
   }
-  if (net.source.patienceMean === undefined && !net.stations.some((s) => (s.patienceMean ?? 0) > 0)) out.push({ kind: 'default', about: 'source', text: 'терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди' });
+  if (net.source.patienceMean === undefined && !net.stations.some((s) => (s.patienceMean ?? 0) > 0)) out.push({ kind: 'default', about: 'source', text: tr('терпение не задано — клиент ждёт сколько угодно, никто не уходит из очереди', 'patience is not set: a client waits as long as needed, nobody leaves the queue') });
   // the spread shape is a modelling choice, not data; the default is lognormal, and it diverges from Erlang
   const noShape = [
-    ...(net.source.profile === undefined && net.source.cv > 0 && net.source.shape === undefined ? ['вход'] : []),
+    ...(net.source.profile === undefined && net.source.cv > 0 && net.source.shape === undefined ? [tr('вход', 'entry')] : []),
     ...net.stations.filter((s) => s.serviceCv > 0 && s.shape === undefined).map((s) => stName(s.id)),
     ...(net.transits ?? []).filter((t) => t.cv > 0 && t.shape === undefined).map((t) => t.label?.trim() || t.id),
   ];
   if (noShape.length > 0) {
-    out.push({ kind: 'default', about: '*', text: `форма разброса не выбрана (${noShape.length}: ${noShape.slice(0, 4).join(', ')}${noShape.length > 4 ? '…' : ''}) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)` });
+    out.push({ kind: 'default', about: '*', text: tr(`форма разброса не выбрана (${noShape.length}: ${noShape.slice(0, 4).join(', ')}${noShape.length > 4 ? '…' : ''}) — длинный хвост (логнормаль); калькуляторы очередей (Эрланг) считают иначе: ожидание в очереди расходится на 5–25% (больше при большом разбросе)`, `the spread shape is not chosen (${noShape.length}: ${noShape.slice(0, 4).join(', ')}${noShape.length > 4 ? '…' : ''}): long tail (lognormal); queue calculators (Erlang) count otherwise: the queue wait differs by 5–25% (more with a large spread)`) });
   }
   const unbounded = net.stations.filter((s) => s.inputCap === undefined);
-  if (unbounded.length > 0) out.push({ kind: 'default', about: '*', text: `очередь без предела у ${unbounded.length} из ${net.stations.length} шагов — места в очереди не задано` });
+  if (unbounded.length > 0) out.push({ kind: 'default', about: '*', text: tr(`очередь без предела у ${unbounded.length} из ${net.stations.length} шагов — места в очереди не задано`, `an unbounded queue at ${unbounded.length} of ${net.stations.length} steps: queue places are not set`) });
   return out;
 }
 

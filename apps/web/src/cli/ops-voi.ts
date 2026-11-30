@@ -14,6 +14,7 @@ import { COMPARE_MIN_EFFECT_PCT } from '../logic/materiality.js';
 import { valueOfInformation, leverCostInModel, VOI_R, type VoiReport, type VoiCfg } from '../logic/voi.js';
 import { leverCostsOfVariant } from './ops-onepager.js';
 import type { OpsRunArgs } from './ops-run.js';
+import { tr } from '@ops/core';
 
 export type ReadinessVoiResult = ReadinessResult & { voi: VoiReport };
 
@@ -31,7 +32,7 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
   const net = l.net;
   const known = [...COMPARE_METRICS.map((m) => m.id), APPOINTMENT_METRIC.id] as string[];
   if (a.metric !== undefined && !known.includes(a.metric)) {
-    return envelope('error', doc.meta, [issue('E_ARGS', `--metric: ${known.join(' | ')}, получено «${a.metric}»`)]) as OpsDoc<ReadinessVoiResult>;
+    return envelope('error', doc.meta, [issue('E_ARGS', tr(`--metric: ${known.join(' | ')}, получено «${a.metric}»`, `--metric: ${known.join(' | ')}, got "${a.metric}"`))]) as OpsDoc<ReadinessVoiResult>;
   }
   const metric = (a.metric as CompareMetricId | undefined) ?? voiDefaultMetric(net);
   const specs: ScenarioSpec[] = [{ id: 'v0', label: basename(first.file), net, baseline: true }];
@@ -52,10 +53,10 @@ export async function opsReadinessVoi(inputs: ReadonlyArray<{ text: string; file
     for (const lv of net.levers!) {
       try {
         const vnet = applyLeversMarked(net, [lv.id], 'variant');
-        specs.push({ id: `lever:${lv.id}`, label: `рычаг «${lv.id}»${lv.label !== undefined ? ` (${lv.label})` : ''}`, net: vnet });
+        specs.push({ id: `lever:${lv.id}`, label: tr(`рычаг «${lv.id}»${lv.label !== undefined ? ` (${lv.label})` : ''}`, `lever "${lv.id}"${lv.label !== undefined ? ` (${lv.label})` : ''}`), net: vnet });
         if (Number.isFinite(lv.cost)) leverCosts[`lever:${lv.id}`] = { label: `«${lv.id}»`, perWeek: lv.cost, inModel: leverCostInModel(net, vnet) };
       } catch (e) {
-        doc.warnings.push({ code: 'E_LEVERS', level: 'warn', path: '/model/levers', paramId: lv.id, text: `рычаг «${lv.id}» не применён: ${e instanceof Error ? e.message : String(e)}` });
+        doc.warnings.push({ code: 'E_LEVERS', level: 'warn', path: '/model/levers', paramId: lv.id, text: tr(`рычаг «${lv.id}» не применён: ${e instanceof Error ? e.message : String(e)}`, `lever "${lv.id}" is not applied: ${e instanceof Error ? e.message : String(e)}`) });
       }
     }
   }

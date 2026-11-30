@@ -22,6 +22,7 @@
  * Everything is deterministic in the seed (engine CRN + mulberry32 for the draws). No LLM computes anything here.
  */
 import { tCritical95 } from '@ops/analytic';
+import { tr } from '@ops/core';
 import { validateSandbox, type SandboxNet } from './sandbox.js';
 import { deadCvProblem, paramValue, rangeProblem, withParam, type ParamTag } from './param-marks.js';
 import { originOf, CV_MIN_N } from './origin.js';
@@ -274,26 +275,26 @@ export function voiCandidates(net: SandboxNet, metric: CompareMetricId, rel: num
     const o = originOf(net, path);
     // for a number with a prior range, a journal counts as a measurement (as in `ops priors apply`), the prior no longer applies
     if (o.tag === 'measured' || meaningOf(net, path).status === 'confirmed' || (isPriorMark(net.params?.[path]) && basisOf(net, path) === 'measured')) {
-      excluded.push({ path, kind: 'measured', why: 'уже измерено (замер или журнал) — в ценность информации не входит' });
+      excluded.push({ path, kind: 'measured', why: tr('уже измерено (замер или журнал) — в ценность информации не входит', 'already measured (a measurement or the journal); not part of the value of information') });
       continue;
     }
     // dead numbers: the engine does not read them (λ with a profile is the profile's scale, it does act)
-    const dead = deadCvProblem(net, path) ?? (path !== 'source.lambda' && unreadNumber(net, path) ? `«${path}» в симуляции не действует (задаёт профиль или расписание)` : null);
+    const dead = deadCvProblem(net, path) ?? (path !== 'source.lambda' && unreadNumber(net, path) ? tr(`«${path}» в симуляции не действует (задаёт профиль или расписание)`, `"${path}" has no effect in the simulation (a profile or a schedule sets it)`) : null);
     if (dead !== null) { excluded.push({ path, kind: 'dead', why: dead }); continue; }
-    if (isMoney(path) && metric !== 'profit') { excluded.push({ path, kind: 'metric', why: `ставка — деньги: на метрику «${metric}» не действует` }); continue; }
+    if (isMoney(path) && metric !== 'profit') { excluded.push({ path, kind: 'metric', why: tr(`ставка — деньги: на метрику «${metric}» не действует`, `a rate is money: it has no effect on the metric "${metric}"`) }); continue; }
     const mark = net.params?.[path];
     let lo: number; let hi: number; let basis: Cand['basis'];
     if (mark?.lo !== undefined && mark.hi !== undefined) {
       lo = Math.min(mark.lo, mark.hi); hi = Math.max(mark.lo, mark.hi); basis = isPriorMark(mark) ? 'prior' : 'mark'; // range from the industry prior
     } else {
-      if (isInt(path)) { excluded.push({ path, kind: 'structural', why: 'число людей/мест — структура (пересчитывается, а не оценивается); сомневаетесь — задайте вилку' }); continue; }
-      if (value === 0) { excluded.push({ path, kind: 'unmovable', why: 'число 0: относительная вилка пуста — задайте вилку (мин–макс)' }); continue; }
+      if (isInt(path)) { excluded.push({ path, kind: 'structural', why: tr('число людей/мест — структура (пересчитывается, а не оценивается); сомневаетесь — задайте вилку', 'the number of people / places is structure (it is counted, not estimated); if in doubt, set a range') }); continue; }
+      if (value === 0) { excluded.push({ path, kind: 'unmovable', why: tr('число 0: относительная вилка пуста — задайте вилку (мин–макс)', 'the number is 0: a relative range is empty; set a range (min–max)') }); continue; }
       lo = value * (1 - rel); hi = value * (1 + rel); basis = 'default';
       if (lo > hi) [lo, hi] = [hi, lo];
       if (isShareLike(path)) { lo = Math.max(0, lo); hi = Math.min(1, hi); }
     }
     if (isInt(path)) { lo = Math.max(1, Math.ceil(lo)); hi = Math.floor(hi); }
-    if (!(hi > lo)) { excluded.push({ path, kind: 'unmovable', why: 'вилка-точка: двигать некуда' }); continue; }
+    if (!(hi > lo)) { excluded.push({ path, kind: 'unmovable', why: tr('вилка-точка: двигать некуда', 'a point range: nowhere to move') }); continue; }
     const rp = rangeProblem(net, path, { tag: mark?.tag ?? 'assumed', lo, hi });
     if (rp !== null) { excluded.push({ path, kind: 'unmovable', why: rp }); continue; }
     try { withParam(net, path, lo); withParam(net, path, hi); } catch (e) {
@@ -321,7 +322,7 @@ export function nForHalfWidth(sigma: number, delta: number): number {
 
 const tagWord = (net: SandboxNet, path: string): string => {
   const t = originOf(net, path).tag;
-  return t === 'measured' ? 'замер' : t === 'interview' ? 'из интервью' : t === 'gap' ? 'не задано' : 'допущение';
+  return t === 'measured' ? tr('замер', 'measured') : t === 'interview' ? tr('из интервью', 'from an interview') : t === 'gap' ? tr('не задано', 'not set') : tr('допущение', 'an assumption');
 };
 
 /**
@@ -330,9 +331,9 @@ const tagWord = (net: SandboxNet, path: string): string => {
  */
 export function sampleSizeFor(net: SandboxNet, path: string, value: number, delta: number, at?: number): VoiSampleSize {
   const refuse = (unit: string, why: string, conditions: string[] = []): VoiSampleSize => ({ n: null, unit, conditions, refused: why });
-  if (!(delta > 0) || !Number.isFinite(delta)) return refuse('—', 'порог выбора совпал с текущим числом: варианты равноценны здесь — замером развилку не снять');
+  if (!(delta > 0) || !Number.isFinite(delta)) return refuse('—', tr('порог выбора совпал с текущим числом: варианты равноценны здесь — замером развилку не снять', 'the choice threshold equals the current number: the options are equal here; a measurement will not settle the choice'));
   const cap = (n: number, unit: string, formula: string, conditions: string[]): VoiSampleSize => (n > VOI_N_MAX
-    ? refuse(unit, `нужно больше ${VOI_N_MAX} наблюдений (${n}): число у самой границы выбора, варианты почти равноценны — замером развилку не снять, решайте по другим основаниям`, conditions)
+    ? refuse(unit, tr(`нужно больше ${VOI_N_MAX} наблюдений (${n}): число у самой границы выбора, варианты почти равноценны — замером развилку не снять, решайте по другим основаниям`, `more than ${VOI_N_MAX} observations are needed (${n}): the number is right at the choice boundary, the options are almost equal; a measurement will not settle it, decide on other grounds`), conditions)
     : { n, unit, formula, conditions });
   // mean of a time: step, own class, route
   const mean = /^(.+)\.serviceMean$/.exec(path) ?? /^(.+)\.meanTime$/.exec(path);
@@ -345,55 +346,55 @@ export function sampleSizeFor(net: SandboxNet, path: string, value: number, delt
     else {
       const st = net.stations.find((s) => s.id === owner);
       // with the "by quantiles" shape the spread is set by the points and serviceCv has no effect — do not take σ from it
-      if (st?.shape === 'quantiles') return refuse('выполнений шага', 'форма «по квантилям журнала»: разброс задают точки, а не cv — нормальная формула объёма к ним не применяется; ориентир — журнал, из которого точки сняты');
+      if (st?.shape === 'quantiles') return refuse(tr('выполнений шага', 'step runs'), tr('форма «по квантилям журнала»: разброс задают точки, а не cv — нормальная формула объёма к ним не применяется; ориентир — журнал, из которого точки сняты', 'the shape is "by journal quantiles": the points set the spread, not cv; the normal sample size formula does not apply; the guide is the journal the points came from'));
       cv = st?.serviceCv; cvPath = `${owner}.serviceCv`;
     }
-    const unit = path.endsWith('.meanTime') ? 'поездок (время в пути, по одной)' : 'выполнений шага (время каждого, по одному)';
-    if (cv === undefined || !Number.isFinite(cv)) return refuse(unit, `разброс одного наблюдения неизвестен (${cvPath} не задан) — σ взять неоткуда`);
-    if (!(cv > 0)) return refuse(unit, `${cvPath} = 0 (время ровное): разброса нет — формула объёма не нужна, но cv = 0 само допущение; проверьте его одним-двумя замерами`);
+    const unit = path.endsWith('.meanTime') ? tr('поездок (время в пути, по одной)', 'trips (travel time, one by one)') : tr('выполнений шага (время каждого, по одному)', 'step runs (the time of each, one by one)');
+    if (cv === undefined || !Number.isFinite(cv)) return refuse(unit, tr(`разброс одного наблюдения неизвестен (${cvPath} не задан) — σ взять неоткуда`, `the spread of one observation is unknown (${cvPath} is not set): there is no source for σ`));
+    if (!(cv > 0)) return refuse(unit, tr(`${cvPath} = 0 (время ровное): разброса нет — формула объёма не нужна, но cv = 0 само допущение; проверьте его одним-двумя замерами`, `${cvPath} = 0 (even time): no spread, the sample size formula is not needed, but cv = 0 is itself an assumption; check it with one or two measurements`));
     const sigma = cv * value;
     let n = nForHalfWidth(sigma, delta);
     const conditions = [
-      'наблюдения независимы: разные заявки, не подряд у одного исполнителя и не в один час',
-      `σ одного наблюдения = cv × среднее = ${numWord(cv)} × ${numWord(value)}; cv — ${tagWord(net, cvPath)} (${cvPath})`,
-      'нормальное приближение среднего (95 %, t-поправка)',
+      tr('наблюдения независимы: разные заявки, не подряд у одного исполнителя и не в один час', 'observations are independent: different items, not in a row by one performer and not in one hour'),
+      tr(`σ одного наблюдения = cv × среднее = ${numWord(cv)} × ${numWord(value)}; cv — ${tagWord(net, cvPath)} (${cvPath})`, `σ of one observation = cv × mean = ${numWord(cv)} × ${numWord(value)}; cv is ${tagWord(net, cvPath)} (${cvPath})`),
+      tr('нормальное приближение среднего (95 %, t-поправка)', 'normal approximation of the mean (95 %, t correction)'),
     ];
-    if (cv > 1) { n = Math.max(n, VOI_HEAVY_MIN_N); conditions.push(`cv > 1 (тяжёлый хвост): не меньше ${VOI_HEAVY_MIN_N} наблюдений`); }
+    if (cv > 1) { n = Math.max(n, VOI_HEAVY_MIN_N); conditions.push(tr(`cv > 1 (тяжёлый хвост): не меньше ${VOI_HEAVY_MIN_N} наблюдений`, `cv > 1 (heavy tail): at least ${VOI_HEAVY_MIN_N} observations`)); }
     return cap(n, unit, `n = (t·cv·μ/δ)², δ = ${numWord(delta)}`, conditions);
   }
   // flow: inter-arrival intervals
   if (path === 'source.lambda' || /^class\.[^.]+\.lambda$/.test(path)) {
-    if (!(value > 0)) return refuse('приходов', 'поток 0 — нечего наблюдать');
+    if (!(value > 0)) return refuse(tr('приходов', 'arrivals'), tr('поток 0 — нечего наблюдать', 'the flow is 0: nothing to observe'));
     const profile = path === 'source.lambda' ? net.source.profile !== undefined : true;
     const cva = profile ? 1 : net.source.cv;
-    if (!(cva > 0)) return refuse('приходов', 'source.cv = 0 (приход по часам ровно): разброса нет — хватит одного честного подсчёта за период');
+    if (!(cva > 0)) return refuse(tr('приходов', 'arrivals'), tr('source.cv = 0 (приход по часам ровно): разброса нет — хватит одного честного подсчёта за период', 'source.cv = 0 (arrivals are even by the hour): no spread; one honest count over a period is enough'));
     // λ̂ = 1/ḡ — the bound of the λ interval does not cross the threshold λₜ ⇔ relative half-width ≤ |λₜ − λ|/λₜ
     const lt = at !== undefined && at > 0 ? at : value;
     const rel = delta / lt;
     const n = nForHalfWidth(cva, rel);
     const conditions = [
-      profile ? 'приход по профилю: внутри часа — пуассоновский (cv интервалов = 1); считать целыми периодами профиля (сутки/неделя), иначе пики перекосят среднюю'
-        : `cv интервалов между приходами = ${numWord(cva)} — ${tagWord(net, 'source.cv')} (source.cv)`,
-      'приходы независимы (поток не подстроен под очередь)',
-      `≈ ${numWord(n / value)} ед. времени наблюдения при текущем потоке`,
+      profile ? tr('приход по профилю: внутри часа — пуассоновский (cv интервалов = 1); считать целыми периодами профиля (сутки/неделя), иначе пики перекосят среднюю', 'arrivals by a profile: Poisson within an hour (interval cv = 1); count whole profile periods (day / week), or the peaks skew the mean')
+        : tr(`cv интервалов между приходами = ${numWord(cva)} — ${tagWord(net, 'source.cv')} (source.cv)`, `cv of intervals between arrivals = ${numWord(cva)}: ${tagWord(net, 'source.cv')} (source.cv)`),
+      tr('приходы независимы (поток не подстроен под очередь)', 'arrivals are independent (the flow does not adapt to the queue)'),
+      tr(`≈ ${numWord(n / value)} ед. времени наблюдения при текущем потоке`, `≈ ${numWord(n / value)} time units of observation at the current flow`),
     ];
-    return cap(n, 'приходов (подряд, с отметкой времени)', `n = (t·cvₐ·λ/δ)², δ = ${numWord(delta)}`, conditions);
+    return cap(n, tr('приходов (подряд, с отметкой времени)', 'arrivals (in a row, with a timestamp)'), `n = (t·cvₐ·λ/δ)², δ = ${numWord(delta)}`, conditions);
   }
   // share: binomial
   if (isShareLike(path)) {
     const p = value;
-    const unit = path.startsWith('person.') ? 'случайных проверок «на месте ли» (в разные часы смены)' : path.startsWith('class.') ? 'заявок (какого они типа)' : `заявок, вышедших из «${path.slice(0, path.indexOf('.to.'))}» (куда ушла)`;
-    if (!(p > 0 && p < 1)) return refuse(unit, `доля ${numWord(p)} на краю 0…1: нормальное приближение не годится — нужна точная биномиальная оценка`);
+    const unit = path.startsWith('person.') ? tr('случайных проверок «на месте ли» (в разные часы смены)', 'random "is the person in" checks (at different shift hours)') : path.startsWith('class.') ? tr('заявок (какого они типа)', 'items (of which type)') : tr(`заявок, вышедших из «${path.slice(0, path.indexOf('.to.'))}» (куда ушла)`, `items leaving "${path.slice(0, path.indexOf('.to.'))}" (where it went)`);
+    if (!(p > 0 && p < 1)) return refuse(unit, tr(`доля ${numWord(p)} на краю 0…1: нормальное приближение не годится — нужна точная биномиальная оценка`, `share ${numWord(p)} is at the edge of 0…1: the normal approximation does not fit; an exact binomial estimate is needed`));
     let n = Math.max(2, Math.ceil(Z95 ** 2 * p * (1 - p) / delta ** 2));
     const floor = Math.ceil(VOI_BINOM_MIN / Math.min(p, 1 - p));
-    const conditions = ['наблюдения независимы (разные заявки / случайные моменты, не подряд)', `нормальное приближение доли: n·p ≥ ${VOI_BINOM_MIN} и n·(1−p) ≥ ${VOI_BINOM_MIN}`];
-    if (n < floor) { n = floor; conditions.push(`поднято до ${floor}: иначе n·p < ${VOI_BINOM_MIN}`); }
+    const conditions = [tr('наблюдения независимы (разные заявки / случайные моменты, не подряд)', 'observations are independent (different items / random moments, not in a row)'), tr(`нормальное приближение доли: n·p ≥ ${VOI_BINOM_MIN} и n·(1−p) ≥ ${VOI_BINOM_MIN}`, `normal approximation of a share: n·p ≥ ${VOI_BINOM_MIN} and n·(1−p) ≥ ${VOI_BINOM_MIN}`)];
+    if (n < floor) { n = floor; conditions.push(tr(`поднято до ${floor}: иначе n·p < ${VOI_BINOM_MIN}`, `raised to ${floor}: otherwise n·p < ${VOI_BINOM_MIN}`)); }
     return cap(n, unit, `n = z²·p(1−p)/δ², δ = ${numWord(delta)}`, conditions);
   }
-  if (isInt(path)) return refuse('пересчёт', 'людей/места пересчитывают, а не оценивают выборкой: одного честного пересчёта по сменам хватит');
-  if (/\.(serviceCv|cv)$/.test(path)) return refuse('наблюдений', `для разброса (cv) формула объёма требует формы распределения (нормальность), её нет; ориентир — журнал от ${CV_MIN_N} записей`);
-  if (isMoney(path)) return refuse('документ', 'ставка — из документа (ведомость, договор), а не из выборки');
-  return refuse('наблюдений', 'для этого числа формулы объёма выборки нет — замерьте и посмотрите, сузилась ли вилка');
+  if (isInt(path)) return refuse(tr('пересчёт', 'count'), tr('людей/места пересчитывают, а не оценивают выборкой: одного честного пересчёта по сменам хватит', 'people / places are counted, not estimated by a sample: one honest count by shifts is enough'));
+  if (/\.(serviceCv|cv)$/.test(path)) return refuse(tr('наблюдений', 'observations'), tr(`для разброса (cv) формула объёма требует формы распределения (нормальность), её нет; ориентир — журнал от ${CV_MIN_N} записей`, `for a spread (cv) the sample size formula needs a distribution shape (normality), there is none; the guide is a journal of ${CV_MIN_N}+ records`));
+  if (isMoney(path)) return refuse(tr('документ', 'document'), tr('ставка — из документа (ведомость, договор), а не из выборки', 'a rate comes from a document (payroll, contract), not from a sample'));
+  return refuse(tr('наблюдений', 'observations'), tr('для этого числа формулы объёма выборки нет — замерьте и посмотрите, сузилась ли вилка', 'there is no sample size formula for this number; measure it and see whether the range narrowed'));
 }
 
 /* ── decision ─────────────────────────────────────────────────────────── */
@@ -464,27 +465,27 @@ export interface VoiStopIn {
  */
 export function voiStop(x: VoiStopIn): VoiReport['stop'] {
   const j = x.joint;
-  if (!x.hasDecision) return { stop: false, why: 'развилки нет (один вариант): ценность информации для решения не определена — ниже только размах метрики; дайте варианты файлами или рычаги в модели' };
-  if (x.candidates === 0) return { stop: true, why: 'неизмеренных живых чисел нет — мерить нечего' };
+  if (!x.hasDecision) return { stop: false, why: tr('развилки нет (один вариант): ценность информации для решения не определена — ниже только размах метрики; дайте варианты файлами или рычаги в модели', 'no choice (one option): the value of information for a decision is not defined; below is only the metric spread; give options as files or levers in the model') };
+  if (x.candidates === 0) return { stop: true, why: tr('неизмеренных живых чисел нет — мерить нечего', 'no unmeasured live numbers: nothing to measure') };
   // the switch was caught by a probe inside the range and the grid does not see it — "does not pay off" is not proven
   if (x.interiorMissed !== undefined && x.interiorMissed.length > 0 && x.maxItem <= x.material) {
-    return { stop: false, why: `не доказано «не окупается»: у ${x.interiorMissed.join(', ')} выбор меняется внутри вилки (проба --voi-interior), а сетка ${VOI_GRID.length} точек прошла мимо — потеря по сетке занижена; мерить ${x.interiorMissed[0]} или поднять --voi-interior` };
+    return { stop: false, why: tr(`не доказано «не окупается»: у ${x.interiorMissed.join(', ')} выбор меняется внутри вилки (проба --voi-interior), а сетка ${VOI_GRID.length} точек прошла мимо — потеря по сетке занижена; мерить ${x.interiorMissed[0]} или поднять --voi-interior`, `"does not pay off" is not proven: for ${x.interiorMissed.join(', ')} the choice changes inside the range (probe --voi-interior), and the ${VOI_GRID.length}-point grid missed it; the grid loss is understated; measure ${x.interiorMissed[0]} or raise --voi-interior`) };
   }
   if (j !== null && j.valid > 0 && j.switchShare === 0 && x.maxItem === 0 && !x.anySwitch && x.capped === 0) {
-    return { stop: true, why: `дальше мерить не окупается: ни одно число в своей вилке — ни по одному, ни все сразу (${j.valid} наборов) — рекомендацию «${x.decisionLabel}» не меняет` };
+    return { stop: true, why: tr(`дальше мерить не окупается: ни одно число в своей вилке — ни по одному, ни все сразу (${j.valid} наборов) — рекомендацию «${x.decisionLabel}» не меняет`, `further measuring does not pay off: no number within its range, one by one or all at once (${j.valid} sets), changes the recommendation "${x.decisionLabel}"`) };
   }
   // the choice changes but the loss is "within noise" (0) everywhere — that is "cannot distinguish at this R", not "knowledge is not needed"
   const noisy = (x.anySwitch && x.maxItem === 0) || (j !== null && j.switchShare > 0 && j.evpi === 0);
-  if (noisy) return { stop: false, why: `не различить: рекомендация в вилке меняется, но разница вариантов там в шуме прогона (R = ${x.R}) — поднимите --R; «не окупается» при таком R не доказано` };
-  if (x.capped > 0) return { stop: false, why: `не все числа, меняющие выбор, посчитаны (лимит сетки, ещё ${x.capped}) — «не окупается» не доказано` };
+  if (noisy) return { stop: false, why: tr(`не различить: рекомендация в вилке меняется, но разница вариантов там в шуме прогона (R = ${x.R}) — поднимите --R; «не окупается» при таком R не доказано`, `cannot tell: the recommendation changes within the range, but the option difference there is in the run noise (R = ${x.R}); raise --R; "does not pay off" is not proven at this R`) };
+  if (x.capped > 0) return { stop: false, why: tr(`не все числа, меняющие выбор, посчитаны (лимит сетки, ещё ${x.capped}) — «не окупается» не доказано`, `not all numbers that change the choice are computed (grid limit, ${x.capped} more); "does not pay off" is not proven`) };
   if (j !== null && Number.isFinite(j.evpi) && j.evpi <= x.material && x.maxItem <= x.material) {
-    return { stop: true, why: `дальше мерить не окупается: ожидаемая потеря от выбора без замеров (EVPI все вилки сразу) ${numWord(j.evpi)} ${x.unit} ≤ порога существенности ${numWord(x.material)} (${x.minEffectPct} % от среднего базы)` };
+    return { stop: true, why: tr(`дальше мерить не окупается: ожидаемая потеря от выбора без замеров (EVPI все вилки сразу) ${numWord(j.evpi)} ${x.unit} ≤ порога существенности ${numWord(x.material)} (${x.minEffectPct} % от среднего базы)`, `further measuring does not pay off: the expected loss of choosing without measurements (EVPI, all ranges at once) ${numWord(j.evpi)} ${x.unit} ≤ the materiality threshold ${numWord(x.material)} (${x.minEffectPct} % of the base mean)`) };
   }
   return {
     stop: false,
     why: x.best === null
-      ? `по одному число выбор не меняет, а все вместе — меняют (${Math.round((j?.switchShare ?? 0) * 100)} % наборов): мерить те, у кого размах больше`
-      : `мерить окупается: ${x.best.path} — ожидаемая потеря без замера ${numWord(x.best.evppi)} ${x.unit} (порог существенности ${numWord(x.material)}); после ${x.best.n ?? '?'} наблюдений пересчитайте`,
+      ? tr(`по одному число выбор не меняет, а все вместе — меняют (${Math.round((j?.switchShare ?? 0) * 100)} % наборов): мерить те, у кого размах больше`, `one by one no number changes the choice, all together they do (${Math.round((j?.switchShare ?? 0) * 100)} % of sets): measure those with the larger spread`)
+      : tr(`мерить окупается: ${x.best.path} — ожидаемая потеря без замера ${numWord(x.best.evppi)} ${x.unit} (порог существенности ${numWord(x.material)}); после ${x.best.n ?? '?'} наблюдений пересчитайте`, `measuring pays off: ${x.best.path}, expected loss without measuring ${numWord(x.best.evppi)} ${x.unit} (materiality threshold ${numWord(x.material)}); recompute after ${x.best.n ?? '?'} observations`),
   };
 }
 
@@ -506,10 +507,10 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
   for (const [id, lc] of Object.entries(cfg.leverCosts ?? {})) {
     if (!(lc.perWeek > 0) || !specs.some((sp) => sp.id === id)) continue;
     const perWindow = weeks === null ? null : lc.perWeek * weeks;
-    const why = cfg.metric !== 'profit' ? `метрика «${cfg.metric}» — не деньги: цена рычага в решение не входит (по этой метрике рычаг «бесплатный»); решение с ценой — --metric profit`
-      : lc.inModel ? 'цена уже в ФОТ модели (у добавленных людей есть ставка) — второй раз не вычитается'
-      : perWindow === null ? 'единица времени не задана (costs.unitsPerWeek) — цену в неделю в окно расчёта не перевести; решение без цены рычага'
-      : `вычтено из прибыли варианта: ${numWord(lc.perWeek)} в неделю × ${numWord(weeks!)} недель окна = ${numWord(perWindow)}`;
+    const why = cfg.metric !== 'profit' ? tr(`метрика «${cfg.metric}» — не деньги: цена рычага в решение не входит (по этой метрике рычаг «бесплатный»); решение с ценой — --metric profit`, `the metric "${cfg.metric}" is not money: the lever cost is not part of the decision (by this metric the lever is "free"); a decision with the cost: --metric profit`)
+      : lc.inModel ? tr('цена уже в ФОТ модели (у добавленных людей есть ставка) — второй раз не вычитается', 'the cost is already in the model payroll (the added people have a rate); not subtracted twice')
+      : perWindow === null ? tr('единица времени не задана (costs.unitsPerWeek) — цену в неделю в окно расчёта не перевести; решение без цены рычага', 'the time unit is not set (costs.unitsPerWeek): the weekly cost cannot be moved into the run window; the decision is without the lever cost')
+      : tr(`вычтено из прибыли варианта: ${numWord(lc.perWeek)} в неделю × ${numWord(weeks!)} недель окна = ${numWord(perWindow)}`, `subtracted from the option profit: ${numWord(lc.perWeek)} per week × ${numWord(weeks!)} window weeks = ${numWord(perWindow)}`);
     const applied = cfg.metric === 'profit' && !lc.inModel && perWindow !== null;
     if (applied) costPerWindow.set(id, perWindow!);
     leverCost.push({ id, label: lc.label, perWeek: lc.perWeek, perWindow, applied, why });
@@ -532,9 +533,9 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     return d;
   };
   const nominal = at([]);
-  if (nominal === null) return { refused: 'набор вариантов не посчитан на числах модели (сеть не прошла проверку или метрика не определена) — ценность информации считать не от чего' };
+  if (nominal === null) return { refused: tr('набор вариантов не посчитан на числах модели (сеть не прошла проверку или метрика не определена) — ценность информации считать не от чего', 'the option set is not computed on the model numbers (the network failed the check or the metric is not defined): there is no base for the value of information') };
   const d0 = nominal.id;
-  const labelOf = (id: string | null): string => (id === null ? 'не посчитано' : specs.find((s) => s.id === id)?.label ?? id);
+  const labelOf = (id: string | null): string => (id === null ? tr('не посчитано', 'not computed') : specs.find((s) => s.id === id)?.label ?? id);
   const alternatives: VoiAlternative[] = specs.map((s) => ({
     id: s.id, label: s.label, mean: nominal.means.get(s.id) ?? NaN,
     verdict: '',
@@ -571,29 +572,29 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     return { c, dlo, dhi, edgeRegret, spread: Number.isFinite(spread) ? spread : NaN, ...(inner !== undefined ? { inner } : {}) };
   });
   // an edge was not computed — nothing is known about the choice there; not "the same recommendation" but left out
-  for (const s of screened) if (s.dlo === null || s.dhi === null) excluded.push({ path: s.c.path, kind: 'unmovable', why: `край вилки ${s.dlo === null ? numWord(s.c.lo) : numWord(s.c.hi)} не посчитан (сеть на краю не прошла проверку или метрика не определена) — выбор там неизвестен` });
+  for (const s of screened) if (s.dlo === null || s.dhi === null) excluded.push({ path: s.c.path, kind: 'unmovable', why: tr(`край вилки ${s.dlo === null ? numWord(s.c.lo) : numWord(s.c.hi)} не посчитан (сеть на краю не прошла проверку или метрика не определена) — выбор там неизвестен`, `range edge ${s.dlo === null ? numWord(s.c.lo) : numWord(s.c.hi)} is not computed (the network at the edge failed the check or the metric is not defined): the choice there is unknown`) });
   const switching = screened.filter((s) => hasDecision && ((s.dlo !== null && s.dlo.id !== d0) || (s.dhi !== null && s.dhi.id !== d0) || s.inner !== undefined))
     .sort((a, b) => b.edgeRegret - a.edgeRegret || (a.c.path < b.c.path ? -1 : 1));
   const cap = cfg.maxParams ?? VOI_MAX_PARAMS;
   const gridded = new Set(switching.slice(0, cap).map((s) => s.c.path));
   const capped = switching.slice(cap).length;
-  for (const s of switching.slice(cap)) excluded.push({ path: s.c.path, kind: 'limit', why: `лимит ${cap} чисел в сетке: рекомендация меняется ${s.inner !== undefined ? 'внутри вилки (проба)' : 'на краю вилки'}, потеря ${s.inner !== undefined ? 'в пробе' : 'на краю'} ${numWord(s.edgeRegret)} — меньше, чем у вошедших` });
+  for (const s of switching.slice(cap)) excluded.push({ path: s.c.path, kind: 'limit', why: tr(`лимит ${cap} чисел в сетке: рекомендация меняется ${s.inner !== undefined ? 'внутри вилки (проба)' : 'на краю вилки'}, потеря ${s.inner !== undefined ? 'в пробе' : 'на краю'} ${numWord(s.edgeRegret)} — меньше, чем у вошедших`, `grid limit of ${cap} numbers: the recommendation changes ${s.inner !== undefined ? 'inside the range (probe)' : 'at the range edge'}, the loss ${s.inner !== undefined ? 'in the probe' : 'at the edge'} ${numWord(s.edgeRegret)} is smaller than for those included`) });
 
   const items: VoiItem[] = [];
   for (const s of screened) {
     if (excluded.some((e) => e.path === s.c.path)) continue;
     const c = s.c;
     const edges = { lo: s.dlo?.id ?? null, hi: s.dhi?.id ?? null };
-    const basisWord = c.basis === 'default' ? `вилка ±${Math.round(rel * 100)} % — ДОПУЩЕНИЕ (у числа нет вилки)`
+    const basisWord = c.basis === 'default' ? tr(`вилка ±${Math.round(rel * 100)} % — ДОПУЩЕНИЕ (у числа нет вилки)`, `range ±${Math.round(rel * 100)} %: an ASSUMPTION (the number has no range)`)
       // prior range — in words, synthetic data is named
-      : c.basis === 'prior' ? `вилка приора отрасли — разброс между бизнесами, не замер этого${/СИНТЕТИКА/.test(base.net.params?.[c.path]?.source ?? '') ? ' (СИНТЕТИКА — показ механизма, не знание)' : ''}`
-        : 'вилка из метки';
+      : c.basis === 'prior' ? tr(`вилка приора отрасли — разброс между бизнесами, не замер этого${/СИНТЕТИКА/.test(base.net.params?.[c.path]?.source ?? '') ? ' (СИНТЕТИКА — показ механизма, не знание)' : ''}`, `industry prior range: the spread between businesses, not a measurement of this one${/СИНТЕТИКА/.test(base.net.params?.[c.path]?.source ?? '') ? ' (SYNTHETIC: shows the mechanism, not knowledge)' : ''}`)
+        : tr('вилка из метки', 'range from the mark');
     if (!gridded.has(c.path)) {
       items.push({
         path: c.path, value: c.value, lo: c.lo, hi: c.hi, rangeBasis: c.basis, tag: c.tag, evppi: 0, evppiRel: hasDecision ? 0 : null, switchShare: 0, spread: s.spread, edges, threshold: null,
-        sample: { n: 0, unit: '—', conditions: [], ...(hasDecision ? {} : { n: null, refused: 'развилки нет — объём замера считать не к чему' }) },
-        why: hasDecision ? `на обоих краях вилки (${numWord(c.lo)}…${numWord(c.hi)}; ${basisWord}) рекомендация та же — замер выбор не поменяет; итог сдвигается на ${numWord(s.spread)}`
-          : `итог сдвигается на ${numWord(s.spread)} между краями вилки (${basisWord})`,
+        sample: { n: 0, unit: '—', conditions: [], ...(hasDecision ? {} : { n: null, refused: tr('развилки нет — объём замера считать не к чему', 'no choice: no reason to compute the measurement size') }) },
+        why: hasDecision ? tr(`на обоих краях вилки (${numWord(c.lo)}…${numWord(c.hi)}; ${basisWord}) рекомендация та же — замер выбор не поменяет; итог сдвигается на ${numWord(s.spread)}`, `at both range edges (${numWord(c.lo)}…${numWord(c.hi)}; ${basisWord}) the recommendation is the same; a measurement will not change the choice; the result moves by ${numWord(s.spread)}`)
+          : tr(`итог сдвигается на ${numWord(s.spread)} между краями вилки (${basisWord})`, `the result moves by ${numWord(s.spread)} between the range edges (${basisWord})`),
       });
       continue;
     }
@@ -640,9 +641,9 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     items.push({
       path: c.path, value: c.value, lo: c.lo, hi: c.hi, rangeBasis: c.basis, tag: c.tag, evppi, evppiRel: relTo(evppi), switchShare, spread: s.spread, edges, threshold, grid,
       ...(s.inner !== undefined ? { interiorSwitch: { value: s.inner.value, recommended: s.inner.d.id } } : {}), sample,
-      why: (s.inner !== undefined ? `на обоих краях вилки выбор прежний, но внутри (при ${numWord(s.inner.value)}) — «${labelOf(s.inner.d.id)}»: переключение немонотонное; ${switchShare === 0 ? `сетка ${VOI_GRID.length} точек прошла мимо — потеря ${numWord(evppi)} по сетке занижена (нижняя оценка); ` : ''}` : '') + (threshold === null
-        ? `на краю вилки рекомендация другая, внутри (сетка ${VOI_GRID.length} точек) — та же; ${basisWord}`
-        : `${soft ? 'рекомендация меняется, но разность в шуме прогона (варианты около порога почти равноценны)' : `ожидаемая потеря без замера ${numWord(evppi)} ${def.unit}`}; выбор меняется при ${c.path} ${threshold.side === 'lo' ? '≤' : '≥'} ≈${numWord(threshold.at)} (сейчас ${numWord(c.value)}) → «${labelOf(threshold.beyond)}»; ${basisWord}`),
+      why: (s.inner !== undefined ? tr(`на обоих краях вилки выбор прежний, но внутри (при ${numWord(s.inner.value)}) — «${labelOf(s.inner.d.id)}»: переключение немонотонное; ${switchShare === 0 ? `сетка ${VOI_GRID.length} точек прошла мимо — потеря ${numWord(evppi)} по сетке занижена (нижняя оценка); ` : ''}`, `at both range edges the choice is the same, but inside (at ${numWord(s.inner.value)}) it is "${labelOf(s.inner.d.id)}": a non-monotone switch; ${switchShare === 0 ? `the ${VOI_GRID.length}-point grid missed it, the grid loss ${numWord(evppi)} is understated (a lower bound); ` : ''}`) : '') + (threshold === null
+        ? tr(`на краю вилки рекомендация другая, внутри (сетка ${VOI_GRID.length} точек) — та же; ${basisWord}`, `at the range edge the recommendation differs, inside (a ${VOI_GRID.length}-point grid) it is the same; ${basisWord}`)
+        : tr(`${soft ? 'рекомендация меняется, но разность в шуме прогона (варианты около порога почти равноценны)' : `ожидаемая потеря без замера ${numWord(evppi)} ${def.unit}`}; выбор меняется при ${c.path} ${threshold.side === 'lo' ? '≤' : '≥'} ≈${numWord(threshold.at)} (сейчас ${numWord(c.value)}) → «${labelOf(threshold.beyond)}»; ${basisWord}`, `${soft ? 'the recommendation changes, but the difference is in the run noise (options near the threshold are almost equal)' : `expected loss without measuring ${numWord(evppi)} ${def.unit}`}; the choice changes at ${c.path} ${threshold.side === 'lo' ? '≤' : '≥'} ≈${numWord(threshold.at)} (now ${numWord(c.value)}) → "${labelOf(threshold.beyond)}"; ${basisWord}`)),
     });
   }
   items.sort((a, b) => b.evppi - a.evppi || b.switchShare - a.switchShare || (Number.isFinite(b.spread) ? b.spread : -1) - (Number.isFinite(a.spread) ? a.spread : -1) || (a.path < b.path ? -1 : 1));
@@ -681,20 +682,20 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
     hasDecision, candidates: cands.length, joint, maxItem, anySwitch: items.some((x) => x.switchShare > 0), capped, R, material, ...(interiorMissed.length > 0 ? { interiorMissed } : {}),
     best: best === null ? null : { path: best.path, evppi: best.evppi, n: best.sample.n }, unit: def.unit, minEffectPct: cfg.minEffectPct, decisionLabel: labelOf(d0),
   });
-  const decision = hasDecision ? { id: d0, label: labelOf(d0), text: d0 === base.id ? `оставить «${labelOf(d0)}» (ни один вариант не лучше значимо и существенно)` : `«${labelOf(d0)}» (лучше базы значимо и существенно)` } : null;
+  const decision = hasDecision ? { id: d0, label: labelOf(d0), text: d0 === base.id ? tr(`оставить «${labelOf(d0)}» (ни один вариант не лучше значимо и существенно)`, `keep "${labelOf(d0)}" (no option is significantly and materially better)`) : tr(`«${labelOf(d0)}» (лучше базы значимо и существенно)`, `"${labelOf(d0)}" (significantly and materially better than the base)`) } : null;
   const altOut = alternatives.map((a) => ({ ...a, verdict: a.id === base.id ? 'база' : a.id === d0 ? 'рекомендовано' : 'не рекомендовано' }));
   const measureFirst = hasDecision ? (best?.path ?? null) : null;
-  const method = `решение — правило ops compare (значимо и существенно лучше базы, порог ${cfg.minEffectPct} %); числа — по одному, прочие как в модели: края вилки → если рекомендация меняется, сетка ${VOI_GRID.length} равновероятных точек треугольного мин/вероятное/макс и бисекция порога (${VOI_BISECT_STEPS} шага); потеря — только значимая парная разность (95 %, общие случайные числа), в шуме — 0; совместно — ${joint?.samples ?? 0} наборов все вилки сразу; каждая точка — все варианты × ${R} повторов; ${interior > 0 ? `при одинаковом выборе на краях — ещё ${interior} точ. внутри вилки с каждой стороны (Б-703): переключение между пробами не ловится` : 'немонотонное переключение внутри вилки при одинаковых краях не ловится'}`;
+  const method = tr(`решение — правило ops compare (значимо и существенно лучше базы, порог ${cfg.minEffectPct} %); числа — по одному, прочие как в модели: края вилки → если рекомендация меняется, сетка ${VOI_GRID.length} равновероятных точек треугольного мин/вероятное/макс и бисекция порога (${VOI_BISECT_STEPS} шага); потеря — только значимая парная разность (95 %, общие случайные числа), в шуме — 0; совместно — ${joint?.samples ?? 0} наборов все вилки сразу; каждая точка — все варианты × ${R} повторов; ${interior > 0 ? `при одинаковом выборе на краях — ещё ${interior} точ. внутри вилки с каждой стороны (Б-703): переключение между пробами не ловится` : 'немонотонное переключение внутри вилки при одинаковых краях не ловится'}`, `the decision is the ops compare rule (significantly and materially better than the base, threshold ${cfg.minEffectPct} %); numbers one by one, the rest as in the model: range edges → if the recommendation changes, a grid of ${VOI_GRID.length} equally likely points of a triangular min / likely / max and a threshold bisection (${VOI_BISECT_STEPS} steps); the loss is only a significant paired difference (95 %, common random numbers), 0 in the noise; jointly ${joint?.samples ?? 0} sets of all ranges at once; each point is all options × ${R} replications; ${interior > 0 ? `with the same choice at the edges, ${interior} more points inside the range on each side (Б-703): a switch between probes is not caught` : 'a non-monotone switch inside the range with equal edges is not caught'}`);
   const rep: VoiReport = {
     metric: cfg.metric, metricLabel: def.label, unit: def.unit, lowerIsBetter: def.lowerIsBetter, seed: cfg.seed, R, warmup: cfg.warmup, horizon: cfg.horizon,
-    minEffectPct: cfg.minEffectPct, defaultRel: rel, alternatives: altOut, decision, ...(hasDecision ? {} : { decisionWhy: 'один вариант — выбирать не из чего' }),
+    minEffectPct: cfg.minEffectPct, defaultRel: rel, alternatives: altOut, decision, ...(hasDecision ? {} : { decisionWhy: tr('один вариант — выбирать не из чего', 'one option: nothing to choose from') }),
     items, measureFirst, spreadOrder, joint, stop, excluded, runs, ...(interior > 0 ? { interior } : {}), method, text: [],
   };
   // stop threshold — where it comes from and why; whether the recommendation rests on a single assumption; cost of levers
   rep.stop.threshold = {
     value: material, unit: def.unit, pct: cfg.minEffectPct, from: cfg.minEffectFrom ?? 'config',
     config: `COMPARE_MIN_EFFECT_PCT = ${COMPARE_MIN_EFFECT_PCT} % (logic/materiality.ts)`,
-    basis: 'порог существенности самого решения: разницу меньше него правило выбора (ops compare) и так не считает поводом менять вариант — значит, и ожидаемая потеря выбора без замеров меньше него не окупает замер в единицах этого решения',
+    basis: tr('порог существенности самого решения: разницу меньше него правило выбора (ops compare) и так не считает поводом менять вариант — значит, и ожидаемая потеря выбора без замеров меньше него не окупает замер в единицах этого решения', 'the materiality threshold of the decision itself: the choice rule (ops compare) does not treat a smaller difference as a reason to change the option, so an expected loss of choosing without measurements below it does not pay for a measurement in this decision units'),
   };
   rep.single = singleOfVoi(rep);
   if (leverCost.length > 0) rep.leverCost = leverCost;
@@ -705,29 +706,29 @@ export function valueOfInformation(specs: readonly ScenarioSpec[], cfg: VoiCfg):
 /** Human-readable text (CLI stderr and the report): decision, what to measure, how much, stop, what is excluded. */
 export function voiText(r: VoiReport): string[] {
   const L: string[] = [];
-  L.push(`Ценность информации по метрике «${r.metricLabel}» (${r.unit}), ${r.R} повторов на точку, сид ${r.seed}`);
-  L.push(r.decision === null ? `Решение: ${r.decisionWhy}` : `Решение сейчас: ${r.decision.text}`);
-  L.push(`${r.stop.stop ? 'СТОП' : 'Дальше'}: ${r.stop.why}`);
+  L.push(tr(`Ценность информации по метрике «${r.metricLabel}» (${r.unit}), ${r.R} повторов на точку, сид ${r.seed}`, `Value of information for the metric "${r.metricLabel}" (${r.unit}), ${r.R} replications per point, seed ${r.seed}`));
+  L.push(r.decision === null ? tr(`Решение: ${r.decisionWhy}`, `Decision: ${r.decisionWhy}`) : tr(`Решение сейчас: ${r.decision.text}`, `Decision now: ${r.decision.text}`));
+  L.push(`${r.stop.stop ? tr('СТОП', 'STOP') : tr('Дальше', 'Go on')}: ${r.stop.why}`);
   // stop threshold with its source and rationale; whether it rests on a single assumption; cost of levers
   const th = r.stop.threshold;
-  if (th !== undefined) L.push(`Порог стопа: ${numWord(th.value)} ${th.unit} = ${numWord(th.pct)} % от среднего базы (${th.from === 'flag' ? 'флаг --min-effect' : `конфиг ${th.config}`}); обоснование: ${th.basis}`);
+  if (th !== undefined) L.push(tr(`Порог стопа: ${numWord(th.value)} ${th.unit} = ${numWord(th.pct)} % от среднего базы (${th.from === 'flag' ? 'флаг --min-effect' : `конфиг ${th.config}`}); обоснование: ${th.basis}`, `Stop threshold: ${numWord(th.value)} ${th.unit} = ${numWord(th.pct)} % of the base mean (${th.from === 'flag' ? 'flag --min-effect' : `config ${th.config}`}); basis: ${th.basis}`));
   if (r.single !== undefined && r.single !== null) L.push(r.single.text);
-  for (const c of r.leverCost ?? []) L.push(`Цена рычага ${c.label} (${numWord(c.perWeek)} в неделю): ${c.why}`);
-  if (r.measureFirst !== null) L.push(`Мерить первым: ${r.measureFirst}`);
+  for (const c of r.leverCost ?? []) L.push(tr(`Цена рычага ${c.label} (${numWord(c.perWeek)} в неделю): ${c.why}`, `Lever cost ${c.label} (${numWord(c.perWeek)} per week): ${c.why}`));
+  if (r.measureFirst !== null) L.push(tr(`Мерить первым: ${r.measureFirst}`, `Measure first: ${r.measureFirst}`));
   for (const x of r.items.filter((i) => i.switchShare > 0 || i.evppi > 0)) {
     const s = x.sample;
-    const nWord = s.n === null ? `объём — отказ: ${s.refused}` : s.n === 0 ? 'замер не нужен' : `≈${s.n} ${s.unit} (${s.formula})`;
+    const nWord = s.n === null ? tr(`объём — отказ: ${s.refused}`, `size refused: ${s.refused}`) : s.n === 0 ? tr('замер не нужен', 'no measurement needed') : `≈${s.n} ${s.unit} (${s.formula})`;
     L.push(`  ${x.path}: ${x.why}; ${nWord}`);
   }
   const quiet = r.items.filter((i) => i.switchShare === 0 && i.evppi === 0);
-  if (quiet.length > 0) L.push(`Выбор не меняют (${quiet.length}): ${quiet.slice(0, 6).map((x) => `${x.path} (размах ${numWord(x.spread)})`).join(', ')}${quiet.length > 6 ? ` и ещё ${quiet.length - 6}` : ''}`);
-  if (r.spreadOrder.length > 0) L.push(`Для сравнения — по размаху метрики первым было бы: ${r.spreadOrder.slice(0, 3).join(', ')} (размах ≠ ценность для решения)`);
-  if (r.joint !== null) L.push(`Все вилки сразу: ${r.joint.valid} наборов из ${r.joint.samples}, выбор другой в ${Math.round(r.joint.switchShare * 100)} %, EVPI ${numWord(r.joint.evpi)} ${r.unit}`);
-  if (r.items.some((x) => x.rangeBasis === 'default')) L.push(`⚠ у чисел без вилки вилка ±${Math.round(r.defaultRel * 100)} % — допущение, не знание; задайте свои вилки — ответ станет точнее`);
+  if (quiet.length > 0) L.push(tr(`Выбор не меняют (${quiet.length}): ${quiet.slice(0, 6).map((x) => `${x.path} (размах ${numWord(x.spread)})`).join(', ')}${quiet.length > 6 ? ` и ещё ${quiet.length - 6}` : ''}`, `Do not change the choice (${quiet.length}): ${quiet.slice(0, 6).map((x) => `${x.path} (spread ${numWord(x.spread)})`).join(', ')}${quiet.length > 6 ? ` and ${quiet.length - 6} more` : ''}`));
+  if (r.spreadOrder.length > 0) L.push(tr(`Для сравнения — по размаху метрики первым было бы: ${r.spreadOrder.slice(0, 3).join(', ')} (размах ≠ ценность для решения)`, `For comparison, by metric spread the first would be: ${r.spreadOrder.slice(0, 3).join(', ')} (spread ≠ value for the decision)`));
+  if (r.joint !== null) L.push(tr(`Все вилки сразу: ${r.joint.valid} наборов из ${r.joint.samples}, выбор другой в ${Math.round(r.joint.switchShare * 100)} %, EVPI ${numWord(r.joint.evpi)} ${r.unit}`, `All ranges at once: ${r.joint.valid} sets of ${r.joint.samples}, another choice in ${Math.round(r.joint.switchShare * 100)} %, EVPI ${numWord(r.joint.evpi)} ${r.unit}`));
+  if (r.items.some((x) => x.rangeBasis === 'default')) L.push(tr(`⚠ у чисел без вилки вилка ±${Math.round(r.defaultRel * 100)} % — допущение, не знание; задайте свои вилки — ответ станет точнее`, `⚠ numbers without a range get ±${Math.round(r.defaultRel * 100)} %: an assumption, not knowledge; set your own ranges for a more precise answer`));
   // range from an industry prior — the spread between businesses of the industry, not knowledge about this business
   const pri = r.items.filter((x) => x.rangeBasis === 'prior');
-  if (pri.length > 0) L.push(`ⓘ вилка из приора отрасли (${pri.map((x) => x.path).slice(0, 6).join(', ')}) — разброс между бизнесами отрасли, не замер этого бизнеса; замер её заменит${pri.some((x) => /СИНТЕТИКА/.test(x.why)) ? ' ⚠ СИНТЕТИКА — показ механизма, не знание об отрасли' : ''}`);
-  if (r.excluded.length > 0) L.push(`Вне счёта (${r.excluded.length}): ${r.excluded.slice(0, 6).map((e) => `${e.path} — ${e.why}`).join('; ')}${r.excluded.length > 6 ? `; и ещё ${r.excluded.length - 6}` : ''}`);
+  if (pri.length > 0) L.push(tr(`ⓘ вилка из приора отрасли (${pri.map((x) => x.path).slice(0, 6).join(', ')}) — разброс между бизнесами отрасли, не замер этого бизнеса; замер её заменит${pri.some((x) => /СИНТЕТИКА/.test(x.why)) ? ' ⚠ СИНТЕТИКА — показ механизма, не знание об отрасли' : ''}`, `ⓘ industry prior range (${pri.map((x) => x.path).slice(0, 6).join(', ')}): the spread between businesses of the industry, not a measurement of this business; a measurement replaces it${pri.some((x) => /СИНТЕТИКА|SYNTHETIC/.test(x.why)) ? ' ⚠ SYNTHETIC: shows the mechanism, not knowledge of the industry' : ''}`));
+  if (r.excluded.length > 0) L.push(tr(`Вне счёта (${r.excluded.length}): ${r.excluded.slice(0, 6).map((e) => `${e.path} — ${e.why}`).join('; ')}${r.excluded.length > 6 ? `; и ещё ${r.excluded.length - 6}` : ''}`, `Not counted (${r.excluded.length}): ${r.excluded.slice(0, 6).map((e) => `${e.path}: ${e.why}`).join('; ')}${r.excluded.length > 6 ? `; and ${r.excluded.length - 6} more` : ''}`));
   return L;
 }
 
