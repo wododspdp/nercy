@@ -2,7 +2,9 @@
 
 *Part of [the Nercy Method](README.md), step 4. Status: a decision procedure written by reasoning; not tested on a live process.*
 
-Step 3 ends with a sorted list: holes, asobi, workarounds. This document says what to do with each, and how to state the risk a role carries. Terms: [terms.md](terms.md).
+Step 3 ends with a sorted list: holes, asobi, workarounds, and the declared functions of performers that are switched off. This document says what to do with each, and how to state the risk a role carries. Terms: [terms.md](terms.md).
+
+**Which functions get a decision.** A function at "from words" (no case, no trace) gets none; it goes to the gaps with the question that would raise it. The others are decided in order of weight, highest first ([terms.md](terms.md#function)). A declared function of a performer that is switched off is decided by the same table as an asobi: nothing else carries it.
 
 ## Before the table: holes and workarounds
 
@@ -33,7 +35,9 @@ For each asobi, read the rows from the top. The first row whose sign holds gives
 | 4 | None of the above, and the carrier is still there (staying, or leaving with no successor yet) | **Keep the person** in the place, and look for a mod or a second carrier. If they are leaving: find a successor now and start a transfer while they are near | Raises the asobi-risk of the role until a second carrier or a mod exists. |
 | 5 | None of the above, the carrier is gone and no mod is possible | **Accept the loss knowingly** | Who decided, what is lost, recorded as a forecast of what will break. Kept from version 1; open for the author. |
 
-Every decision has an **owner** and an **outcome** by which it is checked, and goes into a forecast record in step 5. Without an owner or an outcome, the step is not ready.
+Every decision has an **owner**, an **outcome** by which it is checked, and a **breakage signal**: what shows that it broke, where, who sees it, how soon, without someone watching. It goes into a forecast record in step 5, with a judge who is not the author. Without an owner, an outcome or a breakage signal, the step is not ready.
+
+**Where the breakage signal comes from.** The outgoing check names who reads what the old performer wrote. If a reader would notice within days, name that reader as the signal. If nobody would notice, or only after a month, build the signal: a check that stops the work or raises an alarm when the field stays empty or the message does not come. Prefer a signal that acts on the world over one that needs attention (the same durable-to-fragile order as mods).
 
 ## Tie-break rules
 
@@ -45,7 +49,8 @@ When two signs hold at once:
 4. **Several asobi on one person, with different decisions.** Decide per asobi first. Decide the place of the person last, by what remains. If anything remains that rests on a human kuse, the person stays in that place; the rest of their work can move. The place is replaceable, not the person.
 5. **The asobi is generative.** A mod rarely gives back growth. Prefer keeping the person or a transfer, or build a separate path for the growth outside the flow of work (see "Where masters come from" in [README.md](README.md)).
 6. **The asobi is only "medium".** Decide, but write the forecast so that it can fail visibly, and set an early check date.
-7. **Price decides last**, only among the options that fit and can be checked.
+7. **High weight, low confirmation.** A function of high weight that rests on a case but no trace: decide, keep the old carrier or the old component in place until the trace is found or the forecast is checked, and put finding the trace first among the gaps.
+8. **Price decides last**, only among the options that fit and can be checked.
 
 ## Asobi-risk of a role
 
