@@ -50,7 +50,7 @@ ops view  <model.json | workspace-dir> [--port N] [--no-open]
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
 (`contract/output.schema.json`). Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable
 file, `3` result not written. The human-readable text is Russian by default; `--lang en` (or `NERCY_LANG=en`) gives English
-text for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate and draft so far (nested calls inherit it). Codes, fields and numbers do not depend on the language; read the JSON.
+text for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate, draft and intake so far (nested calls inherit it). Codes, fields and numbers do not depend on the language; read the JSON.
 
 ### `ops start`
 
@@ -85,6 +85,79 @@ print the URL). It shows the process map with each step coloured by evidence (me
 bottleneck and what sticks out, the source of a number on click, and a side panel with completeness and quests taken
 from `out/next.json` (run `ops next` first). It is read-only: the page reads the workspace through GET endpoints and
 never writes to it; it can open only text files inside the workspace.
+
+### `ops intake` — evidence of informal functions
+
+Most informal functions of employees are known only from interviews and work chats, not from documents. `ops intake`
+collects that evidence deterministically (no LLM); you, or a person, then name the functions from the package. Keep the
+inputs and outputs in the workspace (`data/`, `out/`): they hold the founder's people and messages.
+
+```
+ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out f]
+ops intake interviews <answers.csv> [--out evidence.json]
+ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
+                [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p]
+```
+
+**Roles file** (shared by `interview-script` and `chat`). JSON `{"roles": [{"role": "desk", "title": "Front desk",
+"people": [{"code": "A1", "chat": ["user101", "Ann Lee"]}, "A2"]}]}`, or CSV with columns `role` (required), `title`,
+`person_code`, `chat` (identifiers separated by `|`), one row per person. A code is letters, digits, `_ . -` without
+spaces, unique; `chat` lists the person's Telegram `from_id` and/or display name. Names live only in this file.
+
+**`interview-script`**: a short interview per role (questions `Q1`–`Q7`: what you do beyond the procedure; what breaks
+if you are away a week; who notices and how soon; where it shows in records; the last concrete case with a date; who
+else does it; how often and how long) and an empty answer form with columns
+`role,person_code,question_id,answer,case_date,evidence_ref` (one row per person × question). `result`: `questions[]`,
+`roles[]`, `formRows`, `markdown`, `form`; `--md` / `--form` write them as files.
+
+**`interviews`**: the filled form → claims. Level: `record` when `evidence_ref` is filled (several refs separated by
+`|`), else `case` when `case_date` is a real date (`YYYY-MM-DD` or `DD.MM.YYYY`), else `said`. A `said` claim has
+`decisionGrade: false` and a note: no decision is made on it (warning `E_INTAKE_SAID` with the count). Rows with an
+empty answer count as unanswered; a row without role / person_code / question_id, or with a name instead of a code, is
+skipped (`E_INTAKE_ROW`); an unreadable date is a warning (`E_INTAKE_DATE`) and the claim counts as undated.
+
+**`chat`**: a Telegram Desktop export of one chat (chat → Export chat history → JSON → `result.json`). Per participant:
+
+| Signal | `value` | Rule |
+|---|---|---|
+| `S_MESSAGES` | messages | every message with a sender (service messages are skipped) |
+| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
+| `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers excluded) |
+| `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges |
+| `S_HUB` | distinct people who reply to them, `share` | at least 2 different people reply to them and those replies are ≥ `--hub-share` (0.4) of all replies |
+| `S_COMMITMENT` / `S_ASSIGNMENT` / `S_MONEY` | matching messages | dictionaries (ru + en): an entry matches at a word start, case-insensitive; an entry without letters (`₽`, `$`) anywhere. `--dict` `{"commitment"?: [...], "assignment"?: [...], "money"?: [...]}` replaces the given lists |
+
+People are codes from `--roles`; participants not in it get `U1`, `U2`, … in order of their first message
+(`E_INTAKE_UNMAPPED`). No names, ids or message text reach the output. `--quotes` adds `quotes[]` (`{ref, text}`, at most
+80 characters) to the commitment / assignment / money signals: participant names are replaced by codes, `@handles` and
+runs of 9+ digits (phones, cards) masked; review them before passing them on.
+
+**Evidence document** (`--out`; without `--out` it is `result.evidence` of the envelope; the envelope always goes to
+stdout, its `result` has `summary`, `people`, `out`):
+
+```
+{ "kind": "ops-intake-evidence", "version": 1,
+  "source": {"type": "interviews" | "chat", "file": "<basename>"},
+  "params": {...},                          chat only: hours, days, maxRefs, hubShare, quotes, timeBase
+  "people": [{"code", "role" | null, "messages"?}],
+  "summary": {"items", "byLevel": {"said", "case", "record"}, "bySignal": {...}},
+  "items": [{
+    "id",            stable: "iv:<person>:<question>[#k]" | "ch:<person>:<signal>"
+    "source",        "interview" | "chat"
+    "signal",        "I_CLAIM" (interview) | "S_*" (chat, table above)
+    "role", "person", "question"?,
+    "statement",     interview: the answer as written; chat: the signal in words (language of --lang)
+    "level",         "said" | "case" | "record" (chat signals are "record")
+    "decisionGrade", false for "said"
+    "caseDate"?, "evidenceRef": [...],   chat: "msg:<id>", at most --max-refs (20), all counted in "refsTotal"
+    "value"?, "share"?, "partners"?: [{"person", "n"}], "quotes"?: [{"ref", "text"}], "note"?
+  }] }
+```
+
+Ids, codes, numbers and the order of items do not depend on the language; the same input gives the same file. Errors:
+unreadable file `E_READ` (exit 2); broken JSON `E_INTAKE_JSON`, not a single-chat export `E_INTAKE_SHAPE`, bad roles
+`E_INTAKE_ROLES`, bad form header `E_INTAKE_FORM`, bad dictionary `E_INTAKE_DICT` (invalid, exit 1); no messages or no
+answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written).
 
 ## MCP tools
 
