@@ -201,3 +201,40 @@ describe('ops draft reads the discover report in both languages', () => {
     for (const l of ['⚠ x', 'допущение: x', 'assumption: x', 'форма работы x', 'work shape x']) expect(isDiscoverDataLine(l)).toBe(false);
   });
 });
+
+describe('--lang en: ops discover', () => {
+  const FX = fileURLToPath(new URL('./__fixtures__/', import.meta.url));
+  /** a journal with Latin user data: the clinic export (4 weeks) in Latin letters → ops import */
+  const journal = async (dir: string): Promise<string> => {
+    const src = join(dir, 'visits.csv'); writeFileSync(src, latin(readFileSync(join(FX, 'draft', 'clinic-4w.synth.csv'), 'utf-8')));
+    const map = join(dir, 'visits.map.json'); writeFileSync(map, JSON.stringify(latinize(JSON.parse(readFileSync(join(FX, 'import', 'clinic-visits.map.json'), 'utf-8')))));
+    const j = join(dir, 'journal.csv');
+    expect((await run(['import', src, '--adapter', 'csv', '--map', map, '--out', j, '--report', join(dir, 'imp.json')])).code).toBe(0);
+    return j;
+  };
+
+  it('the report, the shape fit and the plot are English; the draft and every number are the same as in ru', async () => {
+    const dir = tmp();
+    const j = await journal(dir);
+    const go = (lang: string[], tag: string) => run(['discover', j, '--out', join(dir, `${tag}.json`), '--holdout', '0.25', '--fit-out', join(dir, `${tag}-fits.json`), '--plot', join(dir, `${tag}.svg`), ...lang]);
+    const en = await go(['--lang', 'en'], 'en');
+    const ru = await go([], 'ru');
+    expect(en.code).toBe(0);
+    expect(ru.code).toBe(0);
+    expect(cyrLines(en.err)).toEqual([]);
+    expect(cyrLines(ru.err).length).toBeGreaterThan(0);
+    const e = JSON.parse(en.out) as { status: string; warnings: Array<{ code: string; text: string }>; result: { report: string[] } };
+    const r = JSON.parse(ru.out) as typeof e;
+    expect(e.result.report.filter((l) => CYR.test(l))).toEqual([]);
+    expect(cyrLines(readFileSync(join(dir, 'en.svg'), 'utf-8'))).toEqual([]);
+    expect([e.status, e.warnings.map((w) => w.code), e.result.report.length]).toEqual([r.status, r.warnings.map((w) => w.code), r.result.report.length]);
+    // the draft scheme: the same numbers and structure; only the human text of the marks differs
+    const scheme = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf-8'), (k, v: unknown) => (k === 'source' || k === 'note' || k === 'label' ? '' : v)) as unknown;
+    expect(scheme('en.json')).toEqual(scheme('ru.json'));
+    const fits = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf-8'), (k, v: unknown) => (k === 'notes' || k === 'why' || k === 'skipped' || k === 'part' || k === 'refused' ? '' : v)) as unknown;
+    expect(fits('en-fits.json')).toEqual(fits('ru-fits.json'));
+    // ops draft sorts the English report the same way as the Russian one
+    const { isDiscoverDataLine } = await import('./ops-run.js');
+    expect(e.result.report.filter(isDiscoverDataLine).length).toBe(r.result.report.filter(isDiscoverDataLine).length);
+  });
+});

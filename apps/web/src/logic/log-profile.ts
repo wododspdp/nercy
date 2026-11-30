@@ -18,7 +18,10 @@
  *  - SEASON. The profile is the average over the log window; for a peak and an off-season the log is cut by dates
  *    and a profile is built for each window separately (scenes).
  */
-import type { RateProfile } from '@ops/core';
+import { tr, trp, type RateProfile, type TextPair } from '@ops/core';
+
+/** start of the warning about journal transitions missing from the scheme: discover leaves it out (its own line says so) */
+export const LOG_MISSING_ON_NET: TextPair = ['в журнале есть переходы, которых нет на схеме (не добавлены): ', 'the journal has transitions that are not in the scheme (not added): '];
 import type { LogRecord } from './import-log.js';
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import { setMark } from './param-marks.js';
@@ -71,7 +74,7 @@ export function windowExposure(window: { from: number; to: number }, c: WeekCloc
   const seen = new Set<string>();
   const a = absHour(window.from, c);
   const b = absHour(window.to, c);
-  if (b - a > MAX_WINDOW_H) throw new Error(`окно журнала ${((b - a) / 24).toFixed(0)} сут. — больше 5 лет; проверьте единицы времени (--unit)`);
+  if (b - a > MAX_WINDOW_H) throw new Error(tr(`окно журнала ${((b - a) / 24).toFixed(0)} сут. — больше 5 лет; проверьте единицы времени (--unit)`, `the journal window is ${((b - a) / 24).toFixed(0)} days, more than 5 years; check the time units (--unit)`));
   for (let x = a; x < b;) {
     const next = Math.floor(x) + 1;
     const bin = mod(Math.floor(x), WEEK_H);
@@ -118,7 +121,7 @@ export function arrivalProfile(
   const counts = new Array<number>(WEEK_H).fill(0);
   for (const s of starts) counts[Math.floor(hourOfWeek(s.t, c))]!++;
   const weeks = (window.to - window.from) / (WEEK_H * 3600);
-  if (weeks < 2) warnings.push(`журнал покрывает ${weeks.toFixed(1)} нед. — каждый час недели наблюдался ≤ 2 раз, профиль шумный; нужен журнал за 4+ недели (или проверьте единицы времени)`);
+  if (weeks < 2) warnings.push(tr(`журнал покрывает ${weeks.toFixed(1)} нед. — каждый час недели наблюдался ≤ 2 раз, профиль шумный; нужен журнал за 4+ недели (или проверьте единицы времени)`, `the journal covers ${weeks.toFixed(1)} weeks: each hour of the week was seen ≤ 2 times, the profile is noisy; a journal of 4+ weeks is needed (or check the time units)`));
   const perUnit = c.unitSec / 3600; // jobs per hour → per model unit
   const { hours } = windowExposure(window, c);
   // λ of an hour of week = arrivals / observed hours of that hour of week (with fractions at the window edges)
@@ -126,7 +129,7 @@ export function arrivalProfile(
   const hToUnit = 3600 / c.unitSec;
   const steps = rates.map((rate, bin) => ({ until: (bin + 1) * hToUnit, rate }));
   const mean = rates.reduce((a, b) => a + b, 0) / WEEK_H;
-  if (!(mean > 0)) warnings.push('в окне журнала нет ни одного прихода — профиль нулевой');
+  if (!(mean > 0)) warnings.push(tr('в окне журнала нет ни одного прихода — профиль нулевой', 'no arrivals in the journal window: the profile is zero'));
   return { profile: { kind: 'piecewise', steps, after: 'repeat' }, mean, cases: starts.length, weeks, warnings };
 }
 
@@ -266,12 +269,12 @@ export interface ApplyLogResult {
  * nodes, edges and people come from a human; the log supplies only numbers.
  */
 export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c: WeekClock): ApplyLogResult {
-  if (records.length === 0) throw new Error('журнал пуст — применять нечего (пустая выгрузка не затирает схему)');
+  if (records.length === 0) throw new Error(tr('журнал пуст — применять нечего (пустая выгрузка не затирает схему)', 'the journal is empty: nothing to apply (an empty export does not overwrite the scheme)'));
   const next: SandboxNet = structuredClone(net);
   const changes: string[] = [];
   const assumptions: string[] = [
-    'присутствие людей — по следам в журнале: «нет событий в этот час» засчитано как «не было», это оценка снизу',
-    `час недели — по ${c.iso ? `UTC${(c.tzOffsetH ?? 0) >= 0 ? '+' : ''}${c.tzOffsetH ?? 0}` : 'отсчёту от понедельника 00:00'}`,
+    tr('присутствие людей — по следам в журнале: «нет событий в этот час» засчитано как «не было», это оценка снизу', 'presence of people is from their traces in the journal: "no events this hour" counts as "absent", a lower bound'),
+    tr(`час недели — по ${c.iso ? `UTC${(c.tzOffsetH ?? 0) >= 0 ? '+' : ''}${c.tzOffsetH ?? 0}` : 'отсчёту от понедельника 00:00'}`, `hour of the week by ${c.iso ? `UTC${(c.tzOffsetH ?? 0) >= 0 ? '+' : ''}${c.tzOffsetH ?? 0}` : 'counting from Monday 00:00'}`),
   ];
   const warnings: string[] = [];
   const from = Math.min(...records.map((r) => r.arrival));
@@ -281,7 +284,7 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
   cause is units: hours read as seconds squeeze 4 weeks into 11 minutes, and the flow
   comes out thousands of times larger. A refusal with a hint, not a scheme with insane numbers. */
   if (to - from < 24 * 3600) {
-    throw new Error(`журнал покрывает ${((to - from) / 3600).toFixed(2)} ч — для ритма недели нужно хотя бы неделя; если время записано числами, проверьте единицы (--unit hour|min|sec|ms)`);
+    throw new Error(tr(`журнал покрывает ${((to - from) / 3600).toFixed(2)} ч — для ритма недели нужно хотя бы неделя; если время записано числами, проверьте единицы (--unit hour|min|sec|ms)`, `the journal covers ${((to - from) / 3600).toFixed(2)} h; the weekly rhythm needs at least a week; if time is written as numbers, check the units (--unit hour|min|sec|ms)`));
   }
   const starts = caseStarts(records);
 
@@ -291,12 +294,12 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
   const known = new Set((next.source.classes ?? []).map((x) => x.id));
   const logCls = [...new Set(starts.map((s) => s.cls).filter((x): x is string => x !== undefined))];
   if (logCls.length > 0 && known.size > 0) {
-    for (const k of logCls) if (!known.has(k)) warnings.push(`тип заявки «${k}» есть в журнале, но нет в схеме — его заявки не учтены в профилях классов`);
+    for (const k of logCls) if (!known.has(k)) warnings.push(tr(`тип заявки «${k}» есть в журнале, но нет в схеме — его заявки не учтены в профилях классов`, `item type "${k}" is in the journal but not in the scheme; its items are not counted in the class profiles`));
     next.source.classes = next.source.classes!.map((cl) => {
       const mine = starts.filter((s) => s.cls === cl.id);
       if (mine.length === 0) return cl;
       const p = arrivalProfile(mine, window, c);
-      changes.push(`класс «${cl.id}»: свой профиль прихода по 168 ч, в среднем ${p.mean.toFixed(3)}/ед. (${mine.length} заявок)`);
+      changes.push(tr(`класс «${cl.id}»: свой профиль прихода по 168 ч, в среднем ${p.mean.toFixed(3)}/ед. (${mine.length} заявок)`, `class "${cl.id}": its own arrival profile over 168 h, mean ${p.mean.toFixed(3)}/unit (${mine.length} items)`));
       return { ...cl, share: mine.length / starts.length, profile: p.profile };
     });
   } else {
@@ -309,10 +312,10 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
      */
     const old = next.params?.['source.lambda'];
     if (old?.lo !== undefined || old?.hi !== undefined) {
-      warnings.push(`вилка λ ${old.lo ?? '…'}–${old.hi ?? '…'} снята: она была о прежнем числе, λ теперь из журнала (${all.mean.toFixed(3)}/ед.) — задай вилку заново, если нужна`);
+      warnings.push(tr(`вилка λ ${old.lo ?? '…'}–${old.hi ?? '…'} снята: она была о прежнем числе, λ теперь из журнала (${all.mean.toFixed(3)}/ед.) — задай вилку заново, если нужна`, `the λ range ${old.lo ?? '…'}–${old.hi ?? '…'} is removed: it was about the old number, λ now comes from the journal (${all.mean.toFixed(3)}/unit); set the range again if needed`));
     }
-    Object.assign(next, setMark(next, 'source.lambda', { tag: 'measured', sources: [{ kind: 'log', note: `журнал: ${all.cases} заявок` }] }));
-    changes.push(`приход: профиль по 168 ч недели, в среднем ${all.mean.toFixed(3)}/ед. (${all.cases} заявок, ${all.weeks.toFixed(1)} нед.)`);
+    Object.assign(next, setMark(next, 'source.lambda', { tag: 'measured', sources: [{ kind: 'log', note: tr(`журнал: ${all.cases} заявок`, `journal: ${all.cases} items`) }] }));
+    changes.push(tr(`приход: профиль по 168 ч недели, в среднем ${all.mean.toFixed(3)}/ед. (${all.cases} заявок, ${all.weeks.toFixed(1)} нед.)`, `arrivals: a profile over the 168 h of the week, mean ${all.mean.toFixed(3)}/unit (${all.cases} items, ${all.weeks.toFixed(1)} weeks)`));
   }
 
   // 2. edge shares — only for edges that exist on the scheme, and only if a job can be traced
@@ -322,13 +325,13 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
   // without a job id the steps of one job cannot be linked — every row would look like
   // a "one-step job" exiting to SINK, and edge shares would become 100% "exit"
   if (!withId && nodesInLog > 1) {
-    warnings.push('в журнале нет номера заявки — шаги одной заявки не связать: доли переходов НЕ применены, а профиль прихода считает строки (шаги), а не заявки');
+    warnings.push(tr('в журнале нет номера заявки — шаги одной заявки не связать: доли переходов НЕ применены, а профиль прихода считает строки (шаги), а не заявки', 'the journal has no item number: the steps of one item cannot be linked; transition shares are NOT applied, and the arrival profile counts rows (steps), not items'));
   }
   for (const st of next.stations) {
     const sh = rs.shares[st.id];
     if (sh === undefined) continue;
     st.out = st.out.map((e) => ({ ...e, prob: sh[e.to] ?? 0 }));
-    changes.push(`«${st.id}»: доли выходов из журнала — ${st.out.map((e) => `${e.to} ${(e.prob * 100).toFixed(0)}%`).join(', ')}`);
+    changes.push(tr(`«${st.id}»: доли выходов из журнала — ${st.out.map((e) => `${e.to} ${(e.prob * 100).toFixed(0)}%`).join(', ')}`, `"${st.id}": exit shares from the journal: ${st.out.map((e) => `${e.to} ${(e.prob * 100).toFixed(0)}%`).join(', ')}`));
     if (rs.sharesByClass !== undefined && known.size > 0) {
       /* a class share is written only to edges OPEN to that class (`classes`)
       and is normalized over them — otherwise the scheme received a class share on an edge closed to it and rejected
@@ -338,23 +341,23 @@ export function applyLogToNet(net: SandboxNet, records: readonly LogRecord[], c:
         const open = st.out.filter((e) => e.classes === undefined || e.classes.includes(cl));
         const total = open.reduce((a, e) => a + (m[st.id]![e.to] ?? 0), 0);
         const closedUse = st.out.filter((e) => !open.includes(e) && (m[st.id]![e.to] ?? 0) > 0);
-        if (closedUse.length > 0) warnings.push(`«${st.id}»: в журнале класс «${cl}» шёл по ${closedUse.map((e) => `→${e.to}`).join(', ')}, а на схеме это ребро ему закрыто — эти переходы не учтены`);
+        if (closedUse.length > 0) warnings.push(tr(`«${st.id}»: в журнале класс «${cl}» шёл по ${closedUse.map((e) => `→${e.to}`).join(', ')}, а на схеме это ребро ему закрыто — эти переходы не учтены`, `"${st.id}": in the journal class "${cl}" went ${closedUse.map((e) => `→${e.to}`).join(', ')}, but this edge is closed to it in the scheme; these transitions are not counted`));
         if (!(total > 0)) continue;
         for (const e of open) (e.probByClass ??= {})[cl] = (m[st.id]![e.to] ?? 0) / total;
       }
     }
   }
   if (rs.missingOnNet.length > 0) {
-    warnings.push(`в журнале есть переходы, которых нет на схеме (не добавлены): ${rs.missingOnNet.slice(0, 5).map((m) => `${m.from}→${m.to} ×${m.n}`).join(', ')}${rs.missingOnNet.length > 5 ? '…' : ''}`);
+    warnings.push(`${trp(LOG_MISSING_ON_NET)}${rs.missingOnNet.slice(0, 5).map((m) => `${m.from}→${m.to} ×${m.n}`).join(', ')}${rs.missingOnNet.length > 5 ? '…' : ''}`);
   }
 
   // 3. people: a schedule by hour of week — only for those who exist on the scheme
   const pres = presenceFromLog(records, window, c);
   const people = new Set((next.resources ?? []).map((r) => r.id));
   for (const p of pres) {
-    if (!people.has(p.resource)) { warnings.push(`исполнитель «${p.resource}» есть в журнале, но не на схеме — его расписание не применено`); continue; }
+    if (!people.has(p.resource)) { warnings.push(tr(`исполнитель «${p.resource}» есть в журнале, но не на схеме — его расписание не применено`, `performer "${p.resource}" is in the journal but not in the scheme; their schedule is not applied`)); continue; }
     next.resources = next.resources!.map((r) => (r.id === p.resource ? { ...r, staffing: p.staffing } : r));
-    changes.push(`«${p.resource}»: расписание по журналу — активен ${p.activeHours} ч недели`);
+    changes.push(tr(`«${p.resource}»: расписание по журналу — активен ${p.activeHours} ч недели`, `"${p.resource}": schedule from the journal, active ${p.activeHours} h of the week`));
   }
   return { net: next, changes, assumptions, warnings, missingOnNet: rs.missingOnNet };
 }

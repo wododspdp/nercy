@@ -23,7 +23,7 @@
  * bit-identical). Someone "slow" on heavy jobs may turn out ordinary after adjustment — that is exactly what is checked. A type that
  * is essentially done by one person (≥ 95 % or the others have < 10 jobs) does not separate type from person: when the share of such jobs is > `MIX_CONFOUND_MAX` the adjustment is refused.
  */
-import { hashSeed, mulberry32 } from '@ops/core';
+import { hashSeed, mulberry32, tr } from '@ops/core';
 import type { LogRecord } from './import-log.js';
 import { splitTest, HET_MIN_GROUP, HET_ALPHA, HET_EFFECT, fmtP } from './heterogeneity.js';
 import { staffFromLog, MULTITASK_MIX_THRESHOLD } from './staff-from-log.js';
@@ -143,7 +143,7 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
     return best;
   };
   const extra = { ...(unlabeled > 0 ? { unlabeled } : {}) };
-  if (groups.size === 0) return { step, verdict: 'refused', why: 'у работ шага нет исполнителя (или нет «начала — конца»)', ...extra };
+  if (groups.size === 0) return { step, verdict: 'refused', why: tr('у работ шага нет исполнителя (или нет «начала — конца»)', 'the step works have no performer (or no "start to end")'), ...extra };
   const multitask = [...groups.keys()].filter((k) => multi.has(k)).sort().map((k) => ({ id: display(k), meanConcurrent: multi.get(k)! }));
   const mt = multitask.length > 0 ? { multitask } : {};
   const keys = [...groups.keys()].filter((k) => !multi.has(k)).sort();
@@ -152,9 +152,9 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
   const sm = small.length > 0 ? { small } : {};
   if (big.length < 2) {
     const why = big.length === 0
-      ? `ни у одного исполнителя (без многозадачных) нет ${HET_MIN_GROUP} работ с «началом — концом» — сравнивать не по чему`
-      : `исполнитель с ${HET_MIN_GROUP}+ работами один («${display(big[0]!)}») — сравнивать не с кем`;
-    return { step, verdict: 'refused', why: `${why}; общая форма шага`, ...sm, ...mt, ...extra };
+      ? tr(`ни у одного исполнителя (без многозадачных) нет ${HET_MIN_GROUP} работ с «началом — концом» — сравнивать не по чему`, `no performer (multitaskers aside) has ${HET_MIN_GROUP} works with "start to end": nothing to compare by`)
+      : tr(`исполнитель с ${HET_MIN_GROUP}+ работами один («${display(big[0]!)}») — сравнивать не с кем`, `only one performer has ${HET_MIN_GROUP}+ works ("${display(big[0]!)}"): nobody to compare with`);
+    return { step, verdict: 'refused', why: `${why}; ${tr('общая форма шага', 'one shape for the step')}`, ...sm, ...mt, ...extra };
   }
   const t = splitTest('исполнитель', big.flatMap((k) => groups.get(k)!.map((x) => ({ x, g: k }))));
   const xs = big.map((k) => groups.get(k)!);
@@ -169,7 +169,7 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
     return Math.sqrt(s2 / (g.length - 1)) / m;
   };
   if (!(base > 0) || means.some((m) => !(m > 0))) {
-    return { step, verdict: 'refused', why: 'среднее время работы у кого-то из людей 0 — скорость (среднее шага ÷ среднее человека) не определена', ...sm, ...mt, ...extra };
+    return { step, verdict: 'refused', why: tr('среднее время работы у кого-то из людей 0 — скорость (среднее шага ÷ среднее человека) не определена', 'someone has a mean work time of 0: the speed (step mean ÷ person mean) is undefined'), ...sm, ...mt, ...extra };
   }
   // bootstrap: people separately, the base from the same resamples
   const B = bootReps(N);
@@ -205,14 +205,16 @@ function stepPerformers(step: string, rs: readonly LogRecord[], unitSec: number,
   if (t.heterogeneous !== true) {
     return {
       step, verdict: 'indistinct',
-      why: `исполнители неразличимы: Краскел–Уоллис p = ${fmtP(t.p!)}, медианы различаются в ${t.effect!.toFixed(2)} раза `
+      why: tr(`исполнители неразличимы: Краскел–Уоллис p = ${fmtP(t.p!)}, медианы различаются в ${t.effect!.toFixed(2)} раза `
         + `(различимы — при p < ${HET_ALPHA} И ≥ ×${HET_EFFECT}) — скорость по людям не переносится, общая форма шага`,
+        `performers are indistinguishable: Kruskal–Wallis p = ${fmtP(t.p!)}, medians differ ${t.effect!.toFixed(2)} times `
+        + `(distinguishable at p < ${HET_ALPHA} AND ≥ ×${HET_EFFECT}); speed per person is not moved, one shape for the step`),
       ...common,
     };
   }
   return {
     step, verdict: 'distinct',
-    why: `исполнители различимы: Краскел–Уоллис p = ${fmtP(t.p!)}, медианы различаются в ${t.effect!.toFixed(2)} раза`,
+    why: tr(`исполнители различимы: Краскел–Уоллис p = ${fmtP(t.p!)}, медианы различаются в ${t.effect!.toFixed(2)} раза`, `performers are distinguishable: Kruskal–Wallis p = ${fmtP(t.p!)}, medians differ ${t.effect!.toFixed(2)} times`),
     ...common,
   };
 }
@@ -261,7 +263,7 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
   const named = new Set<string>();
   for (const c of cs) for (const k of c) if (k !== '') named.add(k);
   if (named.size < 2) return undefined;
-  const label = (k: string): string => (k === '' ? '(без типа)' : k);
+  const label = (k: string): string => (k === '' ? tr('(без типа)', '(no type)') : k);
   const all = new Set<string>();
   for (const c of cs) for (const k of c) all.add(k);
   const keys = [...all].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -300,12 +302,14 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
   }
   const confounded = conf / N;
   const head = { classes, confounded };
-  if (classes.some((c) => !(c.mean > 0))) return { verdict: 'refused', why: 'у какого-то типа заявок среднее время 0 — нормировать не на что', ...head };
+  if (classes.some((c) => !(c.mean > 0))) return { verdict: 'refused', why: tr('у какого-то типа заявок среднее время 0 — нормировать не на что', 'some item type has a mean time of 0: nothing to normalize by'), ...head };
   if (confounded > MIX_CONFOUND_MAX) {
     return {
       verdict: 'refused',
-      why: `${(confounded * 100).toFixed(0)}% работ шага — в типах, которые делает по сути один человек: тип от человека не отделить `
+      why: tr(`${(confounded * 100).toFixed(0)}% работ шага — в типах, которые делает по сути один человек: тип от человека не отделить `
         + '(поправка на состав заявок невозможна; сырая скорость может быть составом заявок)',
+        `${(confounded * 100).toFixed(0)}% of the step works are in types done by essentially one person: type cannot be separated from person `
+        + '(no adjustment for the item mix is possible; the raw speed may be the item mix)'),
       ...head,
     };
   }
@@ -320,7 +324,7 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
   if (comps.size > 1) {
     return {
       verdict: 'refused',
-      why: `люди распались на ${comps.size} группы, не делающие общих типов заявок (≥ ${HET_MIN_GROUP} работ общего типа): разница групп неотделима от разницы типов — поправка на состав невозможна`,
+      why: tr(`люди распались на ${comps.size} группы, не делающие общих типов заявок (≥ ${HET_MIN_GROUP} работ общего типа): разница групп неотделима от разницы типов — поправка на состав невозможна`, `people split into ${comps.size} groups that share no item types (≥ ${HET_MIN_GROUP} works of a common type): the group difference cannot be separated from the type difference; no mix adjustment is possible`),
       ...head,
     };
   }
@@ -346,42 +350,42 @@ function mixOf(step: string, ids: readonly string[], xs: readonly (readonly numb
     const th = fit.theta[p]!;
     return { id, speed: th > 0 ? 1 / th : Number.POSITIVE_INFINITY, lo: q(s, 0.025), hi: q(s, 0.975), load: load[p]! };
   });
-  if (t.p === undefined) return { verdict: 'refused', why: `после поправки сравнить нельзя: ${t.skipped ?? '—'}`, ...head, people };
-  const kw = `Краскел–Уоллис по времени, делённому на тяжесть типа: p = ${fmtP(t.p)}, медианы различаются в ${t.effect!.toFixed(2)} раза`;
+  if (t.p === undefined) return { verdict: 'refused', why: tr(`после поправки сравнить нельзя: ${t.skipped ?? '—'}`, `cannot compare after the adjustment: ${t.skipped ?? '—'}`), ...head, people };
+  const kw = tr(`Краскел–Уоллис по времени, делённому на тяжесть типа: p = ${fmtP(t.p)}, медианы различаются в ${t.effect!.toFixed(2)} раза`, `Kruskal–Wallis on time divided by the type weight: p = ${fmtP(t.p)}, medians differ ${t.effect!.toFixed(2)} times`);
   if (t.heterogeneous !== true) {
     return {
       verdict: 'indistinct',
-      why: `с поправкой на тип заявки исполнители неразличимы (${kw}) — разница сырой скорости объясняется составом заявок, а не человеком`,
+      why: tr(`с поправкой на тип заявки исполнители неразличимы (${kw}) — разница сырой скорости объясняется составом заявок, а не человеком`, `adjusted for item type, performers are indistinguishable (${kw}); the raw speed difference is explained by the item mix, not the person`),
       p: t.p, effect: t.effect!, ...head, people,
     };
   }
-  return { verdict: 'distinct', why: `с поправкой на тип заявки исполнители различимы (${kw})`, p: t.p, effect: t.effect!, ...head, people };
+  return { verdict: 'distinct', why: tr(`с поправкой на тип заявки исполнители различимы (${kw})`, `adjusted for item type, performers are distinguishable (${kw})`), p: t.p, effect: t.effect!, ...head, people };
 }
 
 /** The job-mix adjustment line (empty — no block). */
 export function mixLine(s: StepPerformers): string {
   const m = s.mix;
   if (m === undefined) return '';
-  if (m.verdict === 'refused') return `поправка на состав заявок «${s.step}»: не сделана — ${m.why}`;
-  const ppl = (m.people ?? []).map((p) => `${p.id} ×${r3(p.speed)} [${r3(p.lo)}; ${r3(p.hi)}] (тяжесть состава ×${r3(p.load)})`).join('; ');
-  return `поправка на состав заявок «${s.step}»: ${m.why}; ${ppl}`;
+  if (m.verdict === 'refused') return tr(`поправка на состав заявок «${s.step}»: не сделана — ${m.why}`, `item mix adjustment "${s.step}": not done: ${m.why}`);
+  const ppl = (m.people ?? []).map((p) => `${p.id} ×${r3(p.speed)} [${r3(p.lo)}; ${r3(p.hi)}] (${tr('тяжесть состава', 'mix weight')} ×${r3(p.load)})`).join('; ');
+  return tr(`поправка на состав заявок «${s.step}»: ${m.why}; ${ppl}`, `item mix adjustment "${s.step}": ${m.why}; ${ppl}`);
 }
 
 const r3 = (x: number): string => String(+x.toPrecision(3));
 
 /** Report line for a step (for the discover console and apply-fit warnings). */
 export function performersLine(s: StepPerformers): string {
-  if (s.verdict === 'refused') return `скорость по исполнителям «${s.step}»: не оценена — ${s.why}`;
-  const ppl = (s.people ?? []).map((p) => `${p.id} ×${r3(p.speed)} [${r3(p.lo)}; ${r3(p.hi)}] (n=${p.n}, доля ${(p.share * 100).toFixed(0)}%)`).join('; ');
+  if (s.verdict === 'refused') return tr(`скорость по исполнителям «${s.step}»: не оценена — ${s.why}`, `speed by performer "${s.step}": not estimated: ${s.why}`);
+  const ppl = (s.people ?? []).map((p) => `${p.id} ×${r3(p.speed)} [${r3(p.lo)}; ${r3(p.hi)}] (n=${p.n}, ${tr('доля', 'share')} ${(p.share * 100).toFixed(0)}%)`).join('; ');
   // with a job type, the mix adjustment decides (as does apply-fit --performers-mix adjust)
   const mv = s.mix !== undefined && s.mix.verdict !== 'refused' ? s.mix.verdict : undefined;
   const tail = mv === 'indistinct'
-    ? (s.verdict === 'distinct' ? ' — НЕ переносить: разница — состав заявок (apply-fit --performers этот шаг не тронет)' : '')
+    ? (s.verdict === 'distinct' ? tr(' — НЕ переносить: разница — состав заявок (apply-fit --performers этот шаг не тронет)', '; do NOT move: the difference is the item mix (apply-fit --performers will not touch this step)') : '')
     : mv === 'distinct'
-      ? ' — перенести в модель: ops apply-fit … --performers speed (перенесётся скорость С ПОПРАВКОЙ на тип заявки)'
+      ? tr(' — перенести в модель: ops apply-fit … --performers speed (перенесётся скорость С ПОПРАВКОЙ на тип заявки)', '; move into the model: ops apply-fit … --performers speed (the speed ADJUSTED for item type is moved)')
       : s.verdict === 'distinct'
-        ? ' — перенести в модель: ops apply-fit … --performers speed (скорость смешана с составом заявок у каждого; не рейтинг людей)'
+        ? tr(' — перенести в модель: ops apply-fit … --performers speed (скорость смешана с составом заявок у каждого; не рейтинг людей)', "; move into the model: ops apply-fit … --performers speed (the speed is mixed with each person's item mix; not a rating of people)")
         : '';
   const mx = mixLine(s); // job-mix adjustment line
-  return `скорость по исполнителям «${s.step}»: ${s.why}; ${ppl}${tail}${mx !== '' ? `; ${mx}` : ''}`;
+  return tr(`скорость по исполнителям «${s.step}»: ${s.why}; ${ppl}${tail}${mx !== '' ? `; ${mx}` : ''}`, `speed by performer "${s.step}": ${s.why}; ${ppl}${tail}${mx !== '' ? `; ${mx}` : ''}`);
 }

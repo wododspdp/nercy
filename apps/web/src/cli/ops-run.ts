@@ -20,7 +20,7 @@
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, startsWithPair, takeLang, tr, type TextPair, type AppointmentMetrics } from '@ops/core';
+import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, startsWithPair, takeLang, tr, trp, type TextPair, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
@@ -1144,8 +1144,10 @@ export const isDiscoverDataLine = (l: string): boolean => (['train', 'journal', 
 
 /** What was taken for the model numbers (log / discover). */
 export function trainLine(sp: LogSplit, iso: boolean, originSec: number): string {
-  return `числа — по ОБУЧАЮЩЕЙ части журнала: ${sp.trainCases} заявок, поступивших до ${cutLabel(sp, iso, originSec)}; `
-    + `последние ${(sp.holdout * 100).toFixed(0)}% окна (${sp.testCases} заявок) отложены для ops backtest --holdout ${sp.holdout}`;
+  return tr(`числа — по ОБУЧАЮЩЕЙ части журнала: ${sp.trainCases} заявок, поступивших до ${cutLabel(sp, iso, originSec)}; `
+    + `последние ${(sp.holdout * 100).toFixed(0)}% окна (${sp.testCases} заявок) отложены для ops backtest --holdout ${sp.holdout}`,
+    `numbers are from the TRAINING part of the journal: ${sp.trainCases} items that arrived before ${cutLabel(sp, iso, originSec)}; `
+    + `the last ${(sp.holdout * 100).toFixed(0)}% of the window (${sp.testCases} items) are held out for ops backtest --holdout ${sp.holdout}`);
 }
 
 /** What the check ran on (backtest). */
@@ -1178,9 +1180,12 @@ export function restoredCount(records: readonly LogRecord[]): RestoredCount | un
 }
 
 const RESTORED_WORD: Record<string, string> = { arrival: 'поступление', start: 'взято', end: 'завершено' };
+const RESTORED_WORD_EN: Record<string, string> = { arrival: 'arrival', start: 'taken', end: 'finished' };
 export function restoredLine(c: RestoredCount): string {
-  const steps = Object.entries(c.bySteps).map(([k, v]) => `«${k}» ${v.n} из ${v.of} (${v.fields.map((f) => RESTORED_WORD[f] ?? f).join(', ')})`).join('; ');
-  return `⚠ ${c.n} из ${c.of} визитов с восстановленными временами (плановые или вписанные задним числом, не замер) — черновик построен в том числе по ним, а калибровка (calibrate-journal) их исключает; по шагам: ${steps}`;
+  const W = getLang() === 'en' ? RESTORED_WORD_EN : RESTORED_WORD;
+  const steps = Object.entries(c.bySteps).map(([k, v]) => tr(`«${k}» ${v.n} из ${v.of}`, `"${k}" ${v.n} of ${v.of}`) + ` (${v.fields.map((f) => W[f] ?? f).join(', ')})`).join('; ');
+  return tr(`⚠ ${c.n} из ${c.of} визитов с восстановленными временами (плановые или вписанные задним числом, не замер) — черновик построен в том числе по ним, а калибровка (calibrate-journal) их исключает; по шагам: ${steps}`,
+    `⚠ ${c.n} of ${c.of} visits have restored times (planned or entered after the fact, not measured); the draft is built on them too, while calibration (calibrate-journal) excludes them; by step: ${steps}`);
 }
 
 /** presence of people from journal traces (as in ops log) — only if the journal has a performer */
@@ -1197,10 +1202,10 @@ function fitPresence(records: readonly LogRecord[], clock: { unitSec: number; is
 export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; netText?: string; report: string[]; fits?: { doc: FitsDoc; svg: string }; restored?: RestoredCount } {
   const report: string[] = [];
   let parsed;
-  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`] }; }
-  if (parsed.records.length === 0) return { code: 1, report: ['в журнале нет ни одной распознанной строки — черновик строить не из чего'] };
-  if (parsed.unrecognized.length > 0) report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
-  if (parsed.mapping.unmapped.length > 0) report.push(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`);
+  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `journal not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
+  if (parsed.records.length === 0) return { code: 1, report: [tr('в журнале нет ни одной распознанной строки — черновик строить не из чего', 'the journal has no recognized row: nothing to build a draft from')] };
+  if (parsed.unrecognized.length > 0) report.push(tr(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`, `⚠ rows not parsed: ${parsed.unrecognized.length} of ${parsed.totalRows}`));
+  if (parsed.mapping.unmapped.length > 0) report.push(tr(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`, `⚠ columns not recognized and not used: ${parsed.mapping.unmapped.map((u) => `"${u.title}"`).join(', ')}`));
   let records = parsed.records;
   let dSplit: LogSplit | undefined;
   if (a.holdout !== undefined) {
@@ -1216,18 +1221,24 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
     d = discoverNet(records, clock);
   } catch (e) { return { code: 1, report: [...report, `⛔ ${e instanceof Error ? e.message : String(e)}`] }; }
   const r = d.report;
-  report.push(`журнал${a.holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей, ${r.cases} заявок; вход — «${r.entries[0]!.node}»`);
+  report.push(tr(`журнал${a.holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей, ${r.cases} заявок; вход — «${r.entries[0]!.node}»`,
+    `journal${a.holdout !== undefined ? ' (training part)' : ''}: ${records.length} records, ${r.cases} items; entry: "${r.entries[0]!.node}"`));
   // restored times (planned, entered after the fact) are not measurements; the draft is built on them too — say so
   const restored = restoredCount(records);
   if (restored !== undefined) report.push(restoredLine(restored));
-  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
-  for (const e of r.edges) report.push(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`);
-  if (r.rare.length > 0) report.push(`⚠ редкие переходы не в схеме: ${r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ')}${r.rare.length > 6 ? '…' : ''}`);
+  for (const s of r.steps) {
+    const mean = Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—';
+    report.push(tr(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${mean} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`,
+      `step "${s.id}": ${s.visits} visits, ${s.between === true ? 'time between marks (waiting included, not pure work)' : 'work'} ${mean} h (cv ${s.serviceCv.toFixed(2)}), up to ${s.servers} at once`));
+  }
+  for (const e of r.edges) report.push(tr(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`, `edge ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} transitions)`));
+  const rare = r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ') + (r.rare.length > 6 ? '…' : '');
+  if (r.rare.length > 0) report.push(tr(`⚠ редкие переходы не в схеме: ${rare}`, `⚠ rare transitions not in the scheme: ${rare}`));
   for (const c of r.changes) report.push(`✓ ${c}`);
   for (const w of r.warnings) report.push(`⚠ ${w}`);
-  for (const x of r.assumptions) report.push(`допущение: ${x}`);
+  for (const x of r.assumptions) report.push(`${trp(DISCOVER_LINE.assumption)}${x}`);
   for (const e of r.errors) report.push(`⛔ ${e}`);
-  if (r.errors.length > 0) report.push('черновик записан, но не проходит проверку схемы — поправьте перечисленное');
+  if (r.errors.length > 0) report.push(tr('черновик записан, но не проходит проверку схемы — поправьте перечисленное', 'the draft is written but does not pass the scheme check: fix what is listed'));
   let fits: { doc: FitsDoc; svg: string } | undefined;
   if (a.fitOut !== undefined || a.plot !== undefined) {
     // the same records as for the draft (with --holdout — the training part only);
@@ -1238,11 +1249,12 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
     const arrival = arrivalTests(records, clock);
     const hasProfile = d.net.source.profile !== undefined || hasClassProfile(d.net);
     for (const t of arrival) { const l = arrivalLine(t, hasProfile); if (l !== undefined) report.push(l); }
-    report.push('допущение: в черновике среднее и cv времени работы, форма разброса не меняется; перенести подобранную форму в схему — ops apply-fit <черновик.json> --fits <формы.json> --out <модель.json>');
-    const part = a.holdout !== undefined ? `обучающая часть журнала (последние ${(a.holdout * 100).toFixed(0)}% отложены)` : 'весь журнал';
+    report.push(trp(DISCOVER_LINE.assumption) + tr('в черновике среднее и cv времени работы, форма разброса не меняется; перенести подобранную форму в схему — ops apply-fit <черновик.json> --fits <формы.json> --out <модель.json>',
+      'the draft has the mean and cv of work time, the spread shape is not changed; to move the fitted shape into the scheme: ops apply-fit <draft.json> --fits <shapes.json> --out <model.json>'));
+    const part = a.holdout !== undefined ? tr(`обучающая часть журнала (последние ${(a.holdout * 100).toFixed(0)}% отложены)`, `training part of the journal (the last ${(a.holdout * 100).toFixed(0)}% held out)`) : tr('весь журнал', 'the whole journal');
     fits = {
       doc: { meta: { tool: 'ops discover --fit-out', engine: ENGINE_VERSION, file: basename(a.net), part, ...(a.holdout !== undefined ? { holdout: a.holdout } : {}), unit: 'ч', criterion: 'AIC; KS α = 0.05 — проверка «не отвергается»' }, steps: sf.rows, arrival, ...fitPresence(records, clock) },
-      svg: fitsSvg(sf.fits, `Время работы по шагам: журнал против подобранной формы — ${part}`),
+      svg: fitsSvg(sf.fits, tr(`Время работы по шагам: журнал против подобранной формы — ${part}`, `Work time by step: journal vs the fitted shape, ${part}`)),
     };
   }
   // the split goes into the network; backtest on it checks only the late part
@@ -1275,12 +1287,14 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   if (c !== 0) return c;
   // the shape fit (--fit-out / --plot) must also be written in envelope mode
   try {
-    if (r.fits !== undefined && a.fitOut !== undefined) { writeAtomic(a.fitOut, toJson(r.fits.doc as never)); log(`ops: подбор формы → ${a.fitOut}`); }
-    if (r.fits !== undefined && a.plot !== undefined) { writeAtomic(a.plot, r.fits.svg); log(`ops: график «журнал против формы» → ${a.plot}`); }
-  } catch (e) { log(`ops: подбор формы не записан: ${e instanceof Error ? e.message : String(e)}`); return 3; }
+    if (r.fits !== undefined && a.fitOut !== undefined) { writeAtomic(a.fitOut, toJson(r.fits.doc as never)); log(tr(`ops: подбор формы → ${a.fitOut}`, `ops: shape fit → ${a.fitOut}`)); }
+    if (r.fits !== undefined && a.plot !== undefined) { writeAtomic(a.plot, r.fits.svg); log(tr(`ops: график «журнал против формы» → ${a.plot}`, `ops: plot "journal vs shape" → ${a.plot}`)); }
+  } catch (e) { log(tr(`ops: подбор формы не записан: ${e instanceof Error ? e.message : String(e)}`, `ops: the shape fit is not written: ${e instanceof Error ? e.message : String(e)}`)); return 3; }
   log(a.holdout !== undefined
-    ? `ops: черновик схемы → ${a.out} (проверьте и поправьте; затем ops backtest --holdout ${a.holdout} на том же журнале — сверка на отложенной части)`
-    : `ops: черновик схемы → ${a.out} (проверьте и поправьте; черновик построен по ВСЕМУ журналу — сверка на нём же ничего не докажет: ops discover --holdout, затем ops backtest --holdout)`);
+    ? tr(`ops: черновик схемы → ${a.out} (проверьте и поправьте; затем ops backtest --holdout ${a.holdout} на том же журнале — сверка на отложенной части)`,
+      `ops: scheme draft → ${a.out} (check and fix it; then ops backtest --holdout ${a.holdout} on the same journal checks the held-out part)`)
+    : tr(`ops: черновик схемы → ${a.out} (проверьте и поправьте; черновик построен по ВСЕМУ журналу — сверка на нём же ничего не докажет: ops discover --holdout, затем ops backtest --holdout)`,
+      `ops: scheme draft → ${a.out} (check and fix it; the draft is built on the WHOLE journal, a check on the same journal proves nothing: ops discover --holdout, then ops backtest --holdout)`));
   return r.code;
 }
 

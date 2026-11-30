@@ -16,7 +16,15 @@
  * changes the conclusion.
  */
 import type { LogRecord } from './import-log.js';
-import { gammaP, fitShapes, SHAPE_LABEL } from './fit-dist.js';
+import { gammaP, fitShapes, SHAPE_LABEL, shapeWord } from './fit-dist.js';
+import { getLang, tr } from '@ops/core';
+
+const BY_WORD_EN: Record<string, string> = { 'тип заявки': 'item type', 'исполнитель': 'performer', 'часы суток': 'hour of day', 'дни недели': 'day of week', 'типы по часам': 'types by hour' };
+/** a split code (`by`, stored in files) in the CLI language */
+export const byWord = (by: string): string => (getLang() === 'en' ? BY_WORD_EN[by] ?? by : by);
+const WD_EN: Record<string, string> = { пн: 'Mon', вт: 'Tue', ср: 'Wed', чт: 'Thu', пт: 'Fri', сб: 'Sat', вс: 'Sun' };
+/** a bin label (stored: "9–10 ч", "пн") in the CLI language */
+const binWord = (b: string): string => (getLang() === 'en' ? WD_EN[b] ?? b.replace(/ ч$/, ' h') : b);
 import { caseStarts, hourOfWeek, windowExposure, type WeekClock } from './log-profile.js';
 
 /** significance threshold (three tests per step — hence stricter than 0.05) */
@@ -102,11 +110,11 @@ export function splitTest(by: SplitTest['by'], labelled: ReadonlyArray<{ x: numb
     if (g === undefined) { unlabeled++; continue; }
     (m.get(g) ?? m.set(g, []).get(g)!).push(x);
   }
-  if (m.size === 0) return { by, skipped: `в журнале нет колонки «${by}»` };
+  if (m.size === 0) return { by, skipped: tr(`в журнале нет колонки «${by}»`, `the journal has no "${byWord(by)}" column`) };
   const big = [...m.entries()].filter(([, xs]) => xs.length >= HET_MIN_GROUP).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const small = [...m.entries()].filter(([, xs]) => xs.length < HET_MIN_GROUP).map(([g]) => g).sort();
   if (big.length < 2) {
-    return { by, skipped: big.length === 0 ? `ни в одной группе нет ${HET_MIN_GROUP} наблюдений` : `одна группа с ${HET_MIN_GROUP}+ наблюдениями — сравнивать не с чем`, ...(small.length > 0 ? { small } : {}) };
+    return { by, skipped: big.length === 0 ? tr(`ни в одной группе нет ${HET_MIN_GROUP} наблюдений`, `no group has ${HET_MIN_GROUP} observations`) : tr(`одна группа с ${HET_MIN_GROUP}+ наблюдениями — сравнивать не с чем`, `one group with ${HET_MIN_GROUP}+ observations: nothing to compare with`), ...(small.length > 0 ? { small } : {}) };
   }
   const kw = kruskalWallis(big.map(([, xs]) => xs));
   const groups = big.map(([g, xs]) => groupStat(g, xs));
@@ -136,7 +144,7 @@ export function serviceSplits(rs: readonly LogRecord[], unitSec: number, clock?:
     splitTest('тип заявки', xs.map(({ r, x }) => ({ x, g: r.cls }))),
     splitTest('исполнитель', xs.map(({ r, x }) => ({ x, g: r.resource }))),
     clock === undefined
-      ? { by: 'часы суток', skipped: 'часы суток не известны (нет часов журнала)' }
+      ? { by: 'часы суток', skipped: tr('часы суток не известны (нет часов журнала)', 'the hours of day are unknown (no journal clock)') }
       : splitTest('часы суток', xs.map(({ r, x }) => ({ x, g: dayBlock(r.start!, clock) }))),
   ];
 }
@@ -144,14 +152,16 @@ export function serviceSplits(rs: readonly LogRecord[], unitSec: number, clock?:
 /** Report line for a split (heterogeneous ones only — a homogeneous split is silent in the console but stays in the file). */
 export function splitLine(step: string, s: SplitTest): string | undefined {
   if (s.heterogeneous !== true) return undefined;
-  const gs = s.groups!.map((g) => `${g.group} ${+g.median.toPrecision(3)} ч (n=${g.n}${g.shape !== undefined ? `, ${g.shape}` : ''})`).join('; ');
+  const gs = s.groups!.map((g) => `${binWord(g.group)} ${+g.median.toPrecision(3)} ${tr('ч', 'h')} (n=${g.n}${g.shape !== undefined ? `, ${shapeWord(g.shape)}` : ''})`).join('; ');
   const hint = s.by === 'тип заявки'
-    ? 'задайте время по типу (classes[].serviceMean / serviceCv)'
+    ? tr('задайте время по типу (classes[].serviceMean / serviceCv)', 'set the time per type (classes[].serviceMean / serviceCv)')
     : s.by === 'исполнитель'
-      ? 'разная скорость людей: пул с людьми разной скорости или отдельные шаги'
-      : 'время зависит от часа: проверьте смены/усталость; одна форма на шаг усредняет пик и тишину';
-  return `⚠ шаг «${step}»: время работы различается по ${s.by === 'тип заявки' ? 'типам заявок' : s.by === 'исполнитель' ? 'исполнителям' : 'часам суток'} `
-    + `(Краскел–Уоллис p = ${fmtP(s.p!)}, медианы различаются в ${s.effect!.toFixed(2)} раза: ${gs}) — одна форма на шаг смешивает группы; ${hint}`;
+      ? tr('разная скорость людей: пул с людьми разной скорости или отдельные шаги', 'people differ in speed: a pool of people with different speeds, or separate steps')
+      : tr('время зависит от часа: проверьте смены/усталость; одна форма на шаг усредняет пик и тишину', 'the time depends on the hour: check shifts / fatigue; one shape per step averages the peak and the quiet');
+  return tr(`⚠ шаг «${step}»: время работы различается по ${s.by === 'тип заявки' ? 'типам заявок' : s.by === 'исполнитель' ? 'исполнителям' : 'часам суток'} `
+    + `(Краскел–Уоллис p = ${fmtP(s.p!)}, медианы различаются в ${s.effect!.toFixed(2)} раза: ${gs}) — одна форма на шаг смешивает группы; ${hint}`,
+    `⚠ step "${step}": work time differs by ${s.by === 'тип заявки' ? 'item type' : s.by === 'исполнитель' ? 'performer' : 'hour of day'} `
+    + `(Kruskal–Wallis p = ${fmtP(s.p!)}, medians differ ${s.effect!.toFixed(2)} times: ${gs}); one shape per step mixes the groups; ${hint}`);
 }
 
 export const fmtP = (p: number): string => (p < 1e-6 ? '< 1e-6' : p < 0.001 ? p.toExponential(1) : p.toFixed(3));
@@ -193,7 +203,7 @@ function chi2Gof(counts: number[], expo: number[], labels: string[], by: Arrival
   const idx = expo.map((e, i) => (e > 0 ? i : -1)).filter((i) => i >= 0);
   const N = idx.reduce((a, i) => a + counts[i]!, 0);
   const E = idx.reduce((a, i) => a + expo[i]!, 0);
-  if (idx.length < 2 || N === 0) return { by, skipped: 'окно журнала не покрывает двух корзин' };
+  if (idx.length < 2 || N === 0) return { by, skipped: tr('окно журнала не покрывает двух корзин', 'the journal window does not cover two bins') };
   const rates = idx.map((i) => ({ bin: labels[i]!, n: counts[i]!, perHour: counts[i]! / expo[i]! }));
   /*
    * χ² is wrong when the expected count in a cell is < 5 (one or two jobs give a huge contribution). Adjacent bins
@@ -201,7 +211,7 @@ function chi2Gof(counts: number[], expo: number[], labels: string[], by: Arrival
    * cells means "too little data" and no verdict. With plentiful data nothing is merged and the numbers are unchanged.
    */
   const pools = poolCells(idx.map((i) => ({ n: counts[i]!, x: expo[i]!, e: (N * expo[i]!) / E })));
-  if (pools.length < 2) return { by, skipped: `мало данных: заявок ${N} — ожидание в корзине < 5 даже после объединения соседних; вердикта нет`, rates };
+  if (pools.length < 2) return { by, skipped: tr(`мало данных: заявок ${N} — ожидание в корзине < 5 даже после объединения соседних; вердикта нет`, `too little data: ${N} items; the expected count per bin is < 5 even after merging neighbours; no verdict`), rates };
   let chi2 = 0;
   for (const c of pools) chi2 += (c.n - c.e) ** 2 / c.e;
   const df = pools.length - 1;
@@ -268,7 +278,7 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
   out.push(chi2Gof(hc, he, hc.map((_, i) => `${i}–${i + 1} ч`), 'часы суток'));
   // days of the week — only with ≥ 2 weeks (otherwise each weekday is observed once and is confounded with the trend)
   const weeks = (to - from) / (168 * 3600);
-  if (weeks < 2) out.push({ by: 'дни недели', skipped: `окно ${weeks.toFixed(1)} нед. — нужно ≥ 2, чтобы день недели не путался с разовым днём` });
+  if (weeks < 2) out.push({ by: 'дни недели', skipped: tr(`окно ${weeks.toFixed(1)} нед. — нужно ≥ 2, чтобы день недели не путался с разовым днём`, `a window of ${weeks.toFixed(1)} weeks; ≥ 2 are needed so that a weekday is not confused with a one-off day`) });
   else {
     const dc = new Array<number>(7).fill(0);
     const de = new Array<number>(7).fill(0);
@@ -278,7 +288,7 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
   }
   // class shares by day block: χ² independence test
   const cls = [...new Set(starts.map((s) => s.cls).filter((c): c is string => c !== undefined))].sort();
-  if (cls.length < 2) out.push({ by: 'типы по часам', skipped: cls.length === 0 ? 'в журнале нет типа заявки' : 'тип заявки один' });
+  if (cls.length < 2) out.push({ by: 'типы по часам', skipped: cls.length === 0 ? tr('в журнале нет типа заявки', 'the journal has no item type') : tr('тип заявки один', 'only one item type') });
   else {
     const tab = cls.map(() => new Array<number>(DAY_BLOCKS.length).fill(0));
     for (const s of starts) {
@@ -289,10 +299,10 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
     }
     const colSum0 = DAY_BLOCKS.map((_, j) => tab.reduce((a, row) => a + row[j]!, 0));
     const cols0 = colSum0.map((s, j) => (s > 0 ? j : -1)).filter((j) => j >= 0);
-    if (cols0.length < 2) out.push({ by: 'типы по часам', skipped: 'приходы лишь в одном блоке суток' });
+    if (cols0.length < 2) out.push({ by: 'типы по часам', skipped: tr('приходы лишь в одном блоке суток', 'arrivals in only one block of the day') });
     else {
       const t2 = poolContingency(tab.map((row) => cols0.map((j) => row[j]!)));
-      if (t2 === null) out.push({ by: 'типы по часам', skipped: `мало данных: ожидание в ячейках «тип × блок суток» < ${CHI2_MIN_EXPECTED} даже после объединения редких типов и соседних блоков; вердикта нет` });
+      if (t2 === null) out.push({ by: 'типы по часам', skipped: tr(`мало данных: ожидание в ячейках «тип × блок суток» < ${CHI2_MIN_EXPECTED} даже после объединения редких типов и соседних блоков; вердикта нет`, `too little data: the expected count in "type × block of day" cells is < ${CHI2_MIN_EXPECTED} even after merging rare types and neighbouring blocks; no verdict`) });
       else {
         const { cells, rowSum, colSum, N } = t2;
         let chi2 = 0;
@@ -320,12 +330,15 @@ export function arrivalTests(records: readonly LogRecord[], clock: WeekClock): A
 export function arrivalLine(t: ArrivalTest, hasProfile: boolean): string | undefined {
   if (t.heterogeneous !== true) return undefined;
   if (t.by === 'типы по часам') {
-    return `⚠ доли типов заявок меняются по часам суток (χ² p = ${fmtP(t.p!)}, доля типа в блоке отличается от средней до ${t.effect!.toFixed(2)} раза) — одна доля типа на весь день смешивает утро и вечер`;
+    return tr(`⚠ доли типов заявок меняются по часам суток (χ² p = ${fmtP(t.p!)}, доля типа в блоке отличается от средней до ${t.effect!.toFixed(2)} раза) — одна доля типа на весь день смешивает утро и вечер`, `⚠ the shares of item types change by hour of day (χ² p = ${fmtP(t.p!)}, a type share in a block differs from the mean up to ${t.effect!.toFixed(2)} times); one type share for the whole day mixes morning and evening`);
   }
   const r = t.rates!.filter((x) => x.n > 0);
   const top = r.reduce((a, b) => (b.perHour > a.perHour ? b : a));
   const low = r.reduce((a, b) => (b.perHour < a.perHour ? b : a));
-  return `⚠ приход неоднороден по ${t.by === 'часы суток' ? 'часам суток' : 'дням недели'} (χ² p = ${fmtP(t.p!)}; `
+  return tr(`⚠ приход неоднороден по ${t.by === 'часы суток' ? 'часам суток' : 'дням недели'} (χ² p = ${fmtP(t.p!)}; `
     + `пик ${top.bin} ${+top.perHour.toPrecision(3)}/ч, минимум ${low.bin} ${+low.perHour.toPrecision(3)}/ч) — `
-    + (hasProfile ? 'в черновике это несёт профиль по часам недели' : 'нужен профиль по часам (одна λ на сутки усредняет пик и тишину)');
+    + (hasProfile ? 'в черновике это несёт профиль по часам недели' : 'нужен профиль по часам (одна λ на сутки усредняет пик и тишину)'),
+    `⚠ arrivals are uneven by ${t.by === 'часы суток' ? 'hour of day' : 'day of week'} (χ² p = ${fmtP(t.p!)}; `
+    + `peak ${binWord(top.bin)} ${+top.perHour.toPrecision(3)}/h, low ${binWord(low.bin)} ${+low.perHour.toPrecision(3)}/h); `
+    + (hasProfile ? 'in the draft an hour-of-week profile carries this' : 'an hourly profile is needed (one λ per day averages the peak and the quiet)'));
 }
