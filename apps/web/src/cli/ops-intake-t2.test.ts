@@ -64,6 +64,45 @@ describe('T2 item 9: @-mentions (S_MENTIONS)', () => {
   });
 });
 
+describe('T2 item 3: "addressed" and "answers others" as two measures; the expert node', () => {
+  const q = (who: string, text: string, reply?: number, extra: Record<string, unknown> = {}): Record<string, unknown> => msg(who, text, { ...(reply !== undefined ? { reply_to_message_id: reply } : {}), ...extra });
+  it('hub_expert: one person answers three askers → S_EXPERT and S_ANSWERS_OTHERS; nobody is an S_HUB', () => {
+    const d = opsIntakeChat(chat([q('1', 'вопрос 1'), q('2', 'вопрос 2'), q('3', 'вопрос 3'), q('9', 'ответ', 100), q('9', 'ответ', 101), q('9', 'ответ', 102)]), 'result.json', { quotes: false }).evidenceDoc!;
+    expect(d.items.some((i) => i.signal === 'S_HUB')).toBe(false);
+    expect(item(d, 'ch:U4:S_ANSWERS_OTHERS')).toMatchObject({ value: 3, share: 1, distinct: 3, repliesTotal: 3, rank: 1 });
+    expect(item(d, 'ch:U4:S_EXPERT')).toMatchObject({ value: 3, sent: 3, share: 1, repliesTotal: 3, rank: 1, by: ['share', 'top'], partners: [{ person: 'U1', n: 1 }, { person: 'U2', n: 1 }, { person: 'U3', n: 1 }] });
+    expect(item(d, 'ch:U4:S_EXPERT').statement).toContain('3 из 3');
+    expect(d.items.filter((i) => i.signal === 'S_EXPERT').map((i) => i.person)).toEqual(['U4']);
+    expect(item(d, 'ch:U1:S_ADDRESSED')).toMatchObject({ value: 1, received: 1, mentioned: 0, distinct: 1, share: 0.333 });
+  });
+
+  it('hub_asker: the one who asks is "addressed" (old S_HUB kept as is), but not an expert; mentions count towards "addressed"', () => {
+    const d = opsIntakeChat(chat([q('1', 'а это как?'), q('2', 'так', 100), q('3', 'или так', 100), q('1', 'а это?'), q('2', 'вот', 103),
+      q('4', 'сообщение', undefined, { text_entities: [{ type: 'mention_name', text: 'B', user_id: 2 }] })]), 'result.json', { quotes: false }).evidenceDoc!;
+    expect(item(d, 'ch:U1:S_HUB')).toMatchObject({ value: 2, received: 3, repliesTotal: 3, share: 1, rank: 1 });
+    expect(d.items.some((i) => i.signal === 'S_EXPERT')).toBe(false); // U2 and U3 answer one person only
+    expect(item(d, 'ch:U1:S_ADDRESSED')).toMatchObject({ value: 3, received: 3, mentioned: 0, distinct: 2, share: 0.75, rank: 1 });
+    expect(item(d, 'ch:U2:S_ADDRESSED')).toMatchObject({ value: 1, received: 0, mentioned: 1, distinct: 1, share: 0.25, rank: 2 });
+    expect(item(d, 'ch:U2:S_ANSWERS_OTHERS')).toMatchObject({ value: 2, distinct: 1, share: 0.667, rank: 1 });
+    expect(item(d, 'ch:U3:S_ANSWERS_OTHERS')).toMatchObject({ value: 1, distinct: 1, share: 0.333, rank: 2 });
+  });
+
+  it('expert = top by replies to others among those who answer ≥ 2 different people; --hub-top and the share threshold apply', () => {
+    // E1 answers 3 people ×1, E2 answers 2 people ×2 each (4 replies), N answers one person 5 times
+    const ms = [q('a', 'a'), q('b', 'b'), q('c', 'c')]; // 100, 101, 102
+    ms.push(q('e1', 'x', 100), q('e1', 'x', 101), q('e1', 'x', 102));
+    ms.push(q('e2', 'x', 100), q('e2', 'x', 100), q('e2', 'x', 101), q('e2', 'x', 101));
+    for (let i = 0; i < 5; i++) ms.push(q('n', 'x', 102));
+    const d = opsIntakeChat(chat(ms), 'result.json', { quotes: false, hubTop: '1' }).evidenceDoc!;
+    // codes: a U1, b U2, c U3, e1 U4, e2 U5, n U6; 12 replies; threshold max(0.4, 2/6) = 0.4
+    expect(d.items.filter((i) => i.signal === 'S_EXPERT').map((i) => [i.person, i.rank, i.by])).toEqual([['U5', 1, ['top']]]);
+    expect(item(d, 'ch:U6:S_ANSWERS_OTHERS')).toMatchObject({ value: 5, rank: 1 }); // most replies, one addressee: not an expert
+    const d2 = opsIntakeChat(chat(ms), 'result.json', { quotes: false }).evidenceDoc!;
+    expect(d2.items.filter((i) => i.signal === 'S_EXPERT').map((i) => [i.person, i.rank])).toEqual([['U4', 2], ['U5', 1]]);
+    expect(opsIntakeChat(chat(ms), 'result.json', { quotes: false, hubTop: '0' }).evidenceDoc!.items.some((i) => i.signal === 'S_EXPERT')).toBe(false);
+  });
+});
+
 describe('T2 bug 2: --tags does not change other signals', () => {
   it('a hashtag post is never a commitment or an assignment, with or without --tags; --tags filters S_TAGGED_POSTS only', () => {
     const c = chat([msg('1', '#мойка нужно помыть машину 12, сделаю'), msg('2', '#выдача машина 14'), msg('1', 'нужно проверить машину 3')]);

@@ -157,7 +157,8 @@ export type EvidenceLevel = 'said' | 'case' | 'record';
 export type SignalCode =
   | 'I_CLAIM'
   | 'S_MESSAGES' | 'S_OFF_HOURS' | 'S_PHOTOS' | 'S_FILES' | 'S_REPLIES_TO' | 'S_REPLIED_BY' | 'S_HUB'
-  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY' | 'S_TAGGED_POSTS' | 'S_TOPICS' | 'S_MENTIONS';
+  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY' | 'S_TAGGED_POSTS' | 'S_TOPICS' | 'S_MENTIONS'
+  | 'S_ADDRESSED' | 'S_ANSWERS_OTHERS' | 'S_EXPERT';
 
 export interface EvidenceItem {
   /** stable id: `iv:<person>:<question>[#k]` / `ch:<person>:<signal>` */
@@ -189,6 +190,10 @@ export interface EvidenceItem {
   repliesTotal?: number;
   rank?: number;
   by?: Array<'share' | 'top'>;
+  /** S_ADDRESSED / S_ANSWERS_OTHERS: distinct people (who address them / whom they answer); S_ADDRESSED: @-mentions received; S_EXPERT: replies sent to others */
+  distinct?: number;
+  mentioned?: number;
+  sent?: number;
   /** S_TAGGED_POSTS: top hashtags and posts per ISO week */
   tags?: Array<{ tag: string; n: number }>;
   weeks?: Array<{ week: string; n: number }>;
@@ -633,6 +638,13 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   const hubThreshold = inReplies.size > 0 ? Math.max(o.hubShare, 2 / inReplies.size) : o.hubShare;
   const rankOf = (a: Acc): number => 1 + people.filter((x) => x.in.length > a.in.length).length;
   const topicOrder = (parsed.topics ?? []).map((t) => t.id);
+  const mentionedOf = (a: Acc): number => [...a.mentionedBy.values()].reduce((s, x) => s + x, 0);
+  const addressedOf = (a: Acc): number => a.in.length + mentionedOf(a);
+  const sentOf = (a: Acc): number => a.out.length;
+  const addressTotal = replies + mentions;
+  /** place by a measure: 1 + people with strictly more (ties share a place) */
+  const rankBy = (f: (a: Acc) => number, a: Acc): number => 1 + people.filter((x) => f(x) > f(a)).length;
+  const experts = people.filter((x) => x.outTo.size >= 2);
   for (const a of people) {
     const base = { source: 'chat' as const, role: a.role, person: a.code, level: 'record' as const, decisionGrade: true };
     const n = a.msgs.length;
@@ -650,6 +662,31 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     const by: Array<'share' | 'top'> = [...(inShare >= hubThreshold ? ['share' as const] : []), ...(a.in.length > 0 && rank <= hubTop ? ['top' as const] : [])];
     if (a.inFrom.size >= 2 && by.length > 0) {
       push('S_HUB', tr(`узел: ему отвечают ${a.inFrom.size} человек(а), ${Math.round(inShare * 100)} % всех ответов (${a.in.length} из ${replies}), место ${rank} по полученным ответам`, `hub: ${a.inFrom.size} people reply to them, ${Math.round(inShare * 100)} % of all replies (${a.in.length} of ${replies}), place ${rank} by replies received`), { value: a.inFrom.size, share: r3(inShare), received: a.in.length, repliesTotal: replies, rank, by, partners: partners(a.inFrom), ...refs(a.in) });
+    }
+    // two measures of a node (T2): "addressed" — replies received + @-mentions received; "answers others" — replies sent
+    // to other people's messages. S_HUB above stays as it was (replies received only).
+    const addressed = a.in.length + mentionedOf(a);
+    if (addressed > 0) {
+      const from = new Set([...a.inFrom.keys(), ...a.mentionedBy.keys()]);
+      const sh = addressTotal > 0 ? addressed / addressTotal : 0;
+      push('S_ADDRESSED', tr(`к нему обращаются: ${addressed} из ${addressTotal} (${Math.round(sh * 100)} %): ответов ${a.in.length}, упоминаний ${mentionedOf(a)}, от ${from.size} человек(а); место ${rankBy(addressedOf, a)}`, `addressed: ${addressed} of ${addressTotal} (${Math.round(sh * 100)} %): ${a.in.length} replies, ${mentionedOf(a)} mentions, from ${from.size} people; place ${rankBy(addressedOf, a)}`),
+        { value: addressed, share: r3(sh), received: a.in.length, mentioned: mentionedOf(a), distinct: from.size, rank: rankBy(addressedOf, a), ...refs([...new Set([...a.in, ...a.mentioned])].sort((x, y) => Number(x) - Number(y) || cmp(x, y))) });
+    }
+    if (a.out.length > 0) {
+      const sh = replies > 0 ? a.out.length / replies : 0;
+      push('S_ANSWERS_OTHERS', tr(`отвечает другим: ${a.out.length} из ${replies} ответов (${Math.round(sh * 100)} %), ${a.outTo.size} человек(ам); место ${rankBy(sentOf, a)}`, `answers others: ${a.out.length} of ${replies} replies (${Math.round(sh * 100)} %), to ${a.outTo.size} people; place ${rankBy(sentOf, a)}`),
+        { value: a.out.length, share: r3(sh), distinct: a.outTo.size, repliesTotal: replies, rank: rankBy(sentOf, a), partners: partners(a.outTo), ...refs(a.out) });
+    }
+    // expert node: answers at least two different people, and is in the top-k by replies sent among such people OR
+    // those replies are ≥ the hub threshold share of all replies
+    if (a.outTo.size >= 2) {
+      const sh = replies > 0 ? a.out.length / replies : 0;
+      const er = 1 + experts.filter((x) => x.out.length > a.out.length).length;
+      const eby: Array<'share' | 'top'> = [...(sh >= hubThreshold ? ['share' as const] : []), ...(er <= hubTop ? ['top' as const] : [])];
+      if (eby.length > 0) {
+        push('S_EXPERT', tr(`узел-эксперт: отвечает ${a.outTo.size} человек(ам), ${Math.round(sh * 100)} % всех ответов (${a.out.length} из ${replies}), место ${er} по ответам другим`, `expert node: answers ${a.outTo.size} people, ${Math.round(sh * 100)} % of all replies (${a.out.length} of ${replies}), place ${er} by replies to others`),
+          { value: a.outTo.size, sent: a.out.length, share: r3(sh), repliesTotal: replies, rank: er, by: eby, partners: partners(a.outTo), ...refs(a.out) });
+      }
     }
     if (a.topicN.size > 0) {
       const ts = [...a.topicN.entries()].map(([id, n]) => ({ id, n })).sort((x, y) => topicOrder.indexOf(x.id) - topicOrder.indexOf(y.id));
