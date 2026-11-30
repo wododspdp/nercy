@@ -28,6 +28,16 @@ export function parseLang(v: string | undefined): Lang | null {
 /** The string of the current language. */
 export function tr(ru: string, en: string): string { return current === 'en' ? en : ru; }
 
+/**
+ * A text pair `[ru, en]` for text that other code recognizes (a line prefix another command filters by): the producer
+ * writes `trp(P)`, the reader checks `startsWithPair(line, P)` — the same in both languages, from one definition.
+ */
+export type TextPair = readonly [ru: string, en: string];
+export function trp(p: TextPair): string { return tr(p[0], p[1]); }
+export function startsWithPair(s: string, p: TextPair): boolean { return s.startsWith(p[0]) || s.startsWith(p[1]); }
+/** the line without the pair prefix it starts with (or unchanged) */
+export function stripPair(s: string, p: TextPair): string { return s.startsWith(p[0]) ? s.slice(p[0].length) : s.startsWith(p[1]) ? s.slice(p[1].length) : s; }
+
 /** Locale for `toLocaleString` of numbers in human text (the number itself is the same). */
 export function numLocale(): 'ru-RU' | 'en-US' { return current === 'en' ? 'en-US' : 'ru-RU'; }
 

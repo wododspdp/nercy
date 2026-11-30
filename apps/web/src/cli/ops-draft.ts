@@ -28,7 +28,8 @@ import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from 'node:
 import { basename, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
-import { opsMain, writeAtomic, toJson, restoredCount, type RestoredCount } from './ops-run.js';
+import { opsMain, writeAtomic, toJson, restoredCount, DISCOVER_LINE, isDiscoverDataLine, type RestoredCount } from './ops-run.js';
+import { startsWithPair, stripPair } from '@ops/core';
 import { ADAPTERS as IMPORT_ADAPTERS, discoverTz } from './ops-import.js';
 import { parseLog } from '../logic/import-log.js';
 import { importSandbox, type SandboxNet } from '../logic/sandbox.js';
@@ -393,14 +394,14 @@ export async function draftRun(a: DraftArgs, say: (s: string) => void = () => {}
   const rd = rdDoc?.result as (ReadinessLike & { assumptions?: Array<{ text: string; kind: string }>; counts?: Record<string, number> }) | undefined;
   const fromData = [
     ...(imp !== undefined ? [`журнал событий из выгрузки: ${imp.events?.written ?? '—'} событий, ${imp.cases ?? '—'} заявок${imp.period !== undefined ? `, ${imp.period.from} … ${imp.period.to}` : ''}`] : []),
-    ...dLines.filter((l) => /^(числа — по|журнал|шаг «|связь |✓ )/.test(l)).map((l) => l.replace(/^✓ /, '')),
+    ...dLines.filter(isDiscoverDataLine).map((l) => stripPair(l, DISCOVER_LINE.change)),
     ...fitRows.filter((r) => r.status === 'applied').map((r) => `форма времени работы «${r.step}» — ${r.to}: ${r.why}`),
     ...(rd?.params ?? []).filter((p) => p.tag === 'measured').map((p) => `${p.path} = ${p.value ?? '—'} — замер (журнал)`),
   ];
   const assumptions = [
     ...(tzNote !== undefined ? [`час недели: ${tzNote}`] : []),
     ...(imp?.assumptions ?? []),
-    ...dLines.filter((l) => l.startsWith('допущение: ')).map((l) => l.slice('допущение: '.length)),
+    ...dLines.filter((l) => startsWithPair(l, DISCOVER_LINE.assumption)).map((l) => stripPair(l, DISCOVER_LINE.assumption)),
     ...(rd?.assumptions ?? []).map((x) => x.text),
   ];
   const bt = btDoc?.result as (BacktestLike & { verdict?: string; summary?: string; notes?: string[] }) | undefined;

@@ -20,7 +20,7 @@
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, takeLang, tr, type AppointmentMetrics } from '@ops/core';
+import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, startsWithPair, takeLang, tr, type TextPair, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
@@ -1126,6 +1126,21 @@ export async function opsScenesRun(setText: string, templateText: string, a: Ops
 export interface FitsDoc { meta: Record<string, unknown>; steps: StepFitRow[]; /** arrival evenness (hours of day / days of week / types by hour) */ arrival: ArrivalTest[]; /** presence of journal people by hour of week (steps in hours) — for apply-fit --to-pool */ presence?: PresenceResult[] }
 
 /* ── hold-out sample — report lines ─────────────────────────────────── */
+
+/**
+ * Prefixes of the discover report lines that `ops draft` sorts into "from data" and "assumptions" (the envelope
+ * carries the report as text lines only). Producer and reader use these pairs, so the sorting works in both languages.
+ */
+export const DISCOVER_LINE = {
+  train: ['числа — по', 'numbers are from'],
+  journal: ['журнал', 'journal'],
+  step: ['шаг «', 'step "'],
+  edge: ['связь ', 'edge '],
+  change: ['✓ ', '✓ '],
+  assumption: ['допущение: ', 'assumption: '],
+} as const satisfies Record<string, TextPair>;
+/** a discover report line that states what came from the data (the draft report's "from data") */
+export const isDiscoverDataLine = (l: string): boolean => (['train', 'journal', 'step', 'edge', 'change'] as const).some((k) => startsWithPair(l, DISCOVER_LINE[k]));
 
 /** What was taken for the model numbers (log / discover). */
 export function trainLine(sp: LogSplit, iso: boolean, originSec: number): string {

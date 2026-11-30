@@ -193,3 +193,11 @@ describe('--lang en: ops import', () => {
     expect(cyrLines(b.out + b.err)).toEqual([]);
   });
 });
+
+describe('ops draft reads the discover report in both languages', () => {
+  it('the "from data" and "assumption" lines are recognized by the pair prefixes', async () => {
+    const { DISCOVER_LINE, isDiscoverDataLine } = await import('./ops-run.js');
+    for (const k of ['train', 'journal', 'step', 'edge', 'change'] as const) for (const p of DISCOVER_LINE[k]) expect(isDiscoverDataLine(`${p}x`)).toBe(true);
+    for (const l of ['⚠ x', 'допущение: x', 'assumption: x', 'форма работы x', 'work shape x']) expect(isDiscoverDataLine(l)).toBe(false);
+  });
+});

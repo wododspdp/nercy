@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_LANG, getLang, numLocale, parseLang, setLang, takeLang, tr } from './i18n.js';
+import { DEFAULT_LANG, getLang, numLocale, parseLang, setLang, takeLang, tr, trp, startsWithPair, stripPair } from './i18n.js';
 
 afterEach(() => setLang(DEFAULT_LANG));
 
@@ -43,5 +43,17 @@ describe('i18n: language choice', () => {
     setLang('en');
     expect(tr('да', 'yes')).toBe('yes');
     expect(numLocale()).toBe('en-US');
+  });
+});
+
+describe('text pairs: a prefix written in one language is recognized in both', () => {
+  const P = ['допущение: ', 'assumption: '] as const;
+  it('trp writes the current language; startsWithPair / stripPair read either', () => {
+    expect(trp(P)).toBe('допущение: ');
+    setLang('en');
+    expect(trp(P)).toBe('assumption: ');
+    for (const l of ['допущение: x', 'assumption: x']) { expect(startsWithPair(l, P)).toBe(true); expect(stripPair(l, P)).toBe('x'); }
+    expect(startsWithPair('other', P)).toBe(false);
+    expect(stripPair('other', P)).toBe('other');
   });
 });
