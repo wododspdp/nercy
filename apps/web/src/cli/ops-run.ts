@@ -119,6 +119,8 @@ export const OPS_USAGE =
   + '       ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--max n] [--md задание.md] [--form бланк.csv|json] [--out f]  |  ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк> [--net-out f] [--date ГГГГ-ММ-ДД]   (U3-П6: вопросы для поля исполнителю — без модели и чисел; ответы обратно в модель с источником и интервалом)\n'
   + '       ops start <каталог> [--title «…»] [--json]   (рабочая папка основателя: nercy.json, model.json — заготовка, sources.md, journal.md, data/, out/; существующую не перезаписывает)\n'
   + '       ops next <model.json | рабочая-папка> [--json] [--log <журнал.csv>] [--voi] [--exception класс] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]   (где мы: полнота 0–100 по частям, что торчит, чего не хватает, что пока нельзя утверждать, 1–3 следующих задания; docs/agent/next.md)\n'
+  + '       ops control pack <каталог> --out <пакет> [--deny слово,…] [--deny-mode skip|refuse] [--hints <словарь>] [--json]  |  ops control seal <файл>… [--registry <f.jsonl>] [--at ISO] [--json]\n'
+  + '       ops control score --case <case.json> [--out f|-] [--json]  |  ops control verdict --case <case.json> [--out f|-] [--json]   (контрольные кейсы: слепой пакет с проверкой намёков и MANIFEST.sha256, печать хэшей, счёт полосок и вердикт «работает / не работает / нельзя сказать» по правилам документа; без LLM)\n'
   + '       ops sweep … = ops run … --sweep;  ops check-history … = ops backtest …\n'
   + '       ops --help | ops --version\n'
   + 'коды выхода: 0 — готово, 1 — вход отклонён (ошибки модели/линтера), 2 — аргументы, 3 — не записан результат';
@@ -999,6 +1001,8 @@ async function opsMainBody(
   // founder's-agent loop: create a workspace / the "where are we" report (docs/agent/INTERFACE.md)
   if (argv[0] === 'start') return (await import('./ops-start.js')).opsStartMain(argv, log, stdout);
   if (argv[0] === 'next') return (await import('./ops-next.js')).opsNextMain(argv, log, stdout);
+  // control cases: blind package, seals, strip scoring and verdict (ops-control.ts, control-score.ts)
+  if (argv[0] === 'control') return (await import('./ops-control.js')).opsControlMain(argv, log, stdout);
   if (argv[0] === 'sweep') argv = ['run', ...argv.slice(1).filter((x) => x !== '--sweep'), '--sweep'];
   else if (argv[0] === 'check-history') argv = ['backtest', ...argv.slice(1)];
   // inventory and project modules — own argument parsing and input (not a network), same envelope

@@ -83,6 +83,7 @@
             "ops priors apply",
             "ops twin",
             "ops ask",
+            "ops control", "ops control pack", "ops control seal", "ops control score", "ops control verdict",
             "ops"
           ]
         },
