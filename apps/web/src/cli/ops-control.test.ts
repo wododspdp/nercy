@@ -135,6 +135,24 @@ describe('ops control: счёт полосок', () => {
     expect(v.why.join(' ')).toMatch(/Б1 пройдена, но преимущества у инструмента нет/);
   });
 
+  it('повтор: инструмент↔инструмент должен быть сильнее КАЖДОЙ пары инструмент↔премортем (как Б5: 0,69 против 0,71 и 0,59)', () => {
+    const p = (id: string) => f(id, 'outside_pending', id);
+    const c: ControlCase = {
+      kind: 'nercy-control-case', v: 1, case: 'B',
+      runs: [
+        { id: 'ta', kind: 'tool', findings: [p('A'), p('B'), p('C'), p('D')] },
+        { id: 'tb', kind: 'tool_repeat', findings: [p('A'), p('B'), p('C'), p('E')] },
+        { id: 'pm', kind: 'premortem', findings: [p('A'), p('B'), p('C'), p('D'), p('F')] },
+      ],
+    };
+    const r = scoreCase(c).strips['repeat'] as { status: string; minToolTool: number; maxToolPremortem: number };
+    // ta↔tb 3/5 = 0,6; ta↔pm 4/5 = 0,8; tb↔pm 3/6 = 0,5 — одна пара сильнее, значит не пройдена
+    expect([r.minToolTool, r.maxToolPremortem]).toEqual([0.6, 0.8]);
+    expect(r.status).toBe('fail');
+    c.runs[2]!.findings = [p('A'), p('F'), p('G')];
+    expect(scoreCase(c).strips['repeat']!.status).toBe('pass');
+  });
+
   it('кейс Б: не работает, если Б1 не пройдена или в Б2 оппонент не хуже', () => {
     const base: ControlCase = { kind: 'nercy-control-case', v: 1, case: 'B', runs: [{ id: 'ta', kind: 'tool', hidden: 0 }, { id: 'pm', kind: 'premortem', hidden: 1 }] };
     expect(verdictOf(scoreCase(base)).verdict).toBe('not_works');
