@@ -83,6 +83,12 @@
             "ops priors apply",
             "ops twin",
             "ops ask",
+            "ops judge",
+            "ops judge add",
+            "ops judge resolve",
+            "ops judge verify",
+            "ops judge score",
+            "ops judge anchor",
             "ops"
           ]
         },

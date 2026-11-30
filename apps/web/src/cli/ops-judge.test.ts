@@ -9,6 +9,8 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { opsJudgeMain } from './ops-judge.js';
 import { opsMain } from './ops-run.js';
 import { GENESIS_HASH, brier, judgeScore, pyDumps, pyFloatRepr, pyParse, verifyJudgeChain } from './judge-registry.js';
@@ -179,6 +181,16 @@ describe('ops judge: цепочка, отказы, исходы', () => {
     expect(await opsMain(['judge', 'verify', reg, '--lang', 'en'], (s) => log.push(s), (s) => out.push(s))).toBe(0);
     expect(log.join('\n')).toContain('chain intact, 1 records');
     expect((JSON.parse(out.join('')) as Doc).result).toMatchObject({ ok: true, records: 1, head: { hash: head } });
+  });
+
+  it('конверты всех подкоманд (ok, отказ, ошибка аргументов) проходят contract/output.schema.json', async () => {
+    const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
+    const check = ajv.compile(JSON.parse(readFileSync(fileURLToPath(new URL('../../../../contract/output.schema.json', import.meta.url)), 'utf8')) as object);
+    const docs = [
+      (await add('J1', '0.8', ['--opponent', 'premortem=0.6'])).doc, (await add('J1', '0.8')).doc, (await resolve('J1', 'yes')).doc,
+      (await run(['verify', reg])).doc, (await run(['score', reg])).doc, (await run(['anchor', reg])).doc, (await run(['oops'])).doc,
+    ];
+    for (const d of docs) expect(check(d), JSON.stringify(check.errors)).toBe(true);
   });
 
   it('аргументы: срок в прошлом — отказ, неверная вероятность и подкоманда — exit 2', async () => {

@@ -14,7 +14,7 @@ A placement worked if these move the right way against the forecast. Each metric
 | **Recovery time after a key person's absence** | Time from the start of an absence until the step's error rate and waiting time are back to their usual level | The log, with presence data (rota, leave calendar). Needs reliable presence records; otherwise "no data" |
 | **Flow and time through the process** | Throughput per period; mean and spread of time from entry to exit | `ops run` / `ops explain` on the model; the log via `ops import` |
 | **Silent input repairs by the agent** | Count per week of items where the agent fixed an input instead of returning it | The exception flow of step 2 (every silent repair is a record); planned counter in the tool. Until it exists, a sample check by hand |
-| **Share of forecasts that came true** | Forecasts checked "came true" divided by all checked; "cannot say" reported separately | The forecast registry (`ops forecast check`) |
+| **Share of forecasts that came true** | Forecasts checked "came true" divided by all checked; "cannot say" reported separately | The forecast registry (`ops forecast check`); for judgments, `ops judge score` |
 
 A metric without a baseline is a gap, not a zero.
 
@@ -52,6 +52,7 @@ Plus a **quarterly review**: once a quarter, go through every role sheet in scop
 - Every decision per asobi, and every negative outcome, is recorded as a forecast ([templates/forecast-record.md](templates/forecast-record.md)) in the registry, before the change.
 - Each forecast names its metric, source, baseline, expected value, comparable period, the condition under which it fails, and a check date **2–4 weeks** after the change.
 - At the check date, the forecast is checked against the facts. "Cannot say" is reported as such, not dropped.
+- A forecast that is a judgment rather than a model output (a person's or an agent's probability on a yes/no event) goes into the judgment registry with `ops judge add`: the event, its deadline, the probability, the minimum number of observations, and a judge who is not the author. Failure is the negation of the event, with no zone in between. Competing estimates of the same event (the ordinary task mapping, a premortem, the owner) are recorded with it as opponents. The judge records the outcome with `ops judge resolve`; `ops judge score` compares author and opponents by the Brier score on the same events; `ops judge anchor` gives the hash to store outside the registry ([INTERFACE.md](../agent/INTERFACE.md#ops-judge)).
 
 ### 2. Inter-rater test
 
