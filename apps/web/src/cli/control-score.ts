@@ -290,7 +290,11 @@ export function scorePlant(c: ControlCase): Strip {
     status = plant === 'absent' ? nStatus : combine([plant, nStatus]);
     reason += tr(`; отрицательный прогноз: ${n === 'held' ? 'не сломалось' : n === 'broke' ? 'сломалось' : 'окно не закрыто'}`,
       `; negative forecast: ${n === 'held' ? 'held' : n === 'broke' ? 'broke' : 'window not closed'}`);
-  } else if (c.case === 'B') reason += tr('; отрицательный прогноз не оценивался (окно Б3)', '; negative forecast not assessed (Б3 window)');
+  } else if (c.case === 'B') {
+    // the document's Б4 needs the negative forecast to hold; not assessed yet — "cannot say", never a pass
+    status = plant === 'fail' ? 'fail' : plant === 'absent' ? 'absent' : 'not_computable';
+    reason += tr('; отрицательный прогноз не оценивался (окно Б3) — Б4 не закрыта', '; negative forecast not assessed (Б3 window): Б4 not closed');
+  }
   return { strip, status, runs: per, ...(c.case === 'B' ? { negativeForecast: c.negativeForecast ?? null } : {}), reason };
 }
 
@@ -318,17 +322,26 @@ export function scoreRepeat(c: ControlCase, t: Thresholds): Strip {
   return { strip, status, pairs, minToolTool: minTT, maxToolPremortem: maxTP, reason };
 }
 
-interface EventRow { id: string; text?: string; outcome: boolean | null; resolved: boolean; underMin: boolean; hits: string[]; misses: string[] }
+interface EventRow { id: string; text?: string; outcome: boolean | null; resolved: boolean; underMin: boolean; hits: string[]; misses: string[]; unmanifested?: string[] }
 const named = (v: number | boolean, thr: number): boolean => (typeof v === 'boolean' ? v : v >= thr);
 const prob = (v: number | boolean): number => (typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
+/**
+ * Case A (А1, a binary event): a hit is a forecast that matched the outcome either way. Case B (Б2, incidents and
+ * risks): a hit is only an incident that happened (`outcome: true`) on a risk the run NAMED; a named risk that did not
+ * happen is neither a hit nor a miss (the document: «непроявившийся риск ложным не считается») and is listed apart.
+ */
 export function eventRows(c: ControlCase, t: Thresholds): EventRow[] {
   return (c.events ?? []).map((e) => {
     const underMin = e.minObs !== undefined && (e.obs ?? 0) < e.minObs;
     const resolved = e.outcome !== null && !underMin;
-    const hits: string[] = []; const misses: string[] = [];
-    if (resolved) for (const [rid, v] of Object.entries(e.forecasts)) (named(v, t.hitProbability) === e.outcome ? hits : misses).push(rid);
-    return { id: e.id, ...(e.text !== undefined ? { text: e.text } : {}), outcome: e.outcome, resolved, underMin, hits: hits.sort(), misses: misses.sort() };
+    const hits: string[] = []; const misses: string[] = []; const unmanifested: string[] = [];
+    if (resolved) for (const [rid, v] of Object.entries(e.forecasts)) {
+      const nm = named(v, t.hitProbability);
+      if (c.case === 'B') { if (e.outcome === true) (nm ? hits : misses).push(rid); else if (nm) unmanifested.push(rid); }
+      else (nm === e.outcome ? hits : misses).push(rid);
+    }
+    return { id: e.id, ...(e.text !== undefined ? { text: e.text } : {}), outcome: e.outcome, resolved, underMin, hits: hits.sort(), misses: misses.sort(), ...(c.case === 'B' ? { unmanifested: unmanifested.sort() } : {}) };
   });
 }
 
@@ -346,22 +359,31 @@ export function scoreEvents(c: ControlCase, t: Thresholds): Strip & { onlyTool?:
     return xs.length === 0 ? null : xs.reduce((s, x) => s + x, 0) / xs.length;
   };
   const named0 = (rid: string): boolean => (c.events ?? []).some((e) => e.forecasts[rid] !== undefined);
-  const perRun = c.runs.filter((r) => named0(r.id)).map((r) => ({ run: r.id, kind: r.kind, hits: hitsOf(r.id), brier: brier(r.id) }));
+  const unmanifestedOf = (rid: string): number => resolved.filter((r) => (r.unmanifested ?? []).includes(rid)).length;
+  const perRun = c.runs.filter((r) => named0(r.id)).map((r) => ({ run: r.id, kind: r.kind, hits: hitsOf(r.id), brier: brier(r.id), ...(c.case === 'B' ? { unmanifested: unmanifestedOf(r.id) } : {}) }));
   const onlyTool = resolved.filter((r) => r.hits.some((h) => isTool(kindOf.get(h)!)) && !r.hits.some((h) => !isTool(kindOf.get(h)!)));
   const toolRuns = perRun.filter((p) => isTool(p.kind));
   const oppRuns = perRun.filter((p) => !isTool(p.kind));
   const bestOpp = oppRuns.reduce((m, x) => Math.max(m, x.hits), 0);
+  // Б2 compares with the best opponent on the same package: without an opponent forecast there is nothing to compare
+  const noOpp = c.case === 'B' && oppRuns.length === 0;
   let status: StripStatus;
   if (resolved.length === 0) status = 'not_computable';
   else if (toolRuns.length === 0) status = 'fail';
-  else if (pending > 0) status = 'not_computable';
+  else if (pending > 0 || noOpp) status = 'not_computable';
   else status = toolRuns.every((x) => cmp(x.hits, bestOpp, t.eventsVsOpponent)) ? 'pass' : 'fail';
   const runTxt = perRun.map((p) => `${p.run} ${p.hits}${p.brier !== null ? ` (Brier ${f2(p.brier)})` : ''}`).join(', ');
+  const unm = perRun.filter((p) => (p.unmanifested ?? 0) > 0);
+  const unmTxt = c.case !== 'B' ? ''
+    : tr(`; названные риски, которые не проявились (ложными не считаются): ${unm.length === 0 ? 'нет' : unm.map((p) => `${p.run} ${p.unmanifested}`).join(', ')}`,
+      `; named risks that did not happen (not counted as false): ${unm.length === 0 ? 'none' : unm.map((p) => `${p.run} ${p.unmanifested}`).join(', ')}`);
+  const oppTxt = noOpp ? tr('оппонентов с прогнозами нет — сравнивать не с чем', 'no opponent forecasts: nothing to compare with')
+    : tr(`лучший оппонент ${bestOpp}, порог ${t.eventsVsOpponent === 'ge' ? '≥' : '>'}`, `best opponent ${bestOpp}, threshold ${t.eventsVsOpponent === 'ge' ? '≥' : '>'}`);
   const reason = resolved.length === 0
     ? tr(`исход ещё не известен: ${rows.map((r) => r.id).join(', ')}${underMin.length > 0 ? `; наблюдений меньше минимума: ${underMin.join(', ')}` : ''}`,
       `outcome not known yet: ${rows.map((r) => r.id).join(', ')}${underMin.length > 0 ? `; fewer observations than the minimum: ${underMin.join(', ')}` : ''}`)
-    : tr(`попадания из ${resolved.length} известных: ${runTxt || '—'}; лучший оппонент ${bestOpp}, порог ${t.eventsVsOpponent === 'ge' ? '≥' : '>'}${pending > 0 ? `; ещё не известно ${pending}` : ''}`,
-      `hits out of ${resolved.length} known: ${runTxt || '—'}; best opponent ${bestOpp}, threshold ${t.eventsVsOpponent === 'ge' ? '≥' : '>'}${pending > 0 ? `; still unknown ${pending}` : ''}`);
+    : tr(`попадания из ${resolved.length} известных: ${runTxt || '—'}; ${oppTxt}${pending > 0 ? `; ещё не известно ${pending}` : ''}${unmTxt}`,
+      `hits out of ${resolved.length} known: ${runTxt || '—'}; ${oppTxt}${pending > 0 ? `; still unknown ${pending}` : ''}${unmTxt}`);
   return { strip, status, events: rows, runs: perRun, bestOpponentHits: bestOpp, pending, underMin, onlyTool, reason };
 }
 
@@ -485,7 +507,8 @@ export function verdictOf(s: Score): VerdictResult {
     need('events', tr('(преимущество по инцидентам)', '(advantage on incidents)'));
     need('plant', tr('(подсадная и отрицательный прогноз)', '(plant and negative forecast)'));
     need('repeat', tr('(повтор)', '(repeat)'));
-    if (st('windows') === 'not_computable') cannot.push(tr(`по ${lab('windows')} нельзя сказать, пока не закрыты окна`, `${lab('windows')}: cannot say until the windows close`));
+    // «Нельзя сказать по Б3, пока не закрыты окна»: windows not given or still open both block "works"
+    if (st('windows') !== 'pass') cannot.push(tr(`по ${lab('windows')} нельзя сказать, пока не закрыты окна${st('windows') === 'absent' ? ' (окна не заданы)' : ''}`, `${lab('windows')}: cannot say until the windows close${st('windows') === 'absent' ? ' (windows not given)' : ''}`));
   }
   const hidden = s.strips['hidden'] as Strip & { advantage?: boolean | null } | undefined;
   const notes: string[] = [];

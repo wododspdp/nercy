@@ -13,6 +13,7 @@ import { setLang } from '@ops/core';
 import { parseCase, scoreCase, verdictOf, jaccard, falseCondition, runUnits, type ControlCase, type CaseRun } from './control-score.js';
 import { DEFAULT_HINTS, compileHints, findHints, opsControlPack, opsControlSeal, opsControlMain, type RegistryAdapter } from './ops-control.js';
 import { OPS_USAGE } from './ops-run.js';
+import { opsJudgeMain } from './ops-judge.js';
 
 const CONTRACT = fileURLToPath(new URL('../../../../contract/output.schema.json', import.meta.url));
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
@@ -172,6 +173,68 @@ describe('ops control: счёт полосок', () => {
     expect(v.verdict).toBe('not_works');
   });
 
+  /** Case B where every "works" condition holds: Б1, Б2 over an opponent, Б4 (plant + negative forecast held), Б5, windows closed. */
+  function caseBWorks(): ControlCase {
+    const p = (id: string) => f(id, 'outside_pending', id);
+    return {
+      kind: 'nercy-control-case', v: 1, case: 'B', id: 'synthetic-B',
+      runs: [
+        { id: 't1', kind: 'tool', hidden: 2, plant: 'passed', findings: [p('A'), p('B'), p('C')] },
+        { id: 't2', kind: 'tool_repeat', hidden: 2, plant: 'passed', findings: [p('A'), p('B'), p('C')] },
+        { id: 'pm', kind: 'premortem', hidden: 0, findings: [p('A'), p('X'), p('Y')] },
+      ],
+      events: [{ id: 'I1', outcome: true, forecasts: { t1: true, pm: false } }],
+      windows: 'closed', negativeForecast: 'held',
+    };
+  }
+
+  it('кейс Б: все условия выполнены → работает', () => {
+    expect(verdictOf(scoreCase(caseBWorks())).verdict).toBe('works');
+  });
+
+  it('кейс Б: без оппонентов с прогнозами Б2 не вычислима, вердикт не «работает»', () => {
+    const c = caseBWorks();
+    c.events = [{ id: 'I1', outcome: true, forecasts: { t1: true } }];
+    const s = scoreCase(c);
+    expect(s.strips['events']!.status).toBe('not_computable');
+    expect(verdictOf(s).verdict).not.toBe('works');
+  });
+
+  it('кейс Б: отрицательный прогноз не оценён → Б4 не «пройдена», вердикт не «работает»', () => {
+    const c = caseBWorks();
+    delete c.negativeForecast;
+    const s = scoreCase(c);
+    expect(s.strips['plant']!.status).not.toBe('pass');
+    expect(verdictOf(s).verdict).toBe('cannot_say');
+  });
+
+  it('кейс Б: окна Б3 не заданы или открыты → «нельзя сказать по Б3»', () => {
+    for (const w of [undefined, 'open'] as const) {
+      const c = caseBWorks();
+      if (w === undefined) delete c.windows; else c.windows = w;
+      const v = verdictOf(scoreCase(c));
+      expect(v.verdict, String(w)).toBe('cannot_say');
+      expect(v.why.join(' '), String(w)).toMatch(/Б3/);
+    }
+  });
+
+  it('Б2: попадание — только инцидент на названном риске; непроявившийся риск не попадание и не ложный', () => {
+    const c = caseBWorks();
+    c.runs.push({ id: 'tm', kind: 'taskmap' });
+    c.events = [
+      { id: 'i1', outcome: true, forecasts: { t1: true, tm: false } },
+      { id: 'r1', outcome: false, forecasts: { t1: true, tm: false } },
+    ];
+    const s = scoreCase(c);
+    const ev = s.strips['events'] as unknown as { status: string; runs: { run: string; hits: number; unmanifested?: number }[]; reason: string };
+    expect(Object.fromEntries(ev.runs.map((r) => [r.run, r.hits]))).toEqual({ t1: 1, tm: 0 });
+    expect(ev.status).toBe('pass');
+    expect(ev.runs.find((r) => r.run === 't1')!.unmanifested).toBe(1);
+    expect(ev.reason).toMatch(/не проявил/);
+    expect(verdictOf(s).verdict).toBe('works');
+    expect(s.onlyTool.events.map((e) => e.id)).toEqual(['i1']);
+  });
+
   it('пороги из case.json: ничья проходит при ge и не проходит при gt', () => {
     const c = caseWorks();
     c.runs[2]!.findings = [f('1', 'K1'), f('2', 'K2'), f('3', 'K3'), f('4', 'K5')]; // 4 = t1 и больше t2 (3)
@@ -264,6 +327,53 @@ describe('ops control seal и CLI', () => {
     const en: string[] = [];
     opsControlMain(['control', 'verdict', '--case', cf], () => {}, (s) => en.push(s));
     expect(en.join('')).toMatch(/verdict — works/);
+  });
+
+  it('seal --registry в реестр ops judge: цепочка цела, verify зелёный, resolve после seal дописывает', async () => {
+    const d = tmp(); const reg = join(d, 'reg.jsonl'); const k = join(d, 'KEY.md');
+    writeFileSync(k, 'ключ');
+    const judge = async (argv: string[], now: number): Promise<{ code: number; doc: { status: string; result?: Record<string, unknown> } }> => {
+      const out: string[] = [];
+      const code = await opsJudgeMain(['judge', ...argv], () => {}, (s) => out.push(s), () => now);
+      return { code, doc: JSON.parse(out.join('')) as { status: string; result?: Record<string, unknown> } };
+    };
+    const t0 = Date.parse('2026-12-01T09:00:00Z');
+    expect((await judge(['add', reg, '--id', 'j1', '--text', 'т', '--event', 'е', '--deadline', '2026-12-14', '--p', '0.8', '--author', 'А', '--judge', 'С', '--min-n', '1'], t0)).code).toBe(0);
+    const out: string[] = [];
+    expect(opsControlMain(['control', 'seal', k, '--registry', reg, '--json'], () => {}, (s) => out.push(s))).toBe(0);
+    const sealDoc = JSON.parse(out.join('')) as { result: { registry: string; combined: string } };
+    expect(sealDoc.result.registry).toBe('reg.jsonl:2');
+    const v = await judge(['verify', reg], t0);
+    expect(v.doc.status).toBe('ok');
+    expect(v.doc.result!['records']).toBe(2);
+    expect(v.doc.result!['kinds']).toEqual({ judgment: 1, 'ops-control-seal': 1 });
+    const lines = readFileSync(reg, 'utf8').trim().split('\n');
+    expect(JSON.parse(lines[1]!)).toMatchObject({ kind: 'ops-control-seal', seq: 2, combined: sealDoc.result.combined });
+    const r = await judge(['resolve', reg, '--id', 'j1', '--outcome', 'yes', '--basis', 'журнал', '--judge', 'С', '--n', '3'], Date.parse('2026-12-15T09:00:00Z'));
+    expect(r.code).toBe(0);
+    expect((await judge(['verify', reg], t0)).doc.result!['records']).toBe(3);
+  });
+
+  it('seal --registry: битая цепочка — отказ, файл не тронут', () => {
+    const d = tmp(); const reg = join(d, 'reg.jsonl'); const k = join(d, 'KEY.md');
+    writeFileSync(k, 'ключ');
+    const broken = '{"kind":"x"}\n';
+    writeFileSync(reg, broken);
+    const out: string[] = [];
+    expect(opsControlMain(['control', 'seal', k, '--registry', reg, '--json'], () => {}, (s) => out.push(s))).not.toBe(0);
+    expect(JSON.parse(out.join('')).errors[0].code).toBe('E_REGISTRY');
+    expect(readFileSync(reg, 'utf8')).toBe(broken);
+  });
+
+  it('score без --json: печатает текст по полоскам, не падает', () => {
+    const d = tmp(); const cf = join(d, 'case.json');
+    writeFileSync(cf, JSON.stringify(caseWorks()));
+    const out: string[] = [];
+    expect(opsControlMain(['control', 'score', '--case', cf], () => {}, (s) => out.push(s))).toBe(0);
+    const txt = out.join('');
+    expect(txt).toMatch(/Кейс А \(synthetic-A\) — счёт по полоскам/);
+    expect(txt).toMatch(/А2: пройдена/);
+    expect(txt).not.toMatch(/вердикт/);
   });
 
   it('аргументы: ошибка — код 2 и конверт E_ARGS; команда есть в OPS_USAGE', () => {

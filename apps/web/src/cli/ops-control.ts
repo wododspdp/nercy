@@ -20,6 +20,8 @@ import { tr } from '@ops/core';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
 import { toJson, writeAtomic } from './ops-run.js';
 import { parseCase, scoreCase, verdictOf, verdictText, type Score, type VerdictResult } from './control-score.js';
+import { appendRecords, localIso, verifyJudgeChain } from './judge-registry.js';
+import { writeAppendOnly } from './ops-judge.js';
 
 export const controlUsage = (): string => tr(
   'usage: ops control pack <каталог> --out <каталог-пакета> [--deny слово,слово,…] [--deny-mode skip|refuse] [--hints <словарь.txt|json>] [--json]\n'
@@ -169,18 +171,22 @@ export function opsControlPack(srcDir: string, outDir: string, opts: { deny: rea
 /* ── seal ─────────────────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Registry adapter. The judgement registry (`ops judge`, hash chain) is built separately; seal only needs
- * "append this record". `jsonlRegistry` is a minimal stand-in (atomic append, no chain) until it is wired to it.
+ * Registry adapter: seal only needs "append this record". `judgeRegistry` appends through the `ops judge` hash chain
+ * (judge-registry.ts): the file's chain is verified first (a broken file or a line without the chain fields is never
+ * appended to), the record is chained after the head (`seq`, `registered_at`, `prev_hash`, `hash`, Python-canonical
+ * JSON) and written append-only, so `ops judge verify` stays green and `ops judge add/resolve` keep working.
  */
 export interface RegistryAdapter { appendRecord(rec: Record<string, unknown>): { ok: true; ref?: string } | { ok: false; error: string } }
-export function jsonlRegistry(path: string): RegistryAdapter {
+export function judgeRegistry(path: string, now: () => number = Date.now): RegistryAdapter {
   return {
     appendRecord(rec) {
       try {
-        const prev = existsSync(path) ? readFileSync(path, 'utf8') : '';
-        const sep0 = prev === '' || prev.endsWith('\n') ? '' : '\n';
-        writeAtomic(path, prev + sep0 + JSON.stringify(rec) + '\n');
-        return { ok: true, ref: `${basename(path)}:${(prev + sep0).split('\n').filter((l) => l !== '').length + 1}` };
+        const text = existsSync(path) ? readFileSync(path, 'utf-8') : '';
+        const chain = verifyJudgeChain(text);
+        if (!chain.ok) return { ok: false, error: tr(`цепочка реестра битая: строка ${chain.line} — ${chain.why}; не дописываю`, `the registry chain is broken: line ${chain.line}: ${chain.why}; not appending`) };
+        const app = appendRecords(text, chain.head, chain.eol, [rec], localIso(now()));
+        writeAppendOnly(path, text, app.text);
+        return { ok: true, ref: `${basename(path)}:${app.head.seq}` };
       } catch (e) { return { ok: false, error: (e as Error).message }; }
     },
   };
@@ -297,14 +303,19 @@ export function opsControlMain(argv: readonly string[], log: (s: string) => void
     text = packText(doc.result as PackResult | undefined, doc);
   } else if (sub === 'seal') {
     const reg = flags.get('--registry');
-    doc = opsControlSeal(pos, { at: flags.get('--at') ?? new Date().toISOString(), ...(reg !== undefined ? { registry: jsonlRegistry(reg) } : {}) });
+    doc = opsControlSeal(pos, { at: flags.get('--at') ?? new Date().toISOString(), ...(reg !== undefined ? { registry: judgeRegistry(reg) } : {}) });
     const r = doc.result as SealResult | undefined;
     text = r === undefined ? doc.errors.map((e) => e.text).join('\n') + '\n'
       : [...r.files.map((f) => `${f.sha256}  ${f.file}`), tr(`общий: ${r.combined}${r.registry !== undefined ? ` (реестр: ${r.registry})` : ''}`, `combined: ${r.combined}${r.registry !== undefined ? ` (registry: ${r.registry})` : ''}`)].join('\n') + '\n';
   } else {
     doc = opsControlScore(flags.get('--case')!, sub);
     if (doc.status !== 'ok') text = doc.errors.map((e) => `${e.path} ${e.text}`).join('\n') + '\n';
-    else text = verdictText(doc.result as VerdictResult) + doc.warnings.map((w) => `  ! ${w.text}\n`).join('');
+    else {
+      // score: `strips` is a record keyed by strip; the text is the same as the verdict's, without the verdict line
+      const r = doc.result as Score | VerdictResult;
+      const v = sub === 'score' ? { case: r.case, id: r.id, strips: Object.values((r as Score).strips), onlyTool: r.onlyTool } : r as VerdictResult;
+      text = verdictText(v) + doc.warnings.map((w) => `  ! ${w.text}\n`).join('');
+    }
   }
   const out = flags.get('--out');
   const writesEnvelope = sub === 'score' || sub === 'verdict' ? out : undefined;
