@@ -238,3 +238,29 @@ describe('--lang en: ops discover', () => {
     expect(e.result.report.filter(isDiscoverDataLine).length).toBe(r.result.report.filter(isDiscoverDataLine).length);
   });
 });
+
+describe('--lang en: ops apply-fit', () => {
+  const FX = fileURLToPath(new URL('./__fixtures__/', import.meta.url));
+  it('the step lines and warnings are English; the model is the same as in ru apart from text', async () => {
+    const dir = tmp();
+    const src = join(dir, 'visits.csv'); writeFileSync(src, latin(readFileSync(join(FX, 'draft', 'clinic-4w.synth.csv'), 'utf-8')));
+    const map = join(dir, 'visits.map.json'); writeFileSync(map, JSON.stringify(latinize(JSON.parse(readFileSync(join(FX, 'import', 'clinic-visits.map.json'), 'utf-8')))));
+    const j = join(dir, 'journal.csv');
+    expect((await run(['import', src, '--adapter', 'csv', '--map', map, '--out', j, '--report', join(dir, 'imp.json')])).code).toBe(0);
+    expect((await run(['discover', j, '--out', join(dir, 'draft.json'), '--holdout', '0.25', '--fit-out', join(dir, 'fits.json'), '--lang', 'en'])).code).toBe(0);
+    const go = (lang: string[], tag: string) => run(['apply-fit', join(dir, 'draft.json'), '--fits', join(dir, 'fits.json'), '--out', join(dir, `${tag}.json`), '--shape', 'auto', ...lang]);
+    const en = await go(['--lang', 'en'], 'en');
+    const ru = await go([], 'ru');
+    expect(en.code).toBe(ru.code);
+    expect(cyrLines(en.err)).toEqual([]);
+    expect(cyrLines(ru.err).length).toBeGreaterThan(0);
+    const e = JSON.parse(en.out) as { status: string; warnings: Array<{ code: string; text: string }>; result: { rows: Array<{ step: string; status: string; to?: string; why: string }> } };
+    const r = JSON.parse(ru.out) as typeof e;
+    expect(e.result.rows.map((x) => x.why).filter((w) => CYR.test(w))).toEqual([]);
+    expect(e.result.rows.map((x) => [x.step, x.status, x.to])).toEqual(r.result.rows.map((x) => [x.step, x.status, x.to]));
+    expect([e.status, e.warnings.map((w) => w.code)]).toEqual([r.status, r.warnings.map((w) => w.code)]);
+    const model = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf-8'), (k, v: unknown) => (k === 'source' || k === 'note' || k === 'text' || k === 'label' ? '' : v)) as unknown;
+    expect(model('en.json')).toEqual(model('ru.json'));
+    expect(cyrLines(readFileSync(join(dir, 'en.json'), 'utf-8'))).toEqual([]);
+  });
+});
