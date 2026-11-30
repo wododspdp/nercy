@@ -177,9 +177,10 @@ stdout, its `result` has `summary`, `people`, `out`):
 ```
 { "kind": "ops-intake-evidence", "version": 1,
   "source": {"type": "interviews" | "chat", "file": "<basename>"},
-  "params": {...},                          chat only: hours, days, maxRefs, hubShare, hubTop, hubThreshold, tags?, quotes, timeBase
+  "params": {...},                          chat only: hours, days, maxRefs, hubShare, hubTop, hubThreshold, tags?, quotes, timeBase,
+                                            minMsgs, moneyWords? (entries added by --money-words)
   "topics"?: [{"id", "title", "messages", "people"}],   chat, forum groups only
-  "people": [{"code", "role" | null, "messages"?}],
+  "people": [{"code", "role" | null, "messages"?, "bot"?, "shared"?}],
   "summary": {"items", "byLevel": {"said", "case", "record"}, "bySignal": {...}},
   "items": [{
     "id",            stable: "iv:<person>:<question>[#k]" | "ch:<person>:<signal>"
@@ -194,13 +195,18 @@ stdout, its `result` has `summary`, `people`, `out`):
     "answerSource"?,                     interview: "self" | "secondary" (when the form has the source column)
     "received"?, "repliesTotal"?, "rank"?, "by"?,   S_HUB
     "tags"?, "weeks"?, "topics"?         S_TAGGED_POSTS, S_TOPICS
+    "distinct"?, "mentioned"?, "sent"?   S_ADDRESSED, S_ANSWERS_OTHERS, S_EXPERT
+    "rankTotal"?, "ranked"?              S_MONEY / S_ASSIGNMENT rank by share; ranked: false — not ranked (few messages, a bot)
+    "bot"?                               true on every item of a participant who looks like a bot
   }] }
 ```
 
 Ids, codes, numbers and the order of items do not depend on the language; the same input gives the same file. Errors:
 unreadable file `E_READ` (exit 2); broken JSON `E_INTAKE_JSON`, not a single-chat export `E_INTAKE_SHAPE`, bad roles
 `E_INTAKE_ROLES`, bad form header `E_INTAKE_FORM`, bad dictionary `E_INTAKE_DICT` (invalid, exit 1); no messages or no
-answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written).
+answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written). Chat warnings that change how to read the signals:
+`W_INTAKE_BOT`, `W_INTAKE_SHARED_ACCOUNT`, `W_INTAKE_HOURS_DEFAULT`, `W_INTAKE_FORUM_NO_SERVICE`,
+`W_INTAKE_MENTION_UNMAPPED`; a bad `--money-words` file is `E_INTAKE_DICT`.
 
 ### `ops judge`
 

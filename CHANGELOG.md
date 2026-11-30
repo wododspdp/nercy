@@ -19,6 +19,17 @@ Gaps found when the tool was first applied forward to two live businesses (01.12
 - Hub: share ≥ max(`--hub-share`, 2 / people in replies) or top-k by replies received (`--hub-top`, default 2); absolute numbers in the item. A chat where nobody reached 40 % of replies now has a hub.
 - `interviews`: `record` only for a reference to a primary record (`msg:id`, a link, `file:line`), otherwise `case`; optional `source` column, `secondary` lowers a claim to `said`.
 
+### `ops intake chat` — after the first forward check on live chats (T2: 35 % of signals matched the known roles, the bar is 70 %)
+- Fixed: `--tags` compares in lower case with ё = е (`--tags приём` lost every `#прием`).
+- Fixed: `--tags` changed other signals. A message with any hashtag (a post-act) is now left out of commitments and assignments whether its tag is listed or not; `--tags` filters `S_TAGGED_POSTS` only. Output change: such a post no longer counts as `S_COMMITMENT` / `S_ASSIGNMENT` under `--tags`.
+- Node, two measures (`S_HUB` kept as it was): `S_ADDRESSED` (replies + @-mentions received, share, distinct people, place), `S_ANSWERS_OTHERS` (replies sent, share, distinct people, place) and `S_EXPERT` (answers ≥ 2 different people; top `--hub-top` by replies sent, or ≥ the hub threshold).
+- `S_MONEY` / `S_ASSIGNMENT`: `share` of the person's own messages, `rank` / `rankTotal` by that share among people with at least `--min-msgs` (20) messages, `ranked: false` below it.
+- Money dictionary as data (`logic/intake-money.ts`): currency codes and words (USD, GEL, EUR, RUB, лари / лар, евро, доллар, `$ € ₾`), депозит, залог, сумма, оплачено / оплатил, нал / безнал, перевод, numbers next to a currency; dictionary entries fold ё to е, `=word` is a whole word; `--money-words <file>` adds entries.
+- Bots (name ending in "bot", or mostly `via_bot`): counts kept, left out of every ranking, `people[].bot`, `W_INTAKE_BOT`. A non-bot sender with more than half of the messages: `people[].shared`, `W_INTAKE_SHARED_ACCOUNT`.
+- `--work-hours` / `--work-days` (the old `--hours` / `--days` still work); `W_INTAKE_HOURS_DEFAULT` when the days are left at the default and more than 30 % of messages fall on days off.
+- Forums: the `topic_id` / `MessageActionTopicCreate` format is read too (a topic opened before the window is still a topic); `W_INTAKE_FORUM_NO_SERVICE` when more than half of the replies point outside the export.
+- `S_MENTIONS`: who is @-mentioned and by whom (`text_entities` `mention` through the roles file, `mention_name` through `user_id`); `W_INTAKE_MENTION_UNMAPPED`.
+
 ### Docs
 - `docs/agent/INTERFACE.md`: the new judge and intake fields; a Windows note on `%` in arguments through `pnpm ops`.
 
