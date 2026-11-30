@@ -417,8 +417,8 @@ Bainbridge's and Shingo's publication details and the source of Chesterton's pas
 
 | Idea | Source | What we take | Tag |
 |---|---|---|---|
-| Work-as-imagined vs work-as-done; Safety-II (study what goes right, not only what goes wrong) | Erik Hollnagel, *Safety-I and Safety-II: The Past and Future of Safety Management*, Ashgate, 2014 | Step 3a collects deviations from the imagined process. A protective asobi is a useful deviation. | [verified] |
-| FRAM: performance varies, and variability is the source of both success and failure | Erik Hollnagel, *FRAM: The Functional Resonance Analysis Method*, Ashgate, 2012 | An asobi is described by its functions, not by its form; a mod gives back a function. | [verified] |
+| Work-as-imagined vs work-as-done; Safety-II (study what goes right, not only what goes wrong) | Erik Hollnagel, *Safety-I and Safety-II: The Past and Future of Safety Management*, Ashgate, 2014, ISBN 978-1-4724-2308-5 | Step 3a collects deviations from the imagined process. A protective asobi is a useful deviation. | [verified] |
+| FRAM: performance varies, and variability is the source of both success and failure | Erik Hollnagel, *FRAM: The Functional Resonance Analysis Method*, Ashgate, 2012, ISBN 978-1-4094-4551-7 | An asobi is described by its functions, not by its form; a mod gives back a function. | [verified] |
 | Socio-technical systems: the social and the technical are designed together | E. L. Trist and K. W. Bamforth, "Some social and psychological consequences of the longwall method of coal-getting", *Human Relations* 4(1), 1951, pp. 3–38 | A change of technology removes social functions nobody listed. This is the oldest form of "asobi do not transfer". | [verified] |
 | Principles of socio-technical design, including minimal critical specification | Albert Cherns, "The principles of sociotechnical design", *Human Relations* 29(8), 1976, pp. 783–792 | Specify only what is critical; leave the rest to those who do the work. This is why workarounds are made visible, not forbidden. | [verified] |
 | Tacit knowledge: "we can know more than we can tell" | Michael Polanyi, *The Tacit Dimension*, 1966 | People do not name their asobi; the search asks about cases, not about the job. | [verified] |
@@ -444,8 +444,8 @@ Almost every ingredient is established. The list of ancestors is long, and we wo
 **Ancestors (from the first version).**
 
 - Chesterton (1929): the fence.
-- Merton (1949): mechanisms have latent functions nobody intended or acknowledges.
-- Woods and colleagues (Sarter, Woods & Billings 1997; Dekker & Woods 2002): the "substitution myth". Putting a machine in a person's place does not leave the rest of the system unchanged.
+- Merton, *Social Theory and Social Structure* (1st ed. 1949; enlarged ed. 1968, ch. III, "Manifest and Latent Functions"): mechanisms have latent functions nobody intended or acknowledges.
+- Dekker & Woods, "MABA-MABA or Abracadabra? Progress on human–automation co-ordination" (*Cognition, Technology & Work* 4(4), 2002, pp. 240–244): the "substitution myth". Putting a machine in a person's place does not leave the rest of the system unchanged. The related work of Sarter, Woods & Billings (1997) is on "automation surprises", not on the substitution myth itself.
 - Bainbridge (1983): the ironies of automation.
 - Surden (2007): latent structural constraints. Protections that rested on cost vanish silently when technology removes the cost.
 - Sellen & Harper (2002): practices rest on the properties of paper; a replacement must reproduce the properties, not the look.
