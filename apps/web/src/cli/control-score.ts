@@ -241,7 +241,8 @@ export function stripLabel(rules: CaseRules, s: 'events' | 'discovery' | 'contro
 
 export function scoreDiscovery(c: ControlCase, t: Thresholds): Strip {
   const strip = stripLabel(c.case, 'discovery');
-  const tallies = c.runs.map(tallyRun);
+  // only runs that list findings take part (a run may carry only an event forecast or a plant result)
+  const tallies = c.runs.filter((r) => r.findings !== undefined).map(tallyRun);
   const tools = tallies.filter((x) => isTool(x.kind));
   const opps = tallies.filter((x) => !isTool(x.kind));
   if (c.key === undefined || tools.length === 0) return { strip, status: 'absent', reason: tr('нет ключа или прогона инструмента', 'no key or no tool run') };

@@ -73,6 +73,17 @@ and after the check:
 
 - the honest table: one row per forecast, with what was forecast, what happened, came true / failed / cannot say, and whether the method or the data was at fault.
 
+### 4. Control cases
+
+A control case runs the tool blind on a package of materials against a key the checker wrote and dated before the run,
+next to opponents on the same package (task mapping, a 30-minute premortem, the owner's answer). Strips are counted
+separately: found from the key versus the best opponent, false findings versus confirmed ones, a planted phrase with
+no trace, the overlap of two tool runs versus the tool and the premortem, and event outcomes from the forecast
+registry. `ops control` builds the blind package (stop words, lines that hint at what was hidden, `MANIFEST.sha256`),
+seals the key, and turns the judge's matches (`case.json`) into the strips and a verdict of works / does not work /
+cannot say, the same way for every business. The format is in [../agent/INTERFACE.md](../agent/INTERFACE.md). The
+command only counts; matching a finding to the key stays the judge's call.
+
 ### What counts as a result
 
 Only checked forecasts and inter-rater counts from this protocol. Retrospective cases, synthetic cases and examples in these documents are illustrations.

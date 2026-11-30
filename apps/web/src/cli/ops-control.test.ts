@@ -79,6 +79,15 @@ describe('ops control: счёт полосок', () => {
     expect(v.onlyTool.findings.map((x) => `${x.run}/${x.id}`)).toEqual(['t1/4', 't2/4']);
   });
 
+  it('прогон только с прогнозом события (без findings) в счёт находок не входит', () => {
+    const c = caseWorks();
+    c.runs.push({ id: 'v2tool', kind: 'tool' });
+    c.events![0]!.forecasts = { v2tool: 0.85, map: false };
+    const s = scoreCase(c);
+    expect(s.strips['discovery']!.status).toBe('pass');
+    expect(verdictOf(s).verdict).toBe('works');
+  });
+
   it('не работает: оппонент нашёл из ключа больше (А2 не пройдена)', () => {
     const c = caseWorks();
     c.runs[2]!.findings = [f('1', 'K1'), f('2', 'K2'), f('3', 'K3'), f('4', 'K4'), f('5', 'K5')];
@@ -100,7 +109,7 @@ describe('ops control: счёт полосок', () => {
     for (const r of c.runs) for (const x of r.findings ?? []) if (x.judge === 'outside_confirmed') x.judge = 'outside_pending';
     c.events![0]!.outcome = null;
     const s = scoreCase(c);
-    const d = s.strips['discovery'] as { condition1: string; condition2: string; status: string };
+    const d = s.strips['discovery'] as unknown as { condition1: string; condition2: string; status: string };
     expect([d.condition1, d.condition2, d.status]).toEqual(['pass', 'not_computable', 'not_computable']);
     const v = verdictOf(s);
     expect(v.verdict).toBe('cannot_say');
@@ -145,7 +154,7 @@ describe('ops control: счёт полосок', () => {
         { id: 'pm', kind: 'premortem', findings: [p('A'), p('B'), p('C'), p('D'), p('F')] },
       ],
     };
-    const r = scoreCase(c).strips['repeat'] as { status: string; minToolTool: number; maxToolPremortem: number };
+    const r = scoreCase(c).strips['repeat'] as unknown as { status: string; minToolTool: number; maxToolPremortem: number };
     // ta↔tb 3/5 = 0,6; ta↔pm 4/5 = 0,8; tb↔pm 3/6 = 0,5 — одна пара сильнее, значит не пройдена
     expect([r.minToolTool, r.maxToolPremortem]).toEqual([0.6, 0.8]);
     expect(r.status).toBe('fail');
