@@ -4,7 +4,7 @@
  *   ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out envelope.json]
  *   ops intake interviews <answers.csv> [--out evidence.json]
  *   ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
- *     [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p]
+ *     [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags t1,t2]
  *
  * interview-script: the envelope goes to --out (stdout by default) and carries the script and the form; --md / --form
  * write them as files. interviews / chat: the evidence document (`ops-intake-evidence`, docs/agent/INTERFACE.md) goes
@@ -25,10 +25,10 @@ import {
 export const INTAKE_USAGE = (): string => tr(
   'usage: ops intake interview-script --roles <роли.json|csv> [--md сценарий.md] [--form бланк.csv] [--title «…»] [--date …] [--out конверт.json]\n'
   + '       ops intake interviews <ответы.csv> [--out evidence.json]\n'
-  + '       ops intake chat <result.json> [--roles <роли.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict словарь.json] [--quotes] [--max-refs n] [--hub-share p]',
+  + '       ops intake chat <result.json> [--roles <роли.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict словарь.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags акт,мойка]',
   'usage: ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form form.csv] [--title "…"] [--date …] [--out envelope.json]\n'
   + '       ops intake interviews <answers.csv> [--out evidence.json]\n'
-  + '       ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p]',
+  + '       ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags act,wash]',
 );
 
 type Sub = 'interview-script' | 'interviews' | 'chat';
@@ -36,7 +36,7 @@ const SUBS: readonly Sub[] = ['interview-script', 'interviews', 'chat'];
 const KNOWN: Record<Sub, { value: string[]; bool: string[] }> = {
   'interview-script': { value: ['--roles', '--md', '--form', '--title', '--date', '--out'], bool: [] },
   interviews: { value: ['--out'], bool: [] },
-  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share'], bool: ['--quotes'] },
+  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags'], bool: ['--quotes'] },
 };
 
 export interface IntakeArgs { sub: Sub; input?: string; v: Record<string, string>; quotes: boolean }
@@ -104,7 +104,10 @@ export function opsIntakeInterviews(text: string, file: string): OpsDoc<Evidence
   const warnings: OpsIssue[] = [
     ...r.rejected.map((x) => warnIssue('E_INTAKE_ROW', tr(`строка ${x.line}: ${x.why} — пропущена`, `line ${x.line}: ${x.why} — skipped`))),
     ...r.badDates.map((x) => warnIssue('E_INTAKE_DATE', tr(`строка ${x.line}: ${x.why}`, `line ${x.line}: ${x.why}`))),
+    ...r.badSources.map((x) => warnIssue('E_INTAKE_SOURCE', tr(`строка ${x.line}: ${x.why}`, `line ${x.line}: ${x.why}`))),
   ];
+  if (r.weakRefs > 0) warnings.push(warnIssue('E_INTAKE_WEAK_REF', tr(`ссылок не на первичную запись: ${r.weakRefs} — уровень «случай», не «запись»; нужна ссылка вида msg:id, url или журнал:строка`, `references that are not to a primary record: ${r.weakRefs} — level "case", not "record"; a reference such as msg:id, a url or journal:line is needed`)));
+  if (r.secondary > 0) warnings.push(warnIssue('E_INTAKE_SECONDARY', tr(`ответов не самого носителя (source=secondary): ${r.secondary} — уровень «со слов»; подтвердите у носителя`, `answers not from the carrier (source=secondary): ${r.secondary} — level "said"; confirm with the carrier`)));
   const said = r.doc.summary.byLevel.said;
   if (said > 0) warnings.push(warnIssue('E_INTAKE_SAID', tr(`утверждений «со слов» (без случая): ${said} — решение по ним не принимается; уточните случай с датой или ссылку на запись`, `"said only" claims (no case): ${said} — not a basis for a decision; ask for a dated case or a record reference`)));
   if (r.doc.items.length > 0) warnings.push(warnIssue('W_INTAKE_VERBATIM', tr('evidence.json содержит ответы как есть: имена, телефоны и прочее из ответов не скрываются — перед передачей дальше просмотрите их', 'evidence.json holds the answers as written: names, phone numbers and the like in them are not masked — review them before passing on')));
@@ -113,7 +116,7 @@ export function opsIntakeInterviews(text: string, file: string): OpsDoc<Evidence
   return { ...envelope('ok', meta, [], warnings, { summary: r.doc.summary, people: r.doc.people }), evidenceDoc: r.doc };
 }
 
-export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string }
+export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string; hubTop?: string; tags?: string }
 
 /** Pure part of chat. */
 export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc<EvidenceResult> & { evidenceDoc?: EvidenceDoc } {
@@ -127,6 +130,14 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
   if (p.maxRefs !== undefined) { if (!/^\d+$/.test(p.maxRefs) || Number(p.maxRefs) < 1) return argErr(tr(`--max-refs — целое ≥ 1, получено «${p.maxRefs}»`, `--max-refs: an integer ≥ 1, got "${p.maxRefs}"`)); maxRefs = Number(p.maxRefs); }
   let hubShare: number = CHAT_DEFAULTS.hubShare;
   if (p.hubShare !== undefined) { const x = Number(p.hubShare); if (!Number.isFinite(x) || x <= 0 || x > 1) return argErr(tr(`--hub-share — доля в (0, 1], получено «${p.hubShare}»`, `--hub-share: a share in (0, 1], got "${p.hubShare}"`)); hubShare = x; }
+  let hubTop: number = CHAT_DEFAULTS.hubTop;
+  if (p.hubTop !== undefined) { if (!/^\d+$/.test(p.hubTop)) return argErr(tr(`--hub-top — целое ≥ 0 (0 — без правила топ-k), получено «${p.hubTop}»`, `--hub-top: an integer ≥ 0 (0 turns the top-k rule off), got "${p.hubTop}"`)); hubTop = Number(p.hubTop); }
+  let tags: string[] | null = null;
+  if (p.tags !== undefined) {
+    const list = p.tags.split(',').map((t) => t.trim().replace(/^#+/, '').toLowerCase());
+    if (list.some((t) => !/^[\p{L}\p{N}_]+$/u.test(t))) return argErr(tr(`--tags — хэштеги через запятую (буквы, цифры, _), например акт,мойка; получено «${p.tags}»`, `--tags: hashtags separated by commas (letters, digits, _), e.g. act,wash; got "${p.tags}"`));
+    tags = [...new Set(list.map((t) => `#${t}`))];
+  }
   let dict: ChatDict = DEFAULT_DICT;
   if (p.dict !== undefined) { const d = parseDict(p.dict); if ('error' in d) return envelope('invalid', meta, [issue('E_INTAKE_DICT', d.error)]); dict = { ...DEFAULT_DICT, ...d.dict }; }
   let roles: IntakeRole[] = [];
@@ -143,7 +154,7 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
     if (parsed.error === 'json') return envelope('invalid', meta, [issue('E_INTAKE_JSON', tr(`выгрузка — не JSON (файл обрезан или не тот): ${parsed.detail}`, `the export is not JSON (truncated or the wrong file): ${parsed.detail}`), '/', hint)]);
     return envelope('invalid', meta, [issue('E_INTAKE_SHAPE', tr(`выгрузка не похожа на чат Telegram: ${parsed.detail}`, `the export does not look like a Telegram chat: ${parsed.detail}`), '/', hint)]);
   }
-  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare }, basename(file));
+  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare, hubTop, tags }, basename(file));
   if (r.unmapped > 0) warnings.push(warnIssue('E_INTAKE_UNMAPPED', p.roles === undefined
     ? tr(`участников без роли: ${r.unmapped} — без --roles все получают коды U1, U2, …`, `participants without a role: ${r.unmapped} — without --roles all get codes U1, U2, …`)
     : tr(`участников без роли: ${r.unmapped} (коды U1, U2, …) — добавьте их from_id в chat у роли`, `participants without a role: ${r.unmapped} (codes U1, U2, …) — add their from_id to a role's chat list`)));
@@ -208,5 +219,6 @@ export async function opsIntakeMain(argv: readonly string[], log: (s: string) =>
     ...(roles !== undefined ? { roles } : {}), ...(dict !== undefined ? { dict } : {}), quotes: a.quotes,
     ...(a.v['--hours'] !== undefined ? { hours: a.v['--hours'] } : {}), ...(a.v['--days'] !== undefined ? { days: a.v['--days'] } : {}),
     ...(a.v['--max-refs'] !== undefined ? { maxRefs: a.v['--max-refs'] } : {}), ...(a.v['--hub-share'] !== undefined ? { hubShare: a.v['--hub-share'] } : {}),
+    ...(a.v['--hub-top'] !== undefined ? { hubTop: a.v['--hub-top'] } : {}), ...(a.v['--tags'] !== undefined ? { tags: a.v['--tags'] } : {}),
   }), a.v['--out'], log, stdout);
 }

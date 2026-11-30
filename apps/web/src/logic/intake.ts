@@ -9,7 +9,9 @@
  *  - `interviewEvidence` — the filled form → claims with a confirmation level: `said` (no case), `case` (a dated case),
  *    `record` (a reference to a journal entry / message). A `said` claim is marked as not a basis for a decision;
  *  - `chatEvidence` — a Telegram Desktop export (`result.json`) → per-participant signals (messages, off-hours share,
- *    photos, files, who replies to whom, the "hub", commitment / assignment / money messages), each with message refs.
+ *    photos, files, who replies to whom, the "hub", commitment / assignment / money messages, hashtag posts, forum
+ *    topics), each with message refs. In a forum group a reply to the topic-creation service message is the topic, not
+ *    a reply: the reply network is built from real replies only.
  *
  * People appear only as codes from the roles file (unmapped chat participants get `U1`, `U2`, … in order of first
  * message); names never reach the output. Message text reaches the output only as short masked quotes, and only on request.
@@ -155,7 +157,7 @@ export type EvidenceLevel = 'said' | 'case' | 'record';
 export type SignalCode =
   | 'I_CLAIM'
   | 'S_MESSAGES' | 'S_OFF_HOURS' | 'S_PHOTOS' | 'S_FILES' | 'S_REPLIES_TO' | 'S_REPLIED_BY' | 'S_HUB'
-  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY';
+  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY' | 'S_TAGGED_POSTS' | 'S_TOPICS';
 
 export interface EvidenceItem {
   /** stable id: `iv:<person>:<question>[#k]` / `ch:<person>:<signal>` */
@@ -180,6 +182,18 @@ export interface EvidenceItem {
   partners?: Array<{ person: string; n: number }>;
   quotes?: Array<{ ref: string; text: string }>;
   note?: string;
+  /** interview: `self` — the carrier answered; `secondary` — someone else (lowers the level to `said`); absent without the column */
+  answerSource?: 'self' | 'secondary';
+  /** S_HUB: replies received, all replies in the chat, place by replies received (1 = most), which rule made the hub */
+  received?: number;
+  repliesTotal?: number;
+  rank?: number;
+  by?: Array<'share' | 'top'>;
+  /** S_TAGGED_POSTS: top hashtags and posts per ISO week */
+  tags?: Array<{ tag: string; n: number }>;
+  weeks?: Array<{ week: string; n: number }>;
+  /** S_TOPICS: forum topics the person wrote in, messages per topic */
+  topics?: Array<{ id: string; n: number }>;
 }
 
 export interface EvidenceDoc {
@@ -188,6 +202,8 @@ export interface EvidenceDoc {
   source: { type: 'interviews' | 'chat'; file: string };
   params?: Record<string, unknown>;
   people: Array<{ code: string; role: string | null; messages?: number }>;
+  /** chat, forum groups only: topics in order of creation (title masked like a quote), messages and distinct people */
+  topics?: Array<{ id: string; title: string; messages: number; people: number }>;
   summary: { items: number; byLevel: Record<EvidenceLevel, number>; bySignal: Partial<Record<SignalCode, number>> };
   items: EvidenceItem[];
 }
@@ -204,15 +220,26 @@ export const noDecisionNote = (): string => tr('со слов, без случа
 /* ── interview answers ──────────────────────────────────────────────── */
 
 export interface RejectedRow { line: number; why: string }
-export interface InterviewImport { doc: EvidenceDoc; rejected: RejectedRow[]; unanswered: number; badDates: RejectedRow[] }
+export interface InterviewImport { doc: EvidenceDoc; rejected: RejectedRow[]; unanswered: number; badDates: RejectedRow[]; badSources: RejectedRow[]; weakRefs: number; secondary: number }
+
+/**
+ * A reference to a primary record: a message (`msg:123`), a link (`https://…`, `www.…`, `t.me/…`) or a file / journal
+ * and a line (`journal.csv:45`, `log:12-14`). Anything else ("seen in the shift chat") is a pointer, not a record.
+ */
+export function isPrimaryRef(ref: string): boolean {
+  const r = ref.trim();
+  return /^(?:https?:\/\/|www\.)\S+$/i.test(r) || /^(?:t\.me|telegram\.me|wa\.me)\/\S+$/i.test(r) || /^[^\s:|]+:\d+(?:[-–]\d+)?$/u.test(r);
+}
+export const weakRefNote = (): string => tr('ссылка не похожа на ссылку на первичную запись (msg:id, url, журнал:строка) — уровень «случай»', 'the reference does not look like a reference to a primary record (msg:id, url, journal:line) — level "case"');
+export const secondaryNote = (): string => tr('со слов: отвечал не сам носитель — решение по нему не принимается, спросите носителя', 'said only: the answer is not from the carrier — not a basis for a decision; ask the carrier');
 
 export function interviewEvidence(text: string, file: string): InterviewImport | { error: string } {
   const table = splitTable(stripBom(text), ['role', 'person_code', 'question_id', 'answer']);
   if (table === null) return { error: tr(`шапка бланка не та: нужны колонки ${FORM_COLUMNS.join(',')}`, `wrong form header: columns ${FORM_COLUMNS.join(',')} are required`) };
   const { head, rows } = table;
   const col = (n: string): number => head.indexOf(n);
-  const items: EvidenceItem[] = []; const rejected: RejectedRow[] = []; const badDates: RejectedRow[] = [];
-  let unanswered = 0;
+  const items: EvidenceItem[] = []; const rejected: RejectedRow[] = []; const badDates: RejectedRow[] = []; const badSources: RejectedRow[] = [];
+  let unanswered = 0; let weakRefs = 0; let secondary = 0;
   const seen = new Map<string, number>();
   const people = new Map<string, string>();
   for (const r of rows) {
@@ -231,7 +258,17 @@ export function interviewEvidence(text: string, file: string): InterviewImport |
       caseDate = isoDate(rawDate);
       if (caseDate === null) badDates.push({ line: r.line, why: tr(`case_date «${rawDate}» не распознана (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ) — считается без даты`, `case_date "${rawDate}" not recognised (YYYY-MM-DD or DD.MM.YYYY) — treated as no date`) });
     }
-    const level: EvidenceLevel = ref !== '' ? 'record' : caseDate !== null ? 'case' : 'said';
+    const refs = ref === '' ? [] : ref.split('|').map((x) => x.trim()).filter((x) => x !== '');
+    const primary = refs.some(isPrimaryRef);
+    // the optional `source` column: self (the carrier) | secondary (someone else); anything else is treated as secondary
+    const rawSrc = get('source').toLowerCase();
+    let answerSource: 'self' | 'secondary' | undefined;
+    if (rawSrc === 'self' || rawSrc === 'secondary') answerSource = rawSrc;
+    else if (rawSrc !== '') { answerSource = 'secondary'; badSources.push({ line: r.line, why: tr(`source «${get('source')}» — нужно self или secondary; считается secondary`, `source "${get('source')}" must be self or secondary; treated as secondary`) }); }
+    let level: EvidenceLevel = primary ? 'record' : refs.length > 0 || caseDate !== null ? 'case' : 'said';
+    const weak = refs.length > 0 && !primary;
+    if (answerSource === 'secondary') { level = 'said'; secondary++; } else if (weak) weakRefs++;
+    const note = answerSource === 'secondary' ? secondaryNote() : level === 'said' ? noDecisionNote() : weak ? weakRefNote() : null;
     const base = `iv:${person}:${q}`;
     const k = (seen.get(base) ?? 0) + 1; seen.set(base, k);
     if (!people.has(person)) people.set(person, role);
@@ -239,8 +276,9 @@ export function interviewEvidence(text: string, file: string): InterviewImport |
       id: k === 1 ? base : `${base}#${k}`, source: 'interview', signal: 'I_CLAIM', role, person, question: q,
       statement: answer, level, decisionGrade: level !== 'said',
       ...(caseDate !== null ? { caseDate } : {}),
-      evidenceRef: ref === '' ? [] : ref.split('|').map((x) => x.trim()).filter((x) => x !== ''),
-      ...(level === 'said' ? { note: noDecisionNote() } : {}),
+      evidenceRef: refs,
+      ...(note !== null ? { note } : {}),
+      ...(answerSource !== undefined ? { answerSource } : {}),
     });
   }
   const doc: EvidenceDoc = {
@@ -248,12 +286,24 @@ export function interviewEvidence(text: string, file: string): InterviewImport |
     people: [...people.entries()].map(([code, role]) => ({ code, role })).sort((a, b) => cmp(a.code, b.code)),
     summary: summarize(items), items,
   };
-  return { doc, rejected, unanswered, badDates };
+  return { doc, rejected, unanswered, badDates, badSources, weakRefs, secondary };
 }
 
 /* ── Telegram Desktop chat export ───────────────────────────────────── */
 
-export interface ChatMsg { id: string; from: string | null; fromName: string | null; date: string; text: string; photo: boolean; file: boolean; replyTo: string | null }
+/**
+ * `replyTo` — a real reply only: in a forum group, `reply_to_message_id` equal to the id of a topic-creation service
+ * message (`action: "topic_created"`) is the topic, not a reply. `topic` — the forum topic of the message (directly, or
+ * through the message it replies to), null outside a forum or in the general topic. `tags` — hashtags, lower case.
+ */
+export interface ChatMsg { id: string; from: string | null; fromName: string | null; date: string; text: string; photo: boolean; file: boolean; replyTo: string | null; topic: { id: string; title: string } | null; tags: string[] }
+
+/** `#word` at a word start (not inside a link such as `page#row`), lower case, each once */
+export function hashtagsOf(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}_\/#&])#[\p{L}\p{N}_]+/gu)) { const t = m[0].toLowerCase(); if (!out.includes(t)) out.push(t); }
+  return out;
+}
 export type ChatParseError = { error: 'json' | 'shape' | 'full-export'; detail: string };
 
 /** `text` of a message: a string or an array of strings and `{type, text}` segments. */
@@ -263,7 +313,7 @@ export function flattenText(t: unknown): string {
   return '';
 }
 
-export function parseChatExport(text: string): { name: string | null; messages: ChatMsg[]; service: number } | ChatParseError {
+export function parseChatExport(text: string): { name: string | null; messages: ChatMsg[]; service: number; topics: Array<{ id: string; title: string }> } | ChatParseError {
   let j: unknown;
   try { j = JSON.parse(stripBom(text)); } catch (e) { return { error: 'json', detail: errText(e) }; }
   if (j === null || typeof j !== 'object' || Array.isArray(j)) return { error: 'shape', detail: tr('верхний уровень — не объект', 'the top level is not an object') };
@@ -273,6 +323,16 @@ export function parseChatExport(text: string): { name: string | null; messages: 
     return { error: 'shape', detail: tr('нет массива messages', 'no messages array') };
   }
   const messages: ChatMsg[] = []; let service = 0;
+  // forum topics: a service message `topic_created` opens a topic; its id is what messages in the topic "reply" to
+  const topics = new Map<string, { id: string; title: string }>();
+  for (const raw of o.messages) {
+    const m = (raw ?? {}) as Record<string, unknown>;
+    if (m['type'] === 'service' && m['action'] === 'topic_created' && m['id'] !== undefined && m['id'] !== null) {
+      const id = String(m['id']);
+      topics.set(id, { id, title: typeof m['title'] === 'string' ? m['title'] : '' });
+    }
+  }
+  const topicOf = new Map<string, { id: string; title: string } | null>();
   for (const raw of o.messages) {
     const m = (raw ?? {}) as Record<string, unknown>;
     if (m['type'] !== undefined && m['type'] !== 'message') { service++; continue; }
@@ -280,19 +340,26 @@ export function parseChatExport(text: string): { name: string | null; messages: 
     const fromId = m['from_id'] === undefined || m['from_id'] === null ? null : String(m['from_id']);
     const fromName = typeof m['from'] === 'string' && m['from'].trim() !== '' ? m['from'].trim() : null;
     const media = typeof m['media_type'] === 'string' ? m['media_type'] : '';
+    const rawReply = m['reply_to_message_id'] === undefined || m['reply_to_message_id'] === null ? null : String(m['reply_to_message_id']);
+    const toTopic = rawReply !== null ? topics.get(rawReply) : undefined;
+    const topic = toTopic ?? (rawReply !== null ? topicOf.get(rawReply) ?? null : null);
+    topicOf.set(String(m['id']), topic);
+    const body = flattenText(m['text']);
     messages.push({
       id: String(m['id']),
       from: fromId ?? (fromName !== null ? `name:${fromName}` : null),
       fromName,
       date: typeof m['date'] === 'string' ? m['date'] : '',
-      text: flattenText(m['text']),
+      text: body,
       photo: m['photo'] !== undefined && m['photo'] !== null,
       // Telegram Desktop gives a sticker or a GIF a `file` field too; neither is a document
       file: media !== 'sticker' && media !== 'animation' && ((m['file'] !== undefined && m['file'] !== null) || media !== ''),
-      replyTo: m['reply_to_message_id'] === undefined || m['reply_to_message_id'] === null ? null : String(m['reply_to_message_id']),
+      replyTo: toTopic !== undefined ? null : rawReply,
+      topic,
+      tags: hashtagsOf(body),
     });
   }
-  return { name: typeof o.name === 'string' ? o.name : null, messages, service };
+  return { name: typeof o.name === 'string' ? o.name : null, messages, service, topics: [...topics.values()] };
 }
 
 export interface ChatDict { commitment: string[]; assignment: string[]; money: string[] }
@@ -379,8 +446,22 @@ export function isWorkTime(c: { hour: number; weekday: number }, w: WorkHours): 
   return false;
 }
 
-export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number }
-export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare: 0.4, quoteLen: 80 } as const;
+/** `hubTop` — the top-k by replies received are hubs too (0 — off); `tags` — only these hashtags make a tagged post (null — any) */
+export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number; hubTop?: number; tags?: string[] | null }
+export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare: 0.4, hubTop: 2, topTags: 5, quoteLen: 80 } as const;
+
+/** ISO week of a local export date (`2026-11-02T…` → `2026-W45`), or null */
+export function isoWeekOf(date: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (m === null) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(d.getTime())) return null;
+  const wd = (d.getUTCDay() + 6) % 7; // Monday 0
+  d.setUTCDate(d.getUTCDate() - wd + 3); // Thursday of the week decides the year
+  const y = d.getUTCFullYear();
+  const week = Math.ceil(((d.getTime() - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+  return `${y}-W${String(week).padStart(2, '0')}`;
+}
 
 export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number }
 
@@ -421,14 +502,14 @@ export function maskQuote(text: string, names: ReadonlyArray<[string, string]>):
   return t.length > CHAT_DEFAULTS.quoteLen ? `${t.slice(0, CHAT_DEFAULTS.quoteLen - 1)}…` : t;
 }
 
-export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, roles: readonly IntakeRole[], o: ChatOpts, file: string): ChatImport {
+export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; topics?: Array<{ id: string; title: string }> }, roles: readonly IntakeRole[], o: ChatOpts, file: string): ChatImport {
   // participant → code: roles file first (from_id or display name), else U1, U2… in order of the first message
   const codeOf = new Map<string, { code: string; role: string | null }>();
   const byIdent = new Map<string, { code: string; role: string }>();
   for (const r of roles) for (const p of r.people) for (const c of p.chat) byIdent.set(c.toLowerCase(), { code: p.code, role: r.role });
   let u = 0; let unmapped = 0; let noSender = 0;
   const names = new Map<string, string>();
-  for (const m of o.quotes ? roles : []) for (const p of m.people) for (const c of p.chat) if (!/^(user|channel|chat)\d+$/i.test(c) && c.length >= 3) names.set(c, p.code);
+  for (const m of roles) for (const p of m.people) for (const c of p.chat) if (!/^(user|channel|chat)\d+$/i.test(c) && c.length >= 3) names.set(c, p.code);
   const msgs = parsed.messages.filter((m) => { if (m.from === null) { noSender++; return false; } return true; });
   for (const m of msgs) {
     if (codeOf.has(m.from!)) continue;
@@ -436,23 +517,26 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
     if (hit !== undefined) codeOf.set(m.from!, hit);
     else { u++; unmapped++; codeOf.set(m.from!, { code: `U${u}`, role: null }); }
   }
-  if (o.quotes) for (const m of msgs) if (m.fromName !== null) {
+  for (const m of msgs) if (m.fromName !== null) {
     const code = codeOf.get(m.from!)!.code;
     names.set(m.fromName, code);
     for (const part of m.fromName.split(/\s+/)) if (part.length >= 3 && !names.has(part)) names.set(part, code);
   }
   const nameList = [...names.entries()].sort((a, b) => b[0].length - a[0].length || cmp(a[0], b[0]));
   const byId = new Map(msgs.map((m) => [m.id, m]));
-  interface Acc { code: string; role: string | null; msgs: string[]; off: string[]; photos: string[]; files: string[]; out: string[]; in: string[]; outTo: Map<string, number>; inFrom: Map<string, number>; commit: string[]; assign: string[]; money: string[] }
+  interface Acc { code: string; role: string | null; msgs: string[]; off: string[]; photos: string[]; files: string[]; out: string[]; in: string[]; outTo: Map<string, number>; inFrom: Map<string, number>; commit: string[]; assign: string[]; money: string[]; tagged: string[]; tagN: Map<string, number>; weekN: Map<string, number>; topicMsgs: string[]; topicN: Map<string, number> }
   const acc = new Map<string, Acc>();
   const get = (code: string, role: string | null): Acc => {
     let a = acc.get(code);
-    if (a === undefined) { a = { code, role, msgs: [], off: [], photos: [], files: [], out: [], in: [], outTo: new Map(), inFrom: new Map(), commit: [], assign: [], money: [] }; acc.set(code, a); }
+    if (a === undefined) { a = { code, role, msgs: [], off: [], photos: [], files: [], out: [], in: [], outTo: new Map(), inFrom: new Map(), commit: [], assign: [], money: [], tagged: [], tagN: new Map(), weekN: new Map(), topicMsgs: [], topicN: new Map() }; acc.set(code, a); }
     return a;
   };
   const isCommit = dictMatcher(o.dict.commitment); const isAssign = dictMatcher(o.dict.assignment); const isMoney = dictMatcher(o.dict.money);
   let undated = 0; let replyOutside = 0; let replies = 0;
   const textOf = new Map<string, string>();
+  const wanted = o.tags ?? null;
+  const topicStat = new Map<string, { messages: number; people: Set<string> }>();
+  const inReplies = new Set<string>();
   for (const m of msgs) {
     const who = codeOf.get(m.from!)!;
     const a = get(who.code, who.role);
@@ -462,9 +546,22 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
     else if (!isWorkTime(c, o.hours)) a.off.push(m.id);
     if (m.photo) a.photos.push(m.id);
     if (m.file && !m.photo) a.files.push(m.id);
+    // a hashtag post (an act, a report: "#акт машина 12 сдана") — counted on its own, not as a commitment or an assignment
+    const tags = (wanted === null ? m.tags : m.tags.filter((t) => wanted.includes(t))).map((t) => maskQuote(t, nameList));
+    if (tags.length > 0) {
+      a.tagged.push(m.id);
+      for (const t of new Set(tags)) a.tagN.set(t, (a.tagN.get(t) ?? 0) + 1);
+      const wk = isoWeekOf(m.date);
+      if (wk !== null) a.weekN.set(wk, (a.weekN.get(wk) ?? 0) + 1);
+    }
+    if (m.topic !== null) {
+      a.topicMsgs.push(m.id); a.topicN.set(m.topic.id, (a.topicN.get(m.topic.id) ?? 0) + 1);
+      const ts = topicStat.get(m.topic.id) ?? { messages: 0, people: new Set<string>() };
+      ts.messages++; ts.people.add(who.code); topicStat.set(m.topic.id, ts);
+    }
     if (m.text !== '') {
-      if (isCommit(m.text)) a.commit.push(m.id);
-      if (isAssign(m.text)) a.assign.push(m.id);
+      if (tags.length === 0 && isCommit(m.text)) a.commit.push(m.id);
+      if (tags.length === 0 && isAssign(m.text)) a.assign.push(m.id);
       if (isMoney(m.text)) a.money.push(m.id);
       if (o.quotes) textOf.set(m.id, m.text);
     }
@@ -474,6 +571,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
       const to = codeOf.get(target.from!)!;
       if (to.code === who.code) continue;
       replies++;
+      inReplies.add(who.code); inReplies.add(to.code);
       a.out.push(m.id); a.outTo.set(to.code, (a.outTo.get(to.code) ?? 0) + 1);
       const b = get(to.code, to.role);
       b.in.push(m.id); b.inFrom.set(who.code, (b.inFrom.get(who.code) ?? 0) + 1);
@@ -485,6 +583,12 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
   const items: EvidenceItem[] = [];
   const people = [...acc.values()].sort((x, y) => cmp(x.code, y.code));
+  // hub threshold: the share of all replies, never below 2 / (people in the reply network) — in a small chat anyone
+  // could pass a fixed share; plus the top-k by replies received, so that a large chat has a hub too
+  const hubTop = o.hubTop ?? CHAT_DEFAULTS.hubTop;
+  const hubThreshold = inReplies.size > 0 ? Math.max(o.hubShare, 2 / inReplies.size) : o.hubShare;
+  const rankOf = (a: Acc): number => 1 + people.filter((x) => x.in.length > a.in.length).length;
+  const topicOrder = (parsed.topics ?? []).map((t) => t.id);
   for (const a of people) {
     const base = { source: 'chat' as const, role: a.role, person: a.code, level: 'record' as const, decisionGrade: true };
     const n = a.msgs.length;
@@ -495,10 +599,24 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
     if (a.files.length > 0) push('S_FILES', tr(`файлов: ${a.files.length}`, `files: ${a.files.length}`), { value: a.files.length, ...refs(a.files) });
     if (a.out.length > 0) push('S_REPLIES_TO', tr(`отвечает другим: ${a.out.length}`, `replies to others: ${a.out.length}`), { value: a.out.length, partners: partners(a.outTo), ...refs(a.out) });
     if (a.in.length > 0) push('S_REPLIED_BY', tr(`ему отвечают: ${a.in.length}`, `replied to by others: ${a.in.length}`), { value: a.in.length, partners: partners(a.inFrom), ...refs(a.in) });
-    // hub: at least two different people reply to this person and these replies are ≥ hubShare of all replies in the chat
+    // hub: at least two different people reply to this person, and these replies are ≥ the threshold share of all
+    // replies OR the person is in the top-k by replies received
     const inShare = replies > 0 ? a.in.length / replies : 0;
-    if (a.inFrom.size >= 2 && inShare >= o.hubShare) {
-      push('S_HUB', tr(`узел: ему отвечают ${a.inFrom.size} человек(а), ${Math.round(inShare * 100)} % всех ответов`, `hub: ${a.inFrom.size} people reply to them, ${Math.round(inShare * 100)} % of all replies`), { value: a.inFrom.size, share: r3(inShare), partners: partners(a.inFrom), ...refs(a.in) });
+    const rank = rankOf(a);
+    const by: Array<'share' | 'top'> = [...(inShare >= hubThreshold ? ['share' as const] : []), ...(a.in.length > 0 && rank <= hubTop ? ['top' as const] : [])];
+    if (a.inFrom.size >= 2 && by.length > 0) {
+      push('S_HUB', tr(`узел: ему отвечают ${a.inFrom.size} человек(а), ${Math.round(inShare * 100)} % всех ответов (${a.in.length} из ${replies}), место ${rank} по полученным ответам`, `hub: ${a.inFrom.size} people reply to them, ${Math.round(inShare * 100)} % of all replies (${a.in.length} of ${replies}), place ${rank} by replies received`), { value: a.inFrom.size, share: r3(inShare), received: a.in.length, repliesTotal: replies, rank, by, partners: partners(a.inFrom), ...refs(a.in) });
+    }
+    if (a.topicN.size > 0) {
+      const ts = [...a.topicN.entries()].map(([id, n]) => ({ id, n })).sort((x, y) => topicOrder.indexOf(x.id) - topicOrder.indexOf(y.id));
+      push('S_TOPICS', tr(`пишет в темах форума: ${a.topicN.size} из ${topicOrder.length}, сообщений в темах ${a.topicMsgs.length}`, `writes in forum topics: ${a.topicN.size} of ${topicOrder.length}, ${a.topicMsgs.length} messages in topics`), { value: a.topicN.size, topics: ts, ...refs(a.topicMsgs) });
+    }
+    if (a.tagged.length > 0) {
+      const tagList = [...a.tagN.entries()].map(([tag, n]) => ({ tag, n })).sort((x, y) => y.n - x.n || cmp(x.tag, y.tag));
+      push('S_TAGGED_POSTS', tr(`посты с хэштегами: ${a.tagged.length}`, `hashtag posts: ${a.tagged.length}`), {
+        value: a.tagged.length, tags: wanted === null ? tagList.slice(0, CHAT_DEFAULTS.topTags) : tagList,
+        weeks: [...a.weekN.entries()].map(([week, n]) => ({ week, n })).sort((x, y) => cmp(x.week, y.week)), ...refs(a.tagged),
+      });
     }
     if (a.commit.length > 0) push('S_COMMITMENT', tr(`берёт на себя (обязательства): ${a.commit.length}`, `takes on work (commitments): ${a.commit.length}`), { value: a.commit.length, ...refs(a.commit), ...quotes(a.commit) });
     if (a.assign.length > 0) push('S_ASSIGNMENT', tr(`распределяет работу: ${a.assign.length}`, `assigns work: ${a.assign.length}`), { value: a.assign.length, ...refs(a.assign), ...quotes(a.assign) });
@@ -506,8 +624,9 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number }, r
   }
   const doc: EvidenceDoc = {
     kind: EVIDENCE_KIND, version: EVIDENCE_VERSION, source: { type: 'chat', file },
-    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local' },
+    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}) },
     people: people.map((a) => ({ code: a.code, role: a.role, messages: a.msgs.length })),
+    ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,
   };
   return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender };
