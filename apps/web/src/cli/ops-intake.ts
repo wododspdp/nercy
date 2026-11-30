@@ -17,6 +17,7 @@ import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from 
 import { outPathError, writeAtomic } from './ops-run.js';
 import { emitDoc } from './ops-calibrate-journal.js';
 import { samePath } from './ops-migrate.js';
+import { parseMoneyWords } from '../logic/intake-money.js';
 import {
   parseRoles, interviewScript, interviewEvidence, parseChatExport, chatEvidence, parseDict, parseHours, parseDays,
   DEFAULT_DICT, CHAT_DEFAULTS, foldTag, type EvidenceDoc, type IntakeRole, type ChatDict,
@@ -36,7 +37,7 @@ const SUBS: readonly Sub[] = ['interview-script', 'interviews', 'chat'];
 const KNOWN: Record<Sub, { value: string[]; bool: string[] }> = {
   'interview-script': { value: ['--roles', '--md', '--form', '--title', '--date', '--out'], bool: [] },
   interviews: { value: ['--out'], bool: [] },
-  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags'], bool: ['--quotes'] },
+  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags', '--money-words'], bool: ['--quotes'] },
 };
 
 export interface IntakeArgs { sub: Sub; input?: string; v: Record<string, string>; quotes: boolean }
@@ -65,7 +66,7 @@ export function parseIntakeArgs(argv: readonly string[]): { ok: true; a: IntakeA
   } else if (pos.length !== 1) {
     return { ok: false, sub, error: sub === 'interviews' ? tr('нужен ровно один бланк ответов: ops intake interviews <ответы.csv>', 'exactly one answer form is required: ops intake interviews <answers.csv>') : tr('нужна ровно одна выгрузка: ops intake chat <result.json>', 'exactly one export is required: ops intake chat <result.json>') };
   }
-  const inputs = [pos[0], v['--roles'], v['--dict']].filter((x): x is string => x !== undefined);
+  const inputs = [pos[0], v['--roles'], v['--dict'], v['--money-words']].filter((x): x is string => x !== undefined);
   for (const f of ['--out', '--md', '--form']) {
     const p = v[f];
     if (p === undefined || p === '-') continue;
@@ -116,7 +117,8 @@ export function opsIntakeInterviews(text: string, file: string): OpsDoc<Evidence
   return { ...envelope('ok', meta, [], warnings, { summary: r.doc.summary, people: r.doc.people }), evidenceDoc: r.doc };
 }
 
-export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string; hubTop?: string; tags?: string }
+/** `moneyWords` — the text of the `--money-words` file */
+export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string; hubTop?: string; tags?: string; moneyWords?: string }
 
 /** Pure part of chat. */
 export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc<EvidenceResult> & { evidenceDoc?: EvidenceDoc } {
@@ -142,7 +144,10 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
     tags = [...byFold.values()];
   }
   let dict: ChatDict = DEFAULT_DICT;
-  if (p.dict !== undefined) { const d = parseDict(p.dict); if ('error' in d) return envelope('invalid', meta, [issue('E_INTAKE_DICT', d.error)]); dict = { ...DEFAULT_DICT, ...d.dict }; }
+  let moneyAmounts = true;
+  if (p.dict !== undefined) { const d = parseDict(p.dict); if ('error' in d) return envelope('invalid', meta, [issue('E_INTAKE_DICT', d.error)]); dict = { ...DEFAULT_DICT, ...d.dict }; if (d.dict.money !== undefined) moneyAmounts = false; }
+  let moneyWords: string[] | undefined;
+  if (p.moneyWords !== undefined) { const w = parseMoneyWords(p.moneyWords); if ('error' in w) return envelope('invalid', meta, [issue('E_INTAKE_DICT', w.error)]); moneyWords = w.words; }
   let roles: IntakeRole[] = [];
   const warnings: OpsIssue[] = [];
   if (p.roles !== undefined) {
@@ -157,7 +162,7 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
     if (parsed.error === 'json') return envelope('invalid', meta, [issue('E_INTAKE_JSON', tr(`выгрузка — не JSON (файл обрезан или не тот): ${parsed.detail}`, `the export is not JSON (truncated or the wrong file): ${parsed.detail}`), '/', hint)]);
     return envelope('invalid', meta, [issue('E_INTAKE_SHAPE', tr(`выгрузка не похожа на чат Telegram: ${parsed.detail}`, `the export does not look like a Telegram chat: ${parsed.detail}`), '/', hint)]);
   }
-  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare, hubTop, tags }, basename(file));
+  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare, hubTop, tags, moneyAmounts, ...(moneyWords !== undefined ? { moneyWords } : {}) }, basename(file));
   if (r.unmapped > 0) warnings.push(warnIssue('E_INTAKE_UNMAPPED', p.roles === undefined
     ? tr(`участников без роли: ${r.unmapped} — без --roles все получают коды U1, U2, …`, `participants without a role: ${r.unmapped} — without --roles all get codes U1, U2, …`)
     : tr(`участников без роли: ${r.unmapped} (коды U1, U2, …) — добавьте их from_id в chat у роли`, `participants without a role: ${r.unmapped} (codes U1, U2, …) — add their from_id to a role's chat list`)));
@@ -219,8 +224,10 @@ export async function opsIntakeMain(argv: readonly string[], log: (s: string) =>
   if (a.v['--roles'] !== undefined) { const r = readText(a.v['--roles']); if (typeof r !== 'string') return fail(a.sub, r, '-', log, stdout); roles = { text: r, file: a.v['--roles'] }; }
   let dict: string | undefined;
   if (a.v['--dict'] !== undefined) { const d = readText(a.v['--dict']); if (typeof d !== 'string') return fail(a.sub, d, '-', log, stdout); dict = d; }
+  let moneyWords: string | undefined;
+  if (a.v['--money-words'] !== undefined) { const d = readText(a.v['--money-words']); if (typeof d !== 'string') return fail(a.sub, d, '-', log, stdout); moneyWords = d; }
   return finishEvidence(opsIntakeChat(t, a.input!, {
-    ...(roles !== undefined ? { roles } : {}), ...(dict !== undefined ? { dict } : {}), quotes: a.quotes,
+    ...(roles !== undefined ? { roles } : {}), ...(dict !== undefined ? { dict } : {}), ...(moneyWords !== undefined ? { moneyWords } : {}), quotes: a.quotes,
     ...(a.v['--hours'] !== undefined ? { hours: a.v['--hours'] } : {}), ...(a.v['--days'] !== undefined ? { days: a.v['--days'] } : {}),
     ...(a.v['--max-refs'] !== undefined ? { maxRefs: a.v['--max-refs'] } : {}), ...(a.v['--hub-share'] !== undefined ? { hubShare: a.v['--hub-share'] } : {}),
     ...(a.v['--hub-top'] !== undefined ? { hubTop: a.v['--hub-top'] } : {}), ...(a.v['--tags'] !== undefined ? { tags: a.v['--tags'] } : {}),

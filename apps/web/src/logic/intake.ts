@@ -18,6 +18,7 @@
  * Human-readable strings go through `tr(ru, en)`; codes, ids, numbers and the order of items do not depend on the language.
  */
 import { tr } from '@ops/core';
+import { MONEY_WORDS, MONEY_AMOUNT } from './intake-money.js';
 
 export const EVIDENCE_KIND = 'ops-intake-evidence';
 export const EVIDENCE_VERSION = 1;
@@ -396,15 +397,16 @@ export function parseChatExport(text: string): { name: string | null; messages: 
 
 export interface ChatDict { commitment: string[]; assignment: string[]; money: string[] }
 
-/** Default dictionaries (ru + en): word starts, case-insensitive; an entry without letters/digits (a currency sign) matches anywhere. */
+/**
+ * Default dictionaries (ru + en): word starts (`=word` — a whole word), case-insensitive, ё = е; an entry without
+ * letters/digits (a currency sign) matches anywhere. The money list is data in `intake-money.ts`.
+ */
 export const DEFAULT_DICT: ChatDict = {
   commitment: ['сделаю', 'беру на себя', 'возьму', 'займусь', 'я сам', 'проконтролирую', 'привезу', 'заберу', 'отвезу', 'договорюсь', 'решу', 'проверю',
     "i'll", 'i will', 'on it', 'will do', "i'm on", 'i can take', "i'll take", 'leave it to me'],
   assignment: ['сделай', 'сделайте', 'возьми', 'возьмите', 'займись', 'займитесь', 'проверь', 'проверьте', 'нужно', 'надо', 'поручаю', 'кто может', 'кто возьм', 'срочно',
     'please', 'can you', 'could you', 'need you to', 'assign', 'who can', 'asap', 'urgent'],
-  money: ['наличн', 'нал ', 'налом', 'перевод', 'перевёл', 'перевел', 'переведи', 'оплат', 'деньг', 'касс', 'сдач', 'руб', 'лари', 'долг', 'аванс', 'предоплат', 'залог', 'штраф', 'чек',
-    'cash', 'transfer', 'paid', 'payment', 'pay ', 'money', 'invoice', 'deposit', 'refund', 'fine',
-    '₽', '$', '€', '₾', '£'],
+  money: [...MONEY_WORDS],
 };
 
 export function parseDict(text: string): { dict: Partial<ChatDict> } | { error: string } {
@@ -420,14 +422,21 @@ export function parseDict(text: string): { dict: Partial<ChatDict> } | { error: 
   return { dict: out };
 }
 
-/** Dictionary → matcher: a word start for entries with letters, anywhere for symbol-only entries. */
+/**
+ * Dictionary → matcher: a word start for entries with letters (`=word` — the whole word only), anywhere for
+ * symbol-only entries. Case-insensitive, ё = е on both sides.
+ */
 export function dictMatcher(words: readonly string[]): (text: string) => boolean {
   const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const lettered = words.filter((w) => /[\p{L}\p{N}]/u.test(w)).map((w) => esc(w.toLowerCase()));
-  const symbols = words.filter((w) => !/[\p{L}\p{N}]/u.test(w));
-  const re = lettered.length > 0 ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${lettered.join('|')})`, 'iu') : null;
+  const fold = (s: string): string => s.toLowerCase().replace(/ё/g, 'е');
+  const lettered = words.filter((w) => /[\p{L}\p{N}]/u.test(w));
+  const prefix = lettered.filter((w) => !w.startsWith('=')).map((w) => esc(fold(w)));
+  const whole = lettered.filter((w) => w.startsWith('=')).map((w) => esc(fold(w.slice(1))));
+  const symbols = words.filter((w) => !/[\p{L}\p{N}]/u.test(w) && w !== '=');
+  const alts = [...(prefix.length > 0 ? [`(?:${prefix.join('|')})`] : []), ...(whole.length > 0 ? [`(?:${whole.join('|')})(?![\\p{L}\\p{N}_])`] : [])];
+  const re = alts.length > 0 ? new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alts.join('|')})`, 'iu') : null;
   return (text: string): boolean => {
-    const t = text.toLowerCase().replace(/[’`]/g, "'");
+    const t = fold(text).replace(/[’`]/g, "'");
     return (re !== null && re.test(t)) || symbols.some((s) => t.includes(s));
   };
 }
@@ -479,7 +488,8 @@ export function isWorkTime(c: { hour: number; weekday: number }, w: WorkHours): 
 }
 
 /** `hubTop` — the top-k by replies received are hubs too (0 — off); `tags` — only these hashtags make a tagged post (null — any) */
-export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number; hubTop?: number; tags?: string[] | null }
+/** `moneyWords` — entries added to `dict.money` (`--money-words`); `moneyAmounts` — a number with a currency is money (default true; off when `--dict` replaces the money list) */
+export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number; hubTop?: number; tags?: string[] | null; moneyWords?: string[]; moneyAmounts?: boolean }
 export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare: 0.4, hubTop: 2, topTags: 5, quoteLen: 80 } as const;
 
 /** ISO week of a local export date (`2026-11-02T…` → `2026-W45`), or null */
@@ -563,7 +573,10 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     if (a === undefined) { a = { code, role, msgs: [], off: [], photos: [], files: [], out: [], in: [], outTo: new Map(), inFrom: new Map(), commit: [], assign: [], money: [], tagged: [], tagN: new Map(), weekN: new Map(), topicMsgs: [], topicN: new Map(), mentioned: [], mentionedBy: new Map() }; acc.set(code, a); }
     return a;
   };
-  const isCommit = dictMatcher(o.dict.commitment); const isAssign = dictMatcher(o.dict.assignment); const isMoney = dictMatcher(o.dict.money);
+  const isCommit = dictMatcher(o.dict.commitment); const isAssign = dictMatcher(o.dict.assignment);
+  const isMoneyWord = dictMatcher([...o.dict.money, ...(o.moneyWords ?? [])]);
+  const amounts = o.moneyAmounts ?? true;
+  const isMoney = (t: string): boolean => isMoneyWord(t) || (amounts && MONEY_AMOUNT.some((r) => r.test(t)));
   let undated = 0; let replyOutside = 0; let replies = 0;
   const textOf = new Map<string, string>();
   const wanted = o.tags ?? null;
@@ -707,7 +720,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   }
   const doc: EvidenceDoc = {
     kind: EVIDENCE_KIND, version: EVIDENCE_VERSION, source: { type: 'chat', file },
-    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}) },
+    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}), ...(o.moneyWords !== undefined ? { moneyWords: o.moneyWords.length } : {}) },
     people: people.map((a) => ({ code: a.code, role: a.role, messages: a.msgs.length })),
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,

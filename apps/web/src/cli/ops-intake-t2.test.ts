@@ -103,6 +103,34 @@ describe('T2 item 3: "addressed" and "answers others" as two measures; the exper
   });
 });
 
+describe('T2 item 5: the money dictionary (data module, --money-words)', () => {
+  const MONEY = ['депозит 100 USD', 'сумма 250 GEL', 'взял 50 лар', 'сдал нал', 'ТНВТ 320', 'оплачено 40 евро', 'залог 300', 'безнал прошёл',
+    'перевод на карту', '100usd', '20 € сдача', '₾15', 'оплатил', 'итого 30 долларов', 'EUR 40', '500 руб'];
+  const NOT = ['едем на склад Европа', 'налог на имущество', 'наладил машину', 'Ларионов приехал', 'europe trip', 'сумка в багажнике', 'налево от входа'];
+  it('currencies by code and word, numbers with a currency, deposit / sum / paid / cash words; no false hits on similar words', () => {
+    const c = chat([...MONEY.map((t) => msg('1', t)), ...NOT.map((t) => msg('2', t))]);
+    const d = opsIntakeChat(c, 'result.json', { quotes: false }).evidenceDoc!;
+    const hit = item(d, 'ch:U1:S_MONEY').evidenceRef;
+    const missed = MONEY.filter((_, i) => !hit.includes(`msg:${100 + i}`));
+    expect(missed).toEqual(['ТНВТ 320']);
+    expect(has(d, 'ch:U2:S_MONEY')).toBe(false);
+  });
+
+  it('--money-words <file> adds entries (one per line, # comments, =word for a whole word) to the dictionary; bad file is invalid', async () => {
+    const c = chat(MONEY.map((t) => msg('1', t)));
+    const d = opsIntakeChat(c, 'result.json', { quotes: false, moneyWords: '# local words\nтнвт\n\n=кэш\n' }).evidenceDoc!;
+    expect(item(d, 'ch:U1:S_MONEY').value).toBe(MONEY.length);
+    expect(d.params).toMatchObject({ moneyWords: 2 });
+    expect(opsIntakeChat(c, 'result.json', { quotes: false, moneyWords: '# nothing\n' }).errors[0]!.code).toBe('E_INTAKE_DICT');
+    const f = join(dir, 'result.json'); writeFileSync(f, c);
+    const w = join(dir, 'money.txt'); writeFileSync(w, 'тнвт\n');
+    const r = await run(['intake', 'chat', f, '--money-words', w]);
+    expect(r.code).toBe(0);
+    expect((JSON.parse(r.out) as { result: { evidence: EvidenceDoc } }).result.evidence.items.find((i) => i.id === 'ch:U1:S_MONEY')!.value).toBe(MONEY.length);
+    expect((await run(['intake', 'chat', f, '--money-words', join(dir, 'none.txt')])).code).toBe(2);
+  });
+});
+
 describe('T2 bug 2: --tags does not change other signals', () => {
   it('a hashtag post is never a commitment or an assignment, with or without --tags; --tags filters S_TAGGED_POSTS only', () => {
     const c = chat([msg('1', '#мойка нужно помыть машину 12, сделаю'), msg('2', '#выдача машина 14'), msg('1', 'нужно проверить машину 3')]);
