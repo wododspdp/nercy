@@ -20,7 +20,7 @@
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, type AppointmentMetrics } from '@ops/core';
+import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, takeLang, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
@@ -96,6 +96,7 @@ export const OPS_USAGE =
   + '       ops inventory <запасы.json> [--out f] [--seed n] [--R n]   (П7: (s,S)/(R,Q), contract/inventory.schema.json)\n'
   + '       ops project <проекты.json> [--out f] [--seed n] [--R n]   (П7: CPM/PERT/Монте-Карло, contract/project.schema.json)\n'
   + '       вывод всех команд — единый конверт {status, code, meta, errors[], warnings[], result?} (contract/output.schema.json);\n'
+  + '       --lang ru|en (или NERCY_LANG) — язык человекочитаемого текста у любой команды; коды, поля JSON и числа не меняются\n'
   + '       --legacy и --envelope убраны (Б-263): формат всегда конверт; --out - — в stdout у всех команд\n'
   + '       ops calibrate-journal <journal.jsonl|события.csv> --model <net.json> [--map вид=шаг[,…]] [--tz ч] [--with-restored] [--events-out f.csv] [--out f] [--net-out <net.json>] [--write]   (Б-495/У-2: журнал бота «Смена» или общий журнал событий)\n'
   + '       ops agent-fit <модель.json> [--metric leadMean|leadP95] [--config пороги.json] [--exception класс] [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U4-A: каждому шагу — «сначала оформить процесс» / «хватит правила-скрипта» / «кандидат на агента» / «агент не окупится» с причинами и выигрышем всего процесса; перепроизводство у согласующего; пороги — contract/agent-fit.json)\n'
@@ -902,13 +903,30 @@ async function opsValidateMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   return code;
 }
 
-/** Entry point: argv without `node` and the script name. Returns the exit code. */
+/**
+ * Entry point: argv without `node` and the script name. Returns the exit code.
+ * `--lang ru|en` (or `NERCY_LANG`) sets the language of the human text for the duration of the call (`@ops/core` i18n).
+ */
 export async function opsMain(
   argv: readonly string[],
   log: (s: string) => void = (s) => process.stderr.write(s + '\n'),
   stdout: (s: string) => void = (s) => process.stdout.write(s),
   /** threads of the replication pool without the flag and `OPS_WORKERS` (CLI entry — auto; tests — 1) */
   mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean } = {},
+): Promise<number> {
+  if (mainOpts.pooled === true) return opsMainBody(argv, log, stdout, mainOpts);
+  const l = takeLang(argv, process.env['NERCY_LANG']);
+  if ('error' in l) { log(`ops: ${l.error}`); return 2; }
+  const prev = getLang();
+  setLang(l.lang);
+  try { return await opsMainBody(l.argv, log, stdout, mainOpts); } finally { setLang(prev); }
+}
+
+async function opsMainBody(
+  argv: readonly string[],
+  log: (s: string) => void,
+  stdout: (s: string) => void,
+  mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean },
 ): Promise<number> {
   // --workers n|auto / OPS_WORKERS — replication pool for the whole call; the numbers do not depend on the thread count
   if (mainOpts.pooled !== true) {
