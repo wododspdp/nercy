@@ -13,6 +13,7 @@ import type { SandboxNet } from './sandbox.js';
 import { looksLikeSecret } from './secrets.js';
 import { originOf, tagOf } from './origin.js';
 import type { TrailEntry } from './mark-trail.js';
+import { getLang } from '@ops/core';
 import type { Confidence } from './vars/types.js';
 import type { SourceKind, SourceTag } from './vars/types.js';
 
@@ -23,6 +24,9 @@ import type { SourceKind, SourceTag } from './vars/types.js';
 export type ParamTag = 'measured' | 'assumed' | 'interview' | 'gap';
 export const PARAM_TAGS: readonly ParamTag[] = ['measured', 'assumed', 'interview', 'gap'];
 export const TAG_LABEL: Record<ParamTag, string> = { measured: 'замер', assumed: 'условно', interview: 'из интервью', gap: 'не задано' };
+export const TAG_LABEL_EN: Record<ParamTag, string> = { measured: 'measured', assumed: 'assumed', interview: 'from interview', gap: 'not set' };
+/** the mark's word in the CLI language (`--lang`); the UI uses `TAG_LABEL` */
+export const tagLabel = (t: ParamTag): string => (getLang() === 'en' ? TAG_LABEL_EN : TAG_LABEL)[t];
 
 export interface ParamMark {
   tag: ParamTag;
