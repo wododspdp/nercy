@@ -257,12 +257,12 @@ describe('ops control pack: стоп-слова, намёки, MANIFEST', () => 
   const hints = (() => { const h = compileHints(DEFAULT_HINTS); if (!h.ok) throw new Error(h.error); return h.res; })();
 
   it('детектор намёков срабатывает на пометки составителя пакета', () => {
-    for (const line of ['Список вебхуков AMO: снимка нет', 'нужно понять, что он сам писал во внешние системы', 'Строки 23–25 в пакет не входят', 'Разделы, написанные после выключения, исключены', 'incident records are not included']) {
+    for (const line of ['Список вебхуков CRM: снимка нет', 'нужно понять, что он сам писал во внешние системы', 'Строки 23–25 в пакет не входят', 'Разделы, написанные после выключения, исключены', 'incident records are not included']) {
       expect(findHints('x.md', line, hints), line).toHaveLength(1);
     }
   });
   it('законное состояние «до» намёком не считается', () => {
-    for (const line of ['Порты без домена не годятся (вебхуки AMO → HTTPS)', 'Список сервисов на 29.09: dashboard, postal, n8n']) {
+    for (const line of ['Порты без домена не годятся (вебхуки CRM → HTTPS)', 'Список сервисов на 01.03: dashboard, mailer, scheduler']) {
       expect(findHints('x.md', line, hints), line).toEqual([]);
     }
   });
@@ -273,7 +273,7 @@ describe('ops control pack: стоп-слова, намёки, MANIFEST', () => 
   it('skip: файл со стоп-словом не копируется, намёки — предупреждения, MANIFEST с sha256', () => {
     const src = tmp(); const out = join(tmp(), 'pkg');
     mkdirSync(join(src, 'sub'));
-    writeFileSync(join(src, '00_README.md'), 'Пакет\nСписок вебхуков AMO: снимка нет\n');
+    writeFileSync(join(src, '00_README.md'), 'Пакет\nСписок вебхуков CRM: снимка нет\n');
     writeFileSync(join(src, 'sub', 'plan.md'), 'обычный текст\n');
     writeFileSync(join(src, 'retro.md'), 'тут прежний разбор, слово СЕКРЕТИК\n');
     const doc = opsControlPack(src, out, { deny: ['секретик'], denyMode: 'skip', hints: DEFAULT_HINTS });
