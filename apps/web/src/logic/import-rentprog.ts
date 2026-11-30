@@ -17,6 +17,7 @@
  * available): the zone of the dates, whether they are plan or fact, whether a creation time exists — these go to the
  * report as questions; a custom mapping is passed with `--map`.
  */
+import { tr } from '@ops/core';
 import { ImportRefusal, type ImportMapping, type SourceTable } from './import-adapters.js';
 import { MAX_INPUT_BYTES } from './import-log.js';
 
@@ -49,10 +50,10 @@ export const RENTPROG_MAPPING: ImportMapping = {
 
 /** Export JSON → rows: an array of bookings, an array of page arrays, or {data: […]} / {bookings: […]}. */
 export function rentprogTable(text: string): SourceTable {
-  if (text.length > MAX_INPUT_BYTES) throw new ImportRefusal([`файл больше ${MAX_INPUT_BYTES / 1024 / 1024} МБ — возьмите выгрузку за представительный период`]);
+  if (text.length > MAX_INPUT_BYTES) throw new ImportRefusal([tr(`файл больше ${MAX_INPUT_BYTES / 1024 / 1024} МБ — возьмите выгрузку за представительный период`, `file larger than ${MAX_INPUT_BYTES / 1024 / 1024} MB: take an export for a representative period`)]);
   let doc: unknown;
   try { doc = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch (e) {
-    throw new ImportRefusal([`выгрузка RentProg — не JSON: ${e instanceof Error ? e.message : String(e)}`]);
+    throw new ImportRefusal([tr(`выгрузка RentProg — не JSON: ${e instanceof Error ? e.message : String(e)}`, `the RentProg export is not JSON: ${e instanceof Error ? e.message : String(e)}`)]);
   }
   let list: unknown;
   if (Array.isArray(doc)) list = doc.length > 0 && doc.every(Array.isArray) ? doc.flat() : doc;
@@ -60,12 +61,12 @@ export function rentprogTable(text: string): SourceTable {
     const o = doc as Record<string, unknown>;
     list = Array.isArray(o.data) ? o.data : Array.isArray(o.bookings) ? o.bookings : undefined;
   }
-  if (!Array.isArray(list)) throw new ImportRefusal(['выгрузка RentProg: ожидался массив броней (ответ all_bookings), массив страниц или {data: […]}']);
+  if (!Array.isArray(list)) throw new ImportRefusal([tr('выгрузка RentProg: ожидался массив броней (ответ all_bookings), массив страниц или {data: […]}', 'RentProg export: an array of bookings (the all_bookings answer), an array of pages or {data: […]} was expected')]);
   const rows: SourceTable['rows'] = [];
   const broken: SourceTable['broken'] = [];
   list.forEach((b, i) => {
     if (typeof b === 'object' && b !== null && !Array.isArray(b)) rows.push({ line: i + 1, data: b as Record<string, unknown> });
-    else broken.push({ line: i + 1, reason: `запись — не объект брони (${b === null ? 'null' : Array.isArray(b) ? 'список' : typeof b})` });
+    else broken.push({ line: i + 1, reason: tr(`запись — не объект брони (${b === null ? 'null' : Array.isArray(b) ? 'список' : typeof b})`, `the record is not a booking object (${b === null ? 'null' : Array.isArray(b) ? 'a list' : typeof b})`) });
   });
   return { rows, broken, unit: 'запись' };
 }

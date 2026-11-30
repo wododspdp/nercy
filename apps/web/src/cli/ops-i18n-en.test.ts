@@ -150,3 +150,46 @@ describe('--lang en: ops view (without starting the server)', () => {
     } finally { setLang('ru'); }
   });
 });
+
+describe('--lang en: ops import', () => {
+  const FX = fileURLToPath(new URL('./__fixtures__/import/', import.meta.url));
+  /** the clinic export and its mapping in Latin letters: user data (stages, statuses, reasons) carries no Cyrillic */
+  const prepare = (dir: string): { src: string; map: string } => {
+    const src = join(dir, 'visits.csv'); writeFileSync(src, latin(readFileSync(join(FX, 'clinic-visits.synth.csv'), 'utf-8')));
+    const map = join(dir, 'visits.map.json'); writeFileSync(map, JSON.stringify(latinize(JSON.parse(readFileSync(join(FX, 'clinic-visits.map.json'), 'utf-8')))));
+    return { src, map };
+  };
+  type Rep = { status: string; code: number; warnings: Array<{ code: string; text: string }>; result: { next: string; report: { rows: unknown; events: unknown; cases: number; rejected: Array<{ code: string; n: number }>; daily?: unknown; tz: unknown; missing: unknown; assumptions: string[]; warnings: string[]; questions: string[] } } };
+
+  it('the report lines and the envelope texts are English; the journal and every number are the same as in ru', async () => {
+    const dir = tmp();
+    const { src, map } = prepare(dir);
+    const en = await run(['import', src, '--adapter', 'csv', '--map', map, '--out', join(dir, 'en.csv'), '--report', join(dir, 'en.json'), '--lang', 'en']);
+    const ru = await run(['import', src, '--adapter', 'csv', '--map', map, '--out', join(dir, 'ru.csv'), '--report', join(dir, 'ru.json')]);
+    expect(en.code).toBe(0);
+    expect(ru.code).toBe(0);
+    expect(en.err).toContain('event journal');
+    expect(cyrLines(en.err + en.out)).toEqual([]);
+    expect(cyrLines(ru.err).length).toBeGreaterThan(0);
+    expect(readFileSync(join(dir, 'en.csv'), 'utf-8')).toBe(readFileSync(join(dir, 'ru.csv'), 'utf-8'));
+    const e = JSON.parse(readFileSync(join(dir, 'en.json'), 'utf-8')) as Rep;
+    const r = JSON.parse(readFileSync(join(dir, 'ru.json'), 'utf-8')) as Rep;
+    for (const t of [...e.warnings.map((w) => w.text), ...e.result.report.assumptions, ...e.result.report.warnings, ...e.result.report.questions, e.result.next]) expect(t).not.toMatch(CYR);
+    const nums = (d: Rep) => ({ s: d.status, c: d.code, w: d.warnings.map((w) => w.code), rows: d.result.report.rows, ev: d.result.report.events, cases: d.result.report.cases, rej: d.result.report.rejected.map((x) => [x.code, x.n]), tz: d.result.report.tz, miss: d.result.report.missing, n: [d.result.report.assumptions.length, d.result.report.warnings.length, d.result.report.questions.length] });
+    expect(nums(e)).toEqual(nums(r));
+  });
+
+  it('argument errors and mapping refusals are English', async () => {
+    const dir = tmp();
+    const { src } = prepare(dir);
+    const a = await run(['import', src, '--out', join(dir, 'j.csv'), '--lang', 'en']);
+    expect(a.code).toBe(2);
+    expect(cyrLines(a.err + a.out)).toEqual([]);
+    const bad = join(dir, 'bad.map.json'); writeFileSync(bad, JSON.stringify({ case: 'x', bogus: 1, time: { format: 'number' } }));
+    const b = await run(['import', src, '--adapter', 'csv', '--map', bad, '--out', join(dir, 'j.csv'), '--lang', 'en']);
+    const doc = JSON.parse(b.out) as { status: string; errors: Array<{ code: string; text: string }> };
+    expect(doc.status).toBe('refused');
+    expect(doc.errors.length).toBeGreaterThan(1);
+    expect(cyrLines(b.out + b.err)).toEqual([]);
+  });
+});

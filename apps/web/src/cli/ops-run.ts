@@ -20,7 +20,7 @@
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, takeLang, type AppointmentMetrics } from '@ops/core';
+import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, takeLang, tr, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
@@ -794,9 +794,10 @@ export function putOut(out: string, text: string, stdout: (s: string) => void): 
 
 /** The output path is usable: not a directory, the parent directory exists. null — usable. */
 export function outPathError(out: string): string | null {
-  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* no file — fine */ }
-  try { if (!statSync(dirname(resolve(out))).isDirectory()) return `--out: нет каталога ${dirname(resolve(out))}`; } catch {
-    return `--out: нет каталога ${dirname(resolve(out))}`;
+  try { if (statSync(out).isDirectory()) return tr(`--out указывает на каталог: ${out}`, `--out points to a directory: ${out}`); } catch { /* no file — fine */ }
+  const noDir = (): string => tr(`--out: нет каталога ${dirname(resolve(out))}`, `--out: no directory ${dirname(resolve(out))}`);
+  try { if (!statSync(dirname(resolve(out))).isDirectory()) return noDir(); } catch {
+    return noDir();
   }
   return null;
 }
@@ -804,7 +805,7 @@ export function outPathError(out: string): string | null {
 /** "unreadable" — the envelope has the file name and the OS code, no absolute path (as in the agent commands) */
 export function readIssue(file: string, e: unknown): OpsIssue {
   const why = (e as { code?: unknown }).code;
-  return issue('E_READ', `файл «${basename(file)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`);
+  return issue('E_READ', tr(`файл «${basename(file)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`, `file "${basename(file)}" is not readable${typeof why === 'string' ? ` (${why})` : ''}`));
 }
 
 /**
