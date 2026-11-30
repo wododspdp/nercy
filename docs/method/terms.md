@@ -84,6 +84,8 @@ An action that benefits the person but not the process: a shortcut that saves th
 
 Not every deviation is a workaround. A deviation that benefits the process is a candidate asobi. The line blurs: a task someone takes on themselves can benefit both the person and the process and still spoil the data.
 
+This use is narrower than the research term. Alter (2014, *Communications of the AIS* 34, Article 55, pp. 1041–1066, doi:10.17705/1CAIS.03455) defines a workaround by its goal, not as a deviation from a prescribed method: a goal-driven adaptation, improvisation or other change made to overcome, bypass or minimize the impact of obstacles. That definition is neutral about whose benefit it serves; a workaround in this method is the subtype that benefits the person but not the process.
+
 **Workaround of a system defect.** The system lacks a way to do something legitimate, so people do it around the system. The answer is to fix the system, so that the legitimate way exists and is recorded.
 
 **Abuse point.** The default is to make a workaround visible, not to forbid it. Visibility alone is not enough when the workaround starts to pay the person more than it serves the process, or when it hides other work. At an abuse point a restriction or a ban is right. Rules: [decisions.md](decisions.md#before-the-table-holes-and-workarounds).
