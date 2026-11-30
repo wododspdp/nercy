@@ -108,7 +108,7 @@ For everything switched off, changed or handed over: a service, a container, a s
 
 "Nobody mentioned anything" is "not checked", not an empty list.
 
-### Candidates, without judging
+### Candidates from all of 3a–3c, without judging
 
 | Ask | Maps to |
 |---|---|
