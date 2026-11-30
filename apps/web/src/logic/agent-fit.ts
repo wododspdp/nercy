@@ -1387,7 +1387,7 @@ function overproductionOf(net: SandboxNet, st: SandboxStation, spec: AgentStepSp
     const bw = (b: Band): string => `${fmt(b.value)} [${fmt(b.lo)}; ${fmt(b.hi)}]`;
     const pw = (x: ProvNum): string => `${fmt(x.value)}${x.ci !== undefined ? ` [${fmt(x.ci.lo)}; ${fmt(x.ci.hi)}]` : ''}`;
     const w = item.wipLimit;
-    item.text = `${active ? 'ПЕРЕПРОИЗВОДСТВО' : 'скрытое перепроизводство (проявится при росте спроса)'}: агент может отдавать шагу «${label}» ${pw(item.agentCapacity)} в ед. времени (допущения агента), а шаг пропускает ${pw(approverCapacity)} (${approverCapacity.source.from.includes('замер') || approverCapacity.source.from.includes('журнал') ? 'по замеру времени шага' : 'время шага — не замер'}) — в ${fmt(ratio)} раза меньше; спрос ${fmt(item.demand.value)}. `
+    item.text = `${active ? 'ПЕРЕПРОИЗВОДСТВО' : 'скрытое перепроизводство (проявится при росте спроса)'}: агент может отдавать шагу «${label}» ${pw(item.agentCapacity)} в ед. времени (допущения агента), а шаг пропускает ${pw(approverCapacity)} (${['замер', 'журнал', 'measured', 'journal'].some((w) => approverCapacity.source.from.includes(w)) ? 'по замеру времени шага' : 'время шага — не замер'}) — в ${fmt(ratio)} раза меньше; спрос ${fmt(item.demand.value)}. `
       + `Прогон: загрузка «${label}» ${bw(util)}, очередь у него ${bw(qb)} → ${bw(qa)} (прирост ${bw(growth)})`
       + `${item.staleAfter !== null ? `, не дождались согласования (устарело) ${bw({ value: item.staleAfter.value * 100, lo: item.staleAfter.lo * 100, hi: item.staleAfter.hi * 100 })} % поданного` : ''}`
       + `${item.returnShare !== null ? `, возвраты от него на переделку ${pct(item.returnShare)}` : ''}.`

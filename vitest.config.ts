@@ -6,6 +6,9 @@ import { CostFirstSequencer } from './vitest.sequencer.js';
  * failed spuriously (1.82 against a threshold of 1.78, green on its own) and could hide a real failure. It is not
  * part of the common run; the budget is guarded by the separate run.
  */
+/** Tests expect the default language: a NERCY_LANG left in the developer's shell must not leak into them (tests that need en set it themselves). Every config imports this module. */
+delete process.env['NERCY_LANG'];
+
 export const PERF_TESTS = ['packages/core/src/perf.test.ts'];
 /**
  * Slow locks run SEPARATELY (`pnpm test:slow`): the bank precision lock on 5 seeds with a ceiling of 800
