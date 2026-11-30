@@ -218,3 +218,145 @@ describe('ops judge: цепочка, отказы, исходы', () => {
     expect(late.doc.errors[0]!.code).toBe('E_JUDGE_RETRO');
   });
 });
+
+describe('ops judge: поля окна, оппонент позже, кейсы, доступ судьи, справка (01.12)', () => {
+  const D = (d: string): number => Date.parse(`${d}T09:00:00Z`);
+  const addW = (id: string, p: string, extra: string[] = [], now = NOW) => run(['add', reg, '--id', id, '--text', `Прогноз ${id}`, '--event', `Событие ${id}`, '--deadline', '2026-12-14', '--p', p, '--author', 'Агент А', '--judge', 'Судья С', '--min-n', '8', ...extra], now);
+  const oppose = (argv: string[], now = NOW) => run(['oppose', reg, ...argv], now);
+
+  it('add: окно, способ измерения, правило недобора, кейс, доступ судьи — обычные ключи в Python-форме; seq в result', async () => {
+    const a = await addW('J1', '0.7', ['--window-start', '2026-12-05', '--measure', 'доля смен в боте, журнал бота', '--undecided-rule', 'меньше 8 смен — undecidable', '--case', 'alpha', '--judge-access', 'no']);
+    expect(a.code).toBe(0);
+    expect(a.doc.result).toMatchObject({ seq: 1 });
+    expect(a.doc.result!['record']).toMatchObject({ window_start: '2026-12-05', measure: 'доля смен в боте, журнал бота', undecided_rule: 'меньше 8 смен — undecidable', case: 'alpha', judge_access: 'no' });
+    const line = readFileSync(reg, 'utf-8').split('\n')[0]!;
+    expect(pyDumps(pyParse(line))).toBe(line);
+    expect(line).toContain('"case": "geo", "deadline"');
+    expect((await run(['verify', reg])).doc.result).toMatchObject({ ok: true, records: 1 });
+    // without the new flags the record has none of the new keys (old shape unchanged)
+    const b = await addW('J2', '0.4');
+    expect(Object.keys(b.doc.result!['record'] as object).sort()).toEqual(['author', 'deadline', 'event', 'failure', 'hash', 'id', 'judge', 'kind', 'min_n', 'p', 'prev_hash', 'registered_at', 'seq', 'text']);
+    expect(b.log.join('\n')).toContain('seq 2');
+    // argument errors
+    expect((await addW('J3', '0.5', ['--window-start', '2026-12-20'])).doc.errors[0]!.code).toBe('E_ARGS');
+    expect((await addW('J3', '0.5', ['--window-start', '2026-02-30'])).doc.errors[0]!.code).toBe('E_ARGS');
+    expect((await addW('J3', '0.5', ['--judge-access', 'maybe'])).code).toBe(2);
+  });
+
+  it('resolve до начала окна и до срока — W_JUDGE_EARLY (одним кодом), после срока — без предупреждения', async () => {
+    await addW('J1', '0.7', ['--window-start', '2026-12-05']);
+    await addW('J2', '0.7', ['--window-start', '2026-12-05']);
+    await addW('J3', '0.7', ['--window-start', '2026-12-05']);
+    const r1 = await run(['resolve', reg, '--id', 'J1', '--outcome', 'undecidable', '--basis', 'x', '--judge', 'Судья С'], D('2026-12-03'));
+    expect(r1.doc.warnings.map((w) => w.code)).toEqual(['W_JUDGE_EARLY']);
+    expect(r1.doc.warnings[0]!.text).toContain('2026-12-05');
+    const r2 = await run(['resolve', reg, '--id', 'J2', '--outcome', 'undecidable', '--basis', 'x', '--judge', 'Судья С'], D('2026-12-10'));
+    expect(r2.doc.warnings.map((w) => w.code)).toEqual(['W_JUDGE_EARLY']);
+    expect(r2.doc.warnings[0]!.text).toContain('2026-12-14');
+    const r3 = await run(['resolve', reg, '--id', 'J3', '--outcome', 'undecidable', '--basis', 'x', '--judge', 'Судья С'], D('2026-12-15'));
+    expect(r3.doc.warnings).toEqual([]);
+  });
+
+  it('oppose: отдельная запись opponent_forecast; только до окна/срока и до исхода; score — на общих событиях', async () => {
+    await addW('J1', '0.8', ['--window-start', '2026-12-05']);
+    await addW('J2', '0.3');
+    await addW('J3', '0.6');
+    const before = readFileSync(reg, 'utf-8');
+    const o1 = await oppose(['--id', 'J1', '--opponent', 'Борис', '--p', '0.6', '--note', 'по карте задач']);
+    expect(o1.code).toBe(0);
+    expect(o1.doc.result!['record']).toMatchObject({ kind: 'opponent_forecast', ref: 'J1', opponent: 'Борис', p: 0.6, note: 'по карте задач', seq: 4 });
+    expect(readFileSync(reg, 'utf-8').startsWith(before)).toBe(true);
+    // the id may also be the second positional argument
+    expect((await oppose(['J3', '--opponent', 'Борис', '--p', '0.9'], D('2026-12-10'))).code).toBe(0);
+    // after the window opened (J1) / on the deadline day (J2) — refused, file unchanged
+    const snap = readFileSync(reg);
+    const late1 = await oppose(['--id', 'J1', '--opponent', 'Вера', '--p', '0.5'], D('2026-12-05'));
+    expect(late1.doc.status).toBe('refused');
+    expect(late1.doc.errors[0]!.code).toBe('E_JUDGE_OPPOSE_LATE');
+    expect((await oppose(['--id', 'J2', '--opponent', 'Вера', '--p', '0.5'], D('2026-12-14'))).doc.errors[0]!.code).toBe('E_JUDGE_OPPOSE_LATE');
+    expect((await oppose(['--id', 'J9', '--opponent', 'Вера', '--p', '0.5'])).doc.errors[0]!.code).toBe('E_JUDGE_UNKNOWN');
+    expect((await oppose(['--id', 'J2', '--opponent', 'агент а', '--p', '0.5'])).doc.errors[0]!.code).toBe('E_JUDGE_OPPONENT_IS_AUTHOR');
+    expect((await oppose(['--id', 'J1', '--opponent', ' борис ', '--p', '0.5'])).doc.errors[0]!.code).toBe('E_JUDGE_OPPONENT_DUPLICATE');
+    expect((await oppose(['--id', 'J1', '--opponent', 'Вера', '--p', '1.5'])).code).toBe(2);
+    expect(readFileSync(reg).equals(snap)).toBe(true);
+    await resolve('J1', 'yes'); await resolve('J2', 'no'); await resolve('J3', 'yes');
+    // after the outcome — refused even before the deadline clock
+    expect((await oppose(['--id', 'J2', '--opponent', 'Вера', '--p', '0.5'])).doc.errors[0]!.code).toBe('E_JUDGE_RESOLVED');
+    const s = await run(['score', reg, '--today', '2026-12-20']);
+    // author on all three: (0.04 + 0.09 + 0.16) / 3 = 0.096667; Борис only on J1, J3: (0.16 + 0.01)/2 = 0.085 vs the author's (0.04 + 0.16)/2 = 0.1
+    expect(s.doc.result).toMatchObject({ authors: [{ author: 'Агент А', n: 3, brier: 0.096667 }], opponents: [{ opponent: 'Борис', n: 2, brier: 0.085, authorBrier: 0.1, delta: -0.015 }] });
+    expect(verifyJudgeChain(readFileSync(reg, 'utf-8'))).toMatchObject({ ok: true, kinds: { judgment: 3, opponent_forecast: 2, resolution: 3 } });
+  });
+
+  it('score --case и группировка по кейсам; старые записи без case — по префиксу id (--case-prefix)', async () => {
+    await addW('A-1', '0.8', ['--case', 'alpha']);
+    await addW('B-1', '0.2', ['--case', 'beta']);
+    await addW('A-2', '0.6'); // an old record without case
+    await resolve('A-1', 'yes'); await resolve('B-1', 'no'); await resolve('A-2', 'no');
+    const all = await run(['score', reg, '--today', '2026-12-20', '--case-prefix', 'A-=alpha,B-=beta']);
+    expect(all.code).toBe(0);
+    expect(all.doc.result!['byCase']).toMatchObject([
+      { case: 'alpha', judgments: 2, decided: 2, authors: [{ n: 2, brier: 0.2 }] },
+      { case: 'beta', judgments: 1, decided: 1, authors: [{ n: 1, brier: 0.04 }] },
+    ]);
+    expect(all.doc.warnings.map((w) => w.code)).toContain('W_JUDGE_MIXED_CASES');
+    const alpha = await run(['score', reg, '--today', '2026-12-20', '--case', 'alpha', '--case-prefix', 'A-=alpha']);
+    expect(geo.doc.result).toMatchObject({ case: 'alpha', judgments: 2, decided: 2, authors: [{ author: 'Агент А', n: 2, brier: 0.2 }] });
+    expect(geo.doc.warnings.map((w) => w.code)).not.toContain('W_JUDGE_MIXED_CASES');
+    // without the prefix the old record has no case: --case alpha sees only A-1
+    const geo2 = await run(['score', reg, '--today', '2026-12-20', '--case', 'alpha']);
+    expect(geo2.doc.result).toMatchObject({ judgments: 1, authors: [{ n: 1, brier: 0.04 }] });
+    // a registry without any case: no byCase field (old output)
+    writeFileSync(reg, '');
+    await addW('J1', '0.5');
+    expect((await run(['score', reg])).doc.result!['byCase']).toBeUndefined();
+  });
+
+  it('--judge-access: score показывает, сколько открытых событий под риском «нельзя сказать»', async () => {
+    await addW('J1', '0.5', ['--judge-access', 'no']);
+    await addW('J2', '0.5', ['--judge-access', 'unknown']);
+    await addW('J3', '0.5', ['--judge-access', 'yes']);
+    await addW('J4', '0.5');
+    await addW('J5', '0.5', ['--judge-access', 'no']);
+    await resolve('J5', 'undecidable', []);
+    const s = await run(['score', reg, '--today', '2026-12-10']);
+    expect(s.doc.result!['judgeAccess']).toEqual({ yes: 1, no: 2, unknown: 1, notRecorded: 1, atRisk: ['J1', 'J2'] });
+    expect(s.doc.warnings.map((w) => w.code)).toContain('W_JUDGE_ACCESS');
+  });
+
+  it('справка judge: ops judge --help и ops judge <sub> --help — своя, не общая; exit 0', async () => {
+    for (const argv of [['judge', '--help'], ['judge', '-h'], ['judge', 'add', '--help'], ['judge', 'oppose', '--help'], ['judge', 'score', reg, '--help']]) {
+      const out: string[] = [];
+      expect(await opsMain(argv, () => {}, (s) => out.push(s)), argv.join(' ')).toBe(0);
+      const t = out.join('');
+      expect(t, argv.join(' ')).toContain('ops judge oppose');
+      expect(t, argv.join(' ')).not.toContain('ops validate');
+    }
+  });
+
+  it('--p 0 / --p 1 — предупреждение о крайней вероятности; --text-file — текст из файла (с %), вместе с --text — ошибка', async () => {
+    const z = await addW('J0', '0');
+    expect(z.code).toBe(0);
+    expect(z.doc.warnings.map((w) => w.code)).toEqual(['W_JUDGE_EXTREME_P']);
+    expect((await addW('J1', '1')).doc.warnings.map((w) => w.code)).toEqual(['W_JUDGE_EXTREME_P']);
+    expect((await addW('J2', '0.5')).doc.warnings).toEqual([]);
+    const tf = join(dir, 'text.txt');
+    writeFileSync(tf, String.fromCharCode(0xfeff) + 'Доля «бот» < 80 %PATH% к 14.12\r\n', 'utf-8');
+    const base = ['--event', 'e', '--deadline', '2026-12-14', '--p', '0.5', '--author', 'a', '--judge', 'b', '--min-n', '1'];
+    const t = await run(['add', reg, '--id', 'T1', '--text-file', tf, ...base]);
+    expect(t.code).toBe(0);
+    expect((t.doc.result!['record'] as Record<string, unknown>)['text']).toBe('Доля «бот» < 80 %PATH% к 14.12');
+    expect((await run(['add', reg, '--id', 'T2', '--text', 'x', '--text-file', tf, ...base])).code).toBe(2);
+    const miss = await run(['add', reg, '--id', 'T3', '--text-file', join(dir, 'nope.txt'), ...base]);
+    expect(miss.code).toBe(2);
+    expect(miss.doc.errors[0]!.code).toBe('E_READ');
+  });
+
+  it('конверты oppose и score с кейсами проходят contract/output.schema.json', async () => {
+    const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
+    const check = ajv.compile(JSON.parse(readFileSync(fileURLToPath(new URL('../../../../contract/output.schema.json', import.meta.url)), 'utf8')) as object);
+    await addW('J1', '0.5', ['--case', 'alpha', '--judge-access', 'unknown']);
+    const docs = [(await oppose(['--id', 'J1', '--opponent', 'Борис', '--p', '0.4'])).doc, (await oppose(['--id', 'J9', '--opponent', 'Борис', '--p', '0.4'])).doc, (await run(['score', reg, '--case', 'alpha'])).doc];
+    for (const d of docs) expect(check(d), JSON.stringify(check.errors)).toBe(true);
+  });
+});

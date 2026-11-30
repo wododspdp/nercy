@@ -85,6 +85,7 @@
             "ops ask",
             "ops judge",
             "ops judge add",
+            "ops judge oppose",
             "ops judge resolve",
             "ops judge verify",
             "ops judge score",

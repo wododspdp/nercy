@@ -257,12 +257,25 @@ export function appendRecords(oldText: string, head: JudgeHead | null, eol: '\n'
 
 /* ── judgments and resolutions ───────────────────────────────────────────────────── */
 
+export const OPPONENT_FORECAST_KIND = 'opponent_forecast';
+export const JUDGE_ACCESS = ['yes', 'no', 'unknown'] as const;
+export type JudgeAccess = typeof JUDGE_ACCESS[number];
+
 export interface Opponent { source: OpponentKind; name?: string; p: number }
+/**
+ * Optional keys (written only when given, so a record without them keeps the old shape): `window_start` — the first day
+ * of the observation window (≤ deadline); `measure` — how and from which source the event is measured; `undecided_rule`
+ * — what happens with too few observations; `case` — the business / case label, so that two businesses are not scored
+ * together; `judge_access` — whether the judge has access to the source (yes / no / unknown).
+ */
 export interface Judgment {
   kind: typeof JUDGMENT_KIND; id: string; text: string; event: string; failure: 'negation';
   deadline: string; p: number; author: string; judge: string; min_n: number; opponents?: Opponent[];
+  window_start?: string; measure?: string; undecided_rule?: string; case?: string; judge_access?: JudgeAccess;
 }
 export interface Resolution { kind: typeof RESOLUTION_KIND; ref: string; outcome: Outcome; basis: string; judge: string; n?: number }
+/** an opponent's probability for an already registered judgment, written later as its own record (`ops judge oppose`) */
+export interface OpponentForecast { kind: typeof OPPONENT_FORECAST_KIND; ref: string; opponent: string; p: number; note?: string }
 
 /** a person's name as compared: invisible format characters (zero-width space / joiner, BOM) dropped, case, ё/е and spaces folded */
 export const personKey = (x: string): string => x.replace(/\p{Cf}/gu, '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
@@ -311,6 +324,59 @@ export function resolutionRefusal(r: Resolution, recs: ReadonlyArray<Record<stri
   return null;
 }
 
+export const opponentForecastsOf = (recs: ReadonlyArray<Record<string, unknown>>): Array<OpponentForecast & { seq: number }> =>
+  recs.filter((r) => r['kind'] === OPPONENT_FORECAST_KIND) as unknown as Array<OpponentForecast & { seq: number }>;
+
+/** the last day an opponent may still give its probability: before the window opens, or before the deadline */
+export const opposeCutoff = (j: Pick<Judgment, 'deadline' | 'window_start'>): string => j.window_start ?? j.deadline;
+
+/** checks of a later opponent forecast; `today` — YYYY-MM-DD; null — it may be written */
+export function opposeRefusal(o: OpponentForecast, recs: ReadonlyArray<Record<string, unknown>>, today: string): Refusal | null {
+  const j = judgmentsOf(recs).find((x) => x.id === o.ref);
+  if (j === undefined) return { code: 'E_JUDGE_UNKNOWN', text: tr(`суждения «${o.ref}» нет в реестре`, `judgment "${o.ref}" is not in the registry`) };
+  if (resolutionsOf(recs).some((x) => x.ref === o.ref)) {
+    return { code: 'E_JUDGE_RESOLVED', text: tr(`у «${o.ref}» исход уже записан — прогноз оппонента после исхода не пишется`, `"${o.ref}" already has an outcome; an opponent forecast after the outcome is not written`) };
+  }
+  const cutoff = opposeCutoff(j);
+  if (today >= cutoff) {
+    const what = j.window_start !== undefined ? tr(`окно наблюдения открылось ${cutoff}`, `the observation window opened on ${cutoff}`) : tr(`срок ${cutoff}`, `the deadline is ${cutoff}`);
+    return { code: 'E_JUDGE_OPPOSE_LATE', text: tr(`${what}, сегодня ${today} — прогноз оппонента принимается только до этого дня`, `${what}, today is ${today}; an opponent forecast is accepted only before that day`) };
+  }
+  if (samePerson(o.opponent, j.author)) return { code: 'E_JUDGE_OPPONENT_IS_AUTHOR', text: tr(`оппонент «${o.opponent}» — сам автор; оппонент — независимая оценка того же события`, `opponent "${o.opponent}" is the author; an opponent is an independent estimate of the same event`) };
+  const taken = [...(j.opponents ?? []).map(opponentKey), ...opponentForecastsOf(recs).filter((x) => x.ref === o.ref).map((x) => x.opponent)];
+  if (taken.some((k) => samePerson(k, o.opponent))) {
+    return { code: 'E_JUDGE_OPPONENT_DUPLICATE', text: tr(`у «${o.ref}» оппонент «${o.opponent.trim()}» уже есть — второй прогноз того же оппонента не пишется`, `"${o.ref}" already has opponent "${o.opponent.trim()}"; a second forecast by the same opponent is not written`) };
+  }
+  return null;
+}
+
+/* ── cases ───────────────────────────────────────────────────────────────────────── */
+
+export interface CasePrefix { prefix: string; label: string }
+
+/** `A-=alpha,B-` → [{prefix 'A-', label 'alpha'}, {prefix 'B-', label 'B-'}]; null — malformed */
+export function parseCasePrefixes(s: string): CasePrefix[] | null {
+  const out: CasePrefix[] = [];
+  for (const part of s.split(',')) {
+    const t = part.trim();
+    if (t === '') return null;
+    const eq = t.indexOf('=');
+    const prefix = (eq < 0 ? t : t.slice(0, eq)).trim();
+    const label = (eq < 0 ? t : t.slice(eq + 1)).trim();
+    if (prefix === '' || label === '') return null;
+    out.push({ prefix, label });
+  }
+  return out;
+}
+
+/** the case of a judgment: its own `case`; for a record without one, the label of the longest matching id prefix */
+export function caseOf(j: Pick<Judgment, 'id' | 'case'>, prefixes: readonly CasePrefix[] = []): string | null {
+  if (typeof j.case === 'string' && j.case.trim() !== '') return j.case.trim();
+  let best: CasePrefix | null = null;
+  for (const p of prefixes) if (j.id.startsWith(p.prefix) && (best === null || p.prefix.length > best.prefix.length)) best = p;
+  return best?.label ?? null;
+}
+
 /* ── Brier score ─────────────────────────────────────────────────────────────────── */
 
 const r6 = (x: number): number => Math.round(x * 1e6) / 1e6;
@@ -323,39 +389,88 @@ export interface JudgeScore {
   /** each opponent against the author on the SAME decided events; `delta` = opponent − author (negative — the opponent was better) */
   opponents: Array<{ opponent: string; n: number; brier: number | null; authorBrier: number | null; delta: number | null }>;
   minScored: number;
+  /**
+   * the judge's access to the source, over the judgments in scope: counts per answer (`notRecorded` — a record without
+   * `judge_access`), and `atRisk` — the ids still without an outcome whose judge has no access or it is unknown: the
+   * likely "cannot say" outcomes
+   */
+  judgeAccess: { yes: number; no: number; unknown: number; notRecorded: number; atRisk: string[] };
 }
+export interface CaseScore extends Omit<JudgeScore, 'minScored'> { case: string | null }
+/** `case` — set when the score was asked for one case; `byCase` — present when any judgment in the registry has a case */
+export interface JudgeScoreResult extends JudgeScore { case?: string; byCase?: CaseScore[] }
+export interface JudgeScoreOpts { case?: string; casePrefixes?: readonly CasePrefix[] }
 
-/** Brier per author and per opponent on the same events; `today` — YYYY-MM-DD for overdue judgments */
-export function judgeScore(recs: ReadonlyArray<Record<string, unknown>>, today: string): JudgeScore {
-  const js = judgmentsOf(recs);
-  const res = new Map<string, Resolution>();
-  for (const r of resolutionsOf(recs)) if (!res.has(r.ref)) res.set(r.ref, r);
+type Pair = { p: number; o: 0 | 1 };
+
+function scoreOf(js: ReadonlyArray<Judgment & { seq: number }>, res: ReadonlyMap<string, Resolution>, late: ReadonlyMap<string, OpponentForecast[]>, today: string): JudgeScore {
   // grouped by the same key as the "judge ≠ author" check; shown under the first spelling met
-  const byAuthor = new Map<string, { author: string; xs: Array<{ p: number; o: 0 | 1 }> }>();
-  const byOpp = new Map<string, { opp: Array<{ p: number; o: 0 | 1 }>; auth: Array<{ p: number; o: 0 | 1 }> }>();
+  const byAuthor = new Map<string, { author: string; xs: Pair[] }>();
+  const byOpp = new Map<string, { opponent: string; opp: Pair[]; auth: Pair[] }>();
   let decided = 0; let undecidable = 0; let unresolved = 0;
   const overdue: string[] = [];
+  const access = { yes: 0, no: 0, unknown: 0, notRecorded: 0, atRisk: [] as string[] };
   for (const j of js) {
     const r = res.get(j.id);
-    if (r === undefined) { unresolved++; if (j.deadline < today) overdue.push(j.id); continue; }
+    const acc = j.judge_access;
+    if (acc === 'yes' || acc === 'no' || acc === 'unknown') access[acc]++; else access.notRecorded++;
+    if (r === undefined) {
+      unresolved++;
+      if (j.deadline < today) overdue.push(j.id);
+      if (acc === 'no' || acc === 'unknown') access.atRisk.push(j.id);
+      continue;
+    }
     if (r.outcome === 'undecidable') { undecidable++; continue; }
     decided++;
     const o: 0 | 1 = r.outcome === 'yes' ? 1 : 0;
     const ak = personKey(j.author);
     const a = byAuthor.get(ak) ?? { author: j.author, xs: [] }; a.xs.push({ p: j.p, o }); byAuthor.set(ak, a);
-    for (const op of j.opponents ?? []) {
-      const k = opponentKey(op);
-      const b = byOpp.get(k) ?? { opp: [], auth: [] };
+    // each opponent — the ones given at registration and the ones added later — only on the events it forecast:
+    // the author's score next to it is over the same events
+    const opps = [...(j.opponents ?? []).map((op) => ({ name: opponentKey(op), p: op.p })), ...(late.get(j.id) ?? []).map((x) => ({ name: x.opponent.trim(), p: x.p }))];
+    for (const op of opps) {
+      const k = personKey(op.name);
+      const b = byOpp.get(k) ?? { opponent: op.name, opp: [], auth: [] };
       b.opp.push({ p: op.p, o }); b.auth.push({ p: j.p, o }); byOpp.set(k, b);
     }
   }
   return {
     judgments: js.length, decided, undecidable, unresolved, overdue,
     authors: [...byAuthor.values()].map(({ author, xs }) => ({ author, n: xs.length, brier: brier(xs) })),
-    opponents: [...byOpp.entries()].map(([opponent, b]) => {
+    opponents: [...byOpp.values()].map((b) => {
       const bo = brier(b.opp); const ba = brier(b.auth);
-      return { opponent, n: b.opp.length, brier: bo, authorBrier: ba, delta: bo !== null && ba !== null ? r6(bo - ba) : null };
+      return { opponent: b.opponent, n: b.opp.length, brier: bo, authorBrier: ba, delta: bo !== null && ba !== null ? r6(bo - ba) : null };
     }),
     minScored: JUDGE_MIN_SCORED,
+    judgeAccess: access,
   };
+}
+
+/**
+ * Brier per author and per opponent on the same events; `today` — YYYY-MM-DD for overdue judgments. `o.case` limits
+ * the score to one case (a judgment's own `case`, or for a record without one the label of its id prefix from
+ * `o.casePrefixes`); without it, when any judgment has a case, `byCase` gives the same score per case.
+ */
+export function judgeScore(recs: ReadonlyArray<Record<string, unknown>>, today: string, o: JudgeScoreOpts = {}): JudgeScoreResult {
+  const all = judgmentsOf(recs);
+  const res = new Map<string, Resolution>();
+  for (const r of resolutionsOf(recs)) if (!res.has(r.ref)) res.set(r.ref, r);
+  const late = new Map<string, OpponentForecast[]>();
+  for (const x of opponentForecastsOf(recs)) late.set(x.ref, [...(late.get(x.ref) ?? []), x]);
+  const prefixes = o.casePrefixes ?? [];
+  const labelled = all.map((j) => ({ j, c: caseOf(j, prefixes) }));
+  if (o.case !== undefined) {
+    const c = o.case.trim();
+    return { ...scoreOf(labelled.filter((x) => x.c === c).map((x) => x.j), res, late, today), case: c };
+  }
+  const out: JudgeScoreResult = scoreOf(all, res, late, today);
+  if (labelled.some((x) => x.c !== null)) {
+    const order: Array<string | null> = [];
+    for (const x of labelled) if (!order.includes(x.c)) order.push(x.c);
+    out.byCase = order.map((c) => {
+      const { minScored: _m, ...s } = scoreOf(labelled.filter((x) => x.c === c).map((x) => x.j), res, late, today);
+      return { case: c, ...s };
+    });
+  }
+  return out;
 }
