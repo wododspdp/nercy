@@ -27,7 +27,7 @@
  * The new behaviour lives in this command only: twins are copies of the network, existing runs and numbers are untouched.
  */
 import { confidenceIntervalT } from '@ops/analytic';
-import { replicate, simulate, type RunResult } from '@ops/core';
+import { getLang, replicate, simulate, tr, type RunResult } from '@ops/core';
 import {
   estimateEventCount, visitRatios, reachableForClass, shiftShare, sourceRoute, toNetworkCfg, validateSandbox,
   SANDBOX_SINK, type SandboxEdge, type SandboxNet, type SandboxStation,
@@ -156,10 +156,10 @@ export interface StepSignals {
   judgmentShare: number | null;
 }
 
-const fmt = (x: number): string => numWord(x).replace('.', ',');
+const fmt = (x: number): string => (getLang() === 'en' ? numWord(x) : numWord(x).replace('.', ','));
 const pct = (x: number): string => `${fmt(x * 100)} %`;
 const labelOf = (net: SandboxNet, id: string): string => {
-  if (id === SANDBOX_SINK) return 'выход';
+  if (id === SANDBOX_SINK) return tr('выход', 'exit');
   const s = net.stations.find((x) => x.id === id);
   return s?.label?.trim() || (net.transits ?? []).find((t) => t.id === id)?.label?.trim() || id;
 };
@@ -269,13 +269,15 @@ export function stepTime(net: SandboxNet, st: SandboxStation): { mean: number; c
 
 const SRC_KIND: Record<string, ProvNum['source']['kind']> = { measured: 'measured', assumed: 'assumption', interview: 'assumption', gap: 'assumption' };
 const TAG_WORD: Record<string, string> = { measured: 'замер', assumed: 'допущение', interview: 'из интервью (не замер)', gap: 'не задано (заглушка)' };
+const TAG_WORD_EN: Record<string, string> = { measured: 'measured', assumed: 'assumption', interview: 'from interview (not measured)', gap: 'not set (placeholder)' };
 
 /** A model number with its origin: a tag range or a journal interval gives an interval; otherwise an "input" point with a named source. */
 export function modelNum(net: SandboxNet, path: string, value: number): ProvNum {
   const o = originOf(net, path);
   const journal = o.journal !== undefined && (o.tag === 'measured' || o.tag === undefined);
   const kind: ProvNum['source']['kind'] = journal ? 'journal' : o.tag === undefined ? 'assumption' : SRC_KIND[o.tag]!;
-  const from = journal ? `журнал, n=${o.journal!.n}` : o.tag === undefined ? 'без метки — источник не назван (считается допущением)' : `${TAG_WORD[o.tag]}${o.note !== undefined ? `: ${o.note}` : ''}`;
+  const from = journal ? tr(`журнал, n=${o.journal!.n}`, `journal, n=${o.journal!.n}`) : o.tag === undefined ? tr('без метки — источник не назван (считается допущением)', 'no mark: the source is not named (counts as an assumption)')
+    : `${(getLang() === 'en' ? TAG_WORD_EN : TAG_WORD)[o.tag]}${o.note !== undefined ? `: ${o.note}` : ''}`;
   const ci = o.lo !== undefined && o.hi !== undefined && o.lo <= o.hi ? { lo: o.lo, hi: o.hi } : journal ? { lo: o.journal!.ci.lo, hi: o.journal!.ci.hi } : undefined;
   return ci !== undefined ? { value, ci, source: { kind, from: `${path}: ${from}` } } : { value, point: 'input', source: { kind, from: `${path}: ${from}` } };
 }
@@ -286,7 +288,7 @@ export function stepSignals(net: SandboxNet, st: SandboxStation, cfg: AgentFitCo
   const cvEff = Math.max(t.cv, own);
   const base = modelNum(net, `${st.id}.serviceCv`, st.serviceCv);
   const cv: ProvNum = Math.abs(cvEff - st.serviceCv) < 1e-12 ? base
-    : { value: cvEff, point: 'input', source: { kind: 'computed', from: `${t.mixShare !== null ? 'смесь типов заявок со своим временем' : 'свой разброс людей шага (skillCv)'}; cv шага ${fmt(st.serviceCv)} — ${base.source.from}` } };
+    : { value: cvEff, point: 'input', source: { kind: 'computed', from: `${t.mixShare !== null ? tr('смесь типов заявок со своим временем', 'a mix of item types with their own times') : tr('свой разброс людей шага (skillCv)', "the step people's own spread (skillCv)")}; ${tr(`cv шага ${fmt(st.serviceCv)} — `, `step cv ${fmt(st.serviceCv)}: `)}${base.source.from}` } };
   const tot = st.out.reduce((a, e) => a + Math.max(0, e.prob), 0);
   let rework = 0; let bypass = 0; let self = 0;
   const fwd = new Map<string, number>();
@@ -340,27 +342,32 @@ export function signalVerdict(s: StepSignals, cfg: AgentFitConfig, names: (id: s
   const c = cfg.chaos;
   const chaos: ChaosSign[] = [];
   const reasons: string[] = [];
-  const cvWord = `разброс времени cv ${fmt(s.cv.value)}${s.cv.ci !== undefined ? ` [${fmt(s.cv.ci.lo)}; ${fmt(s.cv.ci.hi)}]` : ''} (${s.cv.source.from})`;
+  const cvWord = `${tr('разброс времени', 'time spread')} cv ${fmt(s.cv.value)}${s.cv.ci !== undefined ? ` [${fmt(s.cv.ci.lo)}; ${fmt(s.cv.ci.hi)}]` : ''} (${s.cv.source.from})`;
   const mix = s.classMixShare !== null && s.classMixShare >= c.classMixShare;
-  if (mix) { chaos.push('class-mix'); reasons.push(`${pct(s.classMixShare!)} дисперсии времени — между типами заявок (порог ${pct(c.classMixShare)}): под одним шагом разные работы; ${cvWord}`); }
-  else if (s.cv.value > c.cvHigh) { chaos.push('cv'); reasons.push(`${cvWord} выше порога ${fmt(c.cvHigh)} — время шага непредсказуемо`); }
-  if (s.returnShare >= cfg.boundary.returnShare) { chaos.push('input-returns'); reasons.push(`ВХОД шага нестандартен: ${pct(s.returnShare)} заявок шаг возвращает назад (${s.returnTo.map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ')}; порог ${pct(cfg.boundary.returnShare)}) — на уточнение/доделку`); }
-  if (s.selfShare >= c.reworkShare) { chaos.push('rework'); reasons.push(`переделка на самом шаге ${pct(s.selfShare)} проходов (порог ${pct(c.reworkShare)})`); }
+  if (mix) { chaos.push('class-mix'); reasons.push(tr(`${pct(s.classMixShare!)} дисперсии времени — между типами заявок (порог ${pct(c.classMixShare)}): под одним шагом разные работы; ${cvWord}`, `${pct(s.classMixShare!)} of the time variance is between item types (threshold ${pct(c.classMixShare)}): different work under one step; ${cvWord}`)); }
+  else if (s.cv.value > c.cvHigh) { chaos.push('cv'); reasons.push(tr(`${cvWord} выше порога ${fmt(c.cvHigh)} — время шага непредсказуемо`, `${cvWord} above the threshold ${fmt(c.cvHigh)}: the step time is unpredictable`)); }
+  if (s.returnShare >= cfg.boundary.returnShare) { chaos.push('input-returns'); const back = s.returnTo.map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ');
+    reasons.push(tr(`ВХОД шага нестандартен: ${pct(s.returnShare)} заявок шаг возвращает назад (${back}; порог ${pct(cfg.boundary.returnShare)}) — на уточнение/доделку`, `the step's INPUT is not standard: the step sends ${pct(s.returnShare)} of items back (${back}; threshold ${pct(cfg.boundary.returnShare)}) for clarification / completion`)); }
+  if (s.selfShare >= c.reworkShare) { chaos.push('rework'); reasons.push(tr(`переделка на самом шаге ${pct(s.selfShare)} проходов (порог ${pct(c.reworkShare)})`, `rework at the step itself: ${pct(s.selfShare)} of passes (threshold ${pct(c.reworkShare)})`)); }
   if (!s.routeByData && s.mainBranches >= c.branchMin && s.evenness >= c.branchEvenness) {
     chaos.push('branching');
-    reasons.push(`${s.mainBranches} ветки почти поровну (${s.branches.filter((b) => b.share >= c.branchMinShare).map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ')}) без правила на рёбрах — куда пойдёт заявка, решают не данные`);
+    const br = s.branches.filter((b) => b.share >= c.branchMinShare).map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ');
+    reasons.push(tr(`${s.mainBranches} ветки почти поровну (${br}) без правила на рёбрах — куда пойдёт заявка, решают не данные`, `${s.mainBranches} branches almost evenly (${br}) with no rule on the edges: it is not the data that decides where an item goes`));
   }
-  if (!s.routeByData && s.exceptions >= c.exceptionsMin) { chaos.push('exceptions'); reasons.push(`${s.exceptions} мелких веток-исключений (доля каждой < ${pct(c.branchMinShare)})`); }
-  if (s.bypassShare >= c.bypassShare) { chaos.push('bypass'); reasons.push(`обход регламента у ${pct(s.bypassShare)} заявок (порог ${pct(c.bypassShare)}; цена обхода — ops money)`); }
+  if (!s.routeByData && s.exceptions >= c.exceptionsMin) { chaos.push('exceptions'); reasons.push(tr(`${s.exceptions} мелких веток-исключений (доля каждой < ${pct(c.branchMinShare)})`, `${s.exceptions} small exception branches (each < ${pct(c.branchMinShare)})`)); }
+  if (s.bypassShare >= c.bypassShare) { chaos.push('bypass'); reasons.push(tr(`обход регламента у ${pct(s.bypassShare)} заявок (порог ${pct(c.bypassShare)}; цена обхода — ops money)`, `a workaround of the procedure for ${pct(s.bypassShare)} of items (threshold ${pct(c.bypassShare)}; the price of the workaround: ops money)`)); }
   const unformalized = chaos.length >= c.minSignals;
   const d = cfg.deterministic;
   const noJudgment = s.judgmentShare !== null && s.judgmentShare === 0;
   const deterministic = !unformalized && chaos.length === 0 && s.reworkShare <= d.maxReworkShare && s.routeByData && (s.cv.value <= d.cvMax || noJudgment);
   if (deterministic) {
-    reasons.push(s.cv.value <= d.cvMax ? `${cvWord} не выше ${fmt(d.cvMax)} — время почти постоянно` : `подзадачи шага без «решить/набросать» (доля 0) — суждения нет; ${cvWord}`);
-    reasons.push(s.branches.length <= 1 ? 'маршрут однозначен' : `маршрут задан данными (тип заявки/метка на рёбрах): ${s.branches.map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ')}`);
+    reasons.push(s.cv.value <= d.cvMax ? tr(`${cvWord} не выше ${fmt(d.cvMax)} — время почти постоянно`, `${cvWord} not above ${fmt(d.cvMax)}: the time is almost constant`)
+      : tr(`подзадачи шага без «решить/набросать» (доля 0) — суждения нет; ${cvWord}`, `the step's subtasks have no "decide / draft" (share 0): no judgment; ${cvWord}`));
+    const routes = s.branches.map((b) => `${names(b.to)} ${fmt(b.share)}`).join(' / ');
+    reasons.push(s.branches.length <= 1 ? tr('маршрут однозначен', 'the route is unambiguous') : tr(`маршрут задан данными (тип заявки/метка на рёбрах): ${routes}`, `the route is set by data (item type / tag on the edges): ${routes}`));
   } else if (!unformalized) {
-    reasons.push(`работа с суждением: ${cvWord} — между ${fmt(d.cvMax)} (почти постоянно) и ${fmt(c.cvHigh)} (хаос)${s.judgmentShare !== null ? `; подзадачи «решить/набросать» — ${pct(s.judgmentShare)} времени` : ''}; признаков несформулированности ${chaos.length} из нужных ${c.minSignals}`);
+    reasons.push(tr(`работа с суждением: ${cvWord} — между ${fmt(d.cvMax)} (почти постоянно) и ${fmt(c.cvHigh)} (хаос)${s.judgmentShare !== null ? `; подзадачи «решить/набросать» — ${pct(s.judgmentShare)} времени` : ''}; признаков несформулированности ${chaos.length} из нужных ${c.minSignals}`,
+      `work with judgment: ${cvWord}, between ${fmt(d.cvMax)} (almost constant) and ${fmt(c.cvHigh)} (chaos)${s.judgmentShare !== null ? `; "decide / draft" subtasks take ${pct(s.judgmentShare)} of the time` : ''}; ${chaos.length} signs of an unformalized step out of the ${c.minSignals} needed`));
   }
   return { chaos, unformalized, deterministic, reasons };
 }
@@ -592,6 +599,16 @@ export const FIT_CLASS_LABEL: Record<FitClass, string> = {
   physical: 'физический шаг — не для программного агента',
   undetermined: 'пока нельзя сказать',
 };
+export const FIT_CLASS_LABEL_EN: Record<FitClass, string> = {
+  'formalize-first': 'formalize the process first',
+  'rule-or-script': 'a rule or script is enough',
+  'agent-candidate': 'agent candidate',
+  'no-gain': 'an agent will not pay off',
+  physical: 'physical step: not for a software agent',
+  undetermined: 'cannot say yet',
+};
+/** the class word in the CLI language (`--lang`) */
+export const fitClassLabel = (c: FitClass): string => (getLang() === 'en' ? FIT_CLASS_LABEL_EN : FIT_CLASS_LABEL)[c];
 
 /** What an undetermined class needs: a model number path (`S1.serviceMean`) or `nature:<step>` (physical or information work). */
 export interface FitNeed { key: string; what: string }
@@ -926,12 +943,12 @@ const REMEDIES = [
 ];
 
 function measureWhat(path: string): string {
-  if (path === 'source.lambda') return 'поток заявок на входе (счёт за период)';
-  if (/\.serviceMean$/.test(path)) return 'время работы на шаге (хронометраж или журнал: начало—конец)';
-  if (/\.serviceCv$/.test(path)) return 'разброс времени работы на шаге (журнал: от 100 записей)';
-  if (/\.servers$/.test(path)) return 'сколько людей реально работает на шаге';
-  if (/\.to\./.test(path)) return 'доля заявок, уходящих по этой ветке (счёт по журналу)';
-  return 'число модели';
+  if (path === 'source.lambda') return tr('поток заявок на входе (счёт за период)', 'the entry flow of items (a count over a period)');
+  if (/\.serviceMean$/.test(path)) return tr('время работы на шаге (хронометраж или журнал: начало—конец)', 'work time at the step (timing or a journal: start to end)');
+  if (/\.serviceCv$/.test(path)) return tr('разброс времени работы на шаге (журнал: от 100 записей)', 'spread of the work time at the step (a journal: 100+ records)');
+  if (/\.servers$/.test(path)) return tr('сколько людей реально работает на шаге', 'how many people actually work at the step');
+  if (/\.to\./.test(path)) return tr('доля заявок, уходящих по этой ветке (счёт по журналу)', 'the share of items taking this branch (a count from a journal)');
+  return tr('число модели', 'a model number');
 }
 
 /** The main computation. A refusal is a string. */
@@ -1100,7 +1117,7 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
       if (gaps.length > 0 || nature) {
         needs = [
           ...gaps.map((path) => ({ key: path, what: measureWhat(path) })),
-          ...(nature ? [{ key: `nature:${st.id}`, what: 'что это за работа: с информацией (agentFit.physical: false или agentFit.inputKind) или физическая (agentFit.physical: true)' }] : []),
+          ...(nature ? [{ key: `nature:${st.id}`, what: tr('что это за работа: с информацией (agentFit.physical: false или agentFit.inputKind) или физическая (agentFit.physical: true)', 'what kind of work it is: information work (agentFit.physical: false or agentFit.inputKind) or physical (agentFit.physical: true)') }] : []),
         ];
         cls = 'undetermined';
         reasons.length = 0;
@@ -1127,7 +1144,7 @@ export function agentFit(net: SandboxNet, c: AgentFitCfg): AgentFitReport | { re
     const measure = unmeasured.map((path) => ({ path, what: measureWhat(path) }));
 
     const fit: StepFit = {
-      id: st.id, label, class: cls, classLabel: FIT_CLASS_LABEL[cls], ...(needs !== undefined ? { needs } : {}), hypothesis: hypothesisWhy.length > 0, hypothesisWhy, measure, reasons,
+      id: st.id, label, class: cls, classLabel: fitClassLabel(cls), ...(needs !== undefined ? { needs } : {}), hypothesis: hypothesisWhy.length > 0, hypothesisWhy, measure, reasons,
       signals: s, chaos: v.chaos, chaosSource,
       load: stBand(base, st.id, (x) => x.rho), queue: stBand(base, st.id, (x) => x.Lq),
       constraint: { now, after, probe: p.gain, probeAfter: pa, how: p.how },
@@ -1257,7 +1274,7 @@ function agentBlock(net: SandboxNet, st: SandboxStation, cfg: AgentFitConfig, c:
   let perRequest: AgentPerRequest | null = null;
   for (const mode of ['replace', 'mixed'] as const) {
     if (mode === 'mixed' && st.staffedBy !== 'pool') continue; // alongside people — only for a pool step (agent-step mechanics)
-    const label = mode === 'replace' ? 'агент вместо людей шага, сложное — людям (эскалация)' : 'агент рядом с людьми шага (смешанная раздача)';
+    const label = mode === 'replace' ? tr('агент вместо людей шага, сложное — людям (эскалация)', 'an agent instead of the step people, hard cases to people (escalation)') : tr('агент рядом с людьми шага (смешанная раздача)', 'an agent next to the step people (mixed dispatch)');
     const av = agentStepVariant(net, { ...spec, ...(mode === 'mixed' ? { mixed: true } : {}) });
     if (typeof av === 'string') { variants.push({ mode, label, gain: null, refused: av, queueMoved: null, assumptions: [] }); continue; }
     const r = run(av.variant);

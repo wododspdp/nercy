@@ -4,10 +4,18 @@
  * The envelope codes, fields and numbers are the same in both languages.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { opsMain } from './ops-run.js';
+
+const CASES = fileURLToPath(new URL('../../../../docs/cases/', import.meta.url));
+const TR: Record<string, string> = Object.fromEntries([...'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'].map((c, i) => [c, ['a', 'b', 'v', 'g', 'd', 'e', 'yo', 'zh', 'z', 'i', 'y', 'k', 'l', 'm', 'n', 'o', 'p', 'r', 's', 't', 'u', 'f', 'kh', 'ts', 'ch', 'sh', 'shch', '', 'y', '', 'e', 'yu', 'ya'][i]!]));
+/** user data in Latin letters, character by character (so an id inside a longer string maps the same way) */
+const latin = (s: string): string => [...s].map((c) => { const l = TR[c.toLowerCase()]; return l === undefined ? c : c === c.toLowerCase() ? l : l.toUpperCase(); }).join('');
+const latinize = (v: unknown): unknown => typeof v === 'string' ? latin(v) : Array.isArray(v) ? v.map(latinize)
+  : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [latin(k), latinize(x)])) : v;
 
 const CYR = /[\u0400-\u04FF]/;
 const cyrLines = (s: string): string[] => s.split('\n').filter((l) => CYR.test(l));
@@ -57,5 +65,59 @@ describe('--lang en: ops start', () => {
     const ws = join(tmp(), 'ws');
     const r = await run(['start', ws]);
     expect(r.out).toContain('Рабочая папка создана');
+  });
+});
+
+describe('--lang en: ops next', () => {
+  const W = ['--R', '2', '--seed', '1', '--warmup', '100', '--horizon', '600'];
+  const clinicLatin = (): string => {
+    const f = join(tmp(), 'model.json');
+    writeFileSync(f, JSON.stringify(latinize(JSON.parse(readFileSync(join(CASES, 'clinic', 'model.json'), 'utf-8')))));
+    return f;
+  };
+  /** the envelope without its human text: what must not depend on the language */
+  const skeleton = (doc: { result: Record<string, unknown> }) => {
+    const r = doc.result as { completeness: { score: number; parts: Array<{ id: string; score: number; checks: Array<{ id: string; score: number }> }> };
+      sticksOut: Array<{ kind: string; step?: string; hypothesis: boolean; numbers: Array<{ value: number; ci?: unknown; point?: string }> }>;
+      missing: Array<{ key: string; howToGet: string; unlocks: string[] }>; locked: Array<{ claimId: string; needs: string[] }>; quests: unknown[]; gaps: unknown; inputs: Record<string, string> };
+    return {
+      score: r.completeness.score, parts: r.completeness.parts.map((p) => [p.id, p.score, p.checks.map((c) => [c.id, c.score])]),
+      sticksOut: r.sticksOut.map((s) => [s.kind, s.step, s.hypothesis, s.numbers.map((n) => [n.value, n.ci, n.point])]),
+      missing: r.missing.map((m) => [m.key, m.howToGet, m.unlocks]), locked: r.locked.map((l) => [l.claimId, l.needs.length]),
+      quests: r.quests.length, inputs: Object.keys(r.inputs),
+    };
+  };
+
+  it('clinic (labels in Latin letters): the summary has no Cyrillic; numbers and ids are the same as in Russian', async () => {
+    const f = clinicLatin();
+    const en = await run(['next', f, ...W, '--lang', 'en']);
+    expect(en.code).toBe(0);
+    expect(en.out).toContain('Model completeness');
+    expect(en.out).toContain('Next:');
+    expect(cyrLines(en.out)).toEqual([]);
+    const ej = await run(['next', f, ...W, '--json', '--lang', 'en']);
+    const rj = await run(['next', f, ...W, '--json']);
+    expect(cyrLines(ej.out)).toEqual([]);
+    const e = JSON.parse(ej.out); const r = JSON.parse(rj.out);
+    expect(e.status).toBe(r.status);
+    expect(e.meta).toEqual(r.meta);
+    expect(e.warnings.map((w: { code: string }) => w.code)).toEqual(r.warnings.map((w: { code: string }) => w.code));
+    expect(skeleton(e)).toEqual(skeleton(r));
+  }, 120_000);
+
+  it('the ops start workspace: English summary, numbers the same', async () => {
+    const ws = join(tmp(), 'ws');
+    expect((await run(['start', ws, '--lang', 'en'])).code).toBe(0);
+    const en = await run(['next', ws, ...W, '--lang', 'en']);
+    expect(en.code).toBe(0);
+    expect(cyrLines(en.out + en.err)).toEqual([]);
+  }, 120_000);
+
+  it('argument and read errors are English', async () => {
+    const a = await run(['next', '--lang', 'en', '--bogus']);
+    expect(a.code).toBe(2);
+    expect(cyrLines(a.out + a.err)).toEqual([]);
+    const b = await run(['next', join(tmp(), 'missing'), '--lang', 'en']);
+    expect(cyrLines(b.out + b.err)).toEqual([]);
   });
 });
