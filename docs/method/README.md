@@ -1,6 +1,6 @@
 # The Nercy Method: placing people and agents
 
-*By Dmitry Nercy. Version 3 (28 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases and in one private retrospective pilot with one coder (which is not evidence for the method), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
+*By Dmitry Nercy. Version 4 (30 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases, in one private retrospective pilot with one coder, and in blind control runs on two private processes against an answer key (none of which is evidence that the method predicts), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
 
 Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**. In practice an asobi is often not a trait at all but an action or a decision right someone holds, and its carrier may be a person, a group or a role.
 
@@ -27,7 +27,7 @@ This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md). It is
 - [decisions.md](decisions.md): the decision table per asobi, with tie-break rules; the asobi-risk of a role.
 - [people.md](people.md): safety and consent rules for the people whose work is studied.
 - [validation.md](validation.md): success metrics, when not to use the method, re-check triggers, and the protocol for validating the method itself.
-- [templates/](templates/): the asobi card, the role sheet, the forecast record, the one-page founder summary. **Planned:** the same fields in the package schema, so that `ops` can check completeness against them. Not implemented.
+- [templates/](templates/): the role interview, the outgoing check, the asobi card, the role sheet, the forecast record, the task card, the one-page founder summary. **Planned:** the same fields in the package schema, so that `ops` can check completeness against them. Not implemented.
 - [shadow-properties.md](shadow-properties.md): finding asobi in three levels, the working table with mods that hold, the interview.
 - [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 kuse in six families, for high-stakes substitutions.
 - [principles.md](principles.md): the principles, each with its strength and source.
@@ -52,10 +52,26 @@ Everything `ops agent-fit` prints is subject to the gate from [../methodology.md
 
 ```
 1 boundaries → 2 map of work ⟲ → 3 find asobi → 4 placement → 5 forecast and control
-                (until the price         collect → understand    per asobi:            forecast before,
-                 of exceptions stops     → confirm → test        transfer / mod /      check after
-                 changing)               → sort                  keep the person
+                (until the price     collect                   per function:         forecast before
+                 of exceptions       → premortem               transfer / mod /      (event, date,
+                 stops changing)     → outgoing check          keep the person,      probability,
+                                     → functions: confirmation + breakage signal     judge ≠ author),
+                                       and weight                                    check after
+                                     → sort
 ```
+
+**The order of an analysis.** Inside the five steps, every change question ("can we switch off X", "can we give step Y to an agent") is answered by six moves, in this order. The first three are wide and cheap; the method proper is the second phase.
+
+| # | Move | Where | Output |
+|---|---|---|---|
+| 1 | **Collect**: a short interview per role, the work chat, the documents | 3a (it also feeds steps 1–2) | [role interviews](templates/role-interview.md); material list with what was not available |
+| 2 | **Premortem**: "the change was made, a month later things are worse: name the reasons" | 3b | a list of reasons, not yet findings |
+| 3 | **Outgoing check**: what everything switched off, changed or handed over writes, sends or changes by itself, and who notices if it stops | 3c | [outgoing checks](templates/outgoing-check.md) |
+| 4 | **Functions**: each reason and each outgoing row checked for traces, broken into functions (role, step, what it does), each with a confirmation level and a weight; "from words" gets no decision | 3d–3e | the function table |
+| 5 | **Forecasts in the registry**: event, date, probability, a judge who is not the author; written before anything is decided (event forecasts are kept in the workspace form today; in the registry they are planned) | 5, recorded now | [forecast records](templates/forecast-record.md) |
+| 6 | **Decisions and breakage signals**: per function, transfer / mod / keep the person, each with an owner, an outcome and a way to notice that it broke | 4, then 5 | decisions, signals, their own forecasts |
+
+The answer to the question is one [task card](templates/task-card.md) in seven points.
 
 The order is the method: process before technology, the outside of a step before its inside, what the work rests on before who does it, the fit of a performer before its price.
 
@@ -73,8 +89,8 @@ The method runs at three depths. Each has its own output and its own limit on wh
 
 | Level | Time | What is done | Output | May claim | May not claim |
 |---|---|---|---|---|---|
-| **Express** | 1–2 hours | Step 1; three questions of step 3 (who notices first if they stop; what stops first under work-to-instruction; what changes when they are away); a list of candidates | Boundaries of the step; a candidate list; "what to check" | "These are candidates. This is what to check next." | That an asobi exists or does not exist. That a place is replaceable. Any decision per asobi. |
-| **Standard** | 1–3 days | Steps 1–4, and the forecast records of step 5 (written, not yet checked): the map of work with priced exceptions, the journal, asobi confirmed at least "medium", decisions per asobi | Asobi cards, role sheets with asobi-risk, the decision list, forecast records | "This asobi passed the test at this strength. This is the decision and its owner." | That a decision works. That a placement will pay. That a negative outcome was right (it is a forecast until checked). |
+| **Express** | 1–2 hours | Step 1; collection at its smallest (one role interview per role touched, the documents at hand); a premortem; the outgoing check of what is switched off or changed; three questions of step 3 (who notices first if they stop; what stops first under work-to-instruction; what changes when they are away); a list of candidates | Boundaries of the step; premortem reasons; outgoing lists; a candidate list; "what to check" | "These are candidates. This is what to check next." | That an asobi exists or does not exist. That a place is replaceable. Any decision per asobi. |
+| **Standard** | 1–3 days | Steps 1–4, and the forecast records of step 5 (written, not yet checked): all role interviews and the work chat, the map of work with priced exceptions, the journal, functions with confirmation and weight, asobi confirmed at least "medium", decisions per function with breakage signals | Task cards, asobi cards, role sheets with asobi-risk, the decision list, forecast records | "This asobi passed the test at this strength. This is the decision and its owner." | That a decision works. That a placement will pay. That a negative outcome was right (it is a forecast until checked). |
 | **Full** | 2–4 weeks | All five steps: measurements, comparison of absence periods with similar periods, forecasts recorded before the change and checked after | Everything above, plus forecast records and their checks | "This forecast was recorded on date X and came true / failed." | Anything beyond the processes and periods measured. A general claim about the method. |
 
 Express never gives the right to claim. It gives a list of what to check.
@@ -146,22 +162,28 @@ Express never gives the right to claim. It gives a list of what to check.
 
 ## Step 3. Find the asobi
 
-**Purpose.** The map answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Those kuse are what the work rests on. Replace the performer and the declared work continues, while the asobi disappears without a signal.
+**Purpose.** The map answers "what is done at this step". It does not see what nobody did as an action: the performer got tired, was the only one, walked past, cared about their own name, went on holiday. Nor does it see what a component writes out by itself. Those are what the work rests on. Replace or switch off the performer and the declared work continues, while the function disappears without a signal.
 
-**Input.** The map of work; the steps that may change their performer; access to the people who do the work, under the rules of [people.md](people.md).
+**Input.** The map of work; the steps and components that may change, be switched off or be handed over; access to the people who do the work, under the rules of [people.md](people.md).
 
-Step 3 has five parts. Only the last one sorts; no decision about performers is made here.
+Step 3 has five parts, in this order. The first three are wide and cheap; the fourth is narrow and costly. Only the last one sorts; no decision about performers is made here.
 
-### 3a. Collect candidates, without judging them
+### 3a. Collect: role interviews, the work chat, documents
 
-Sources:
+Documents describe the declared work. What people do beyond it lives in their heads and in their chats. In the blind control runs of 30 Nov 2026, 25 of the 43 functions in the answer key were known only from interviews, and no run found them in the documents ([CHANGES.md](CHANGES.md#v4--30-nov-2026)). So collection is an explicit step with three sources, not a by-product of the map.
+
+1. **Role interviews.** One short interview per role the change touches: the role that changes, the roles that hand it work, and the roles that read what it produces. Five to eight questions, each asked for the last concrete case: what do you do beyond the instruction; what breaks if you are away for a week; who notices first; where is it visible in the records; what do you write or send that others read. Template: [role interview](templates/role-interview.md).
+2. **The work chat.** An export of the chat where the work is coordinated (a messenger group, a channel, a shared thread), for a recent period, with the consent required by [people.md](people.md). Read it for: requests that go past the system ("can you quickly…"); reminders and nudges (someone keeps the deadline); corrections ("not that one, the other"); one person answering for others; questions nobody answers; things done "as always" that no document mentions. Each becomes a candidate with a pointer to the message (a date, not a name).
+3. **Documents.** Instructions, regulations, contracts, system settings, the exports and logs of steps 1–2. They give the declared work: what every candidate is compared against (test 2 in 3d).
+
+Then collect candidates from all three, without judging them. Further sources:
 
 - deviations from the imagined process in the journal or log;
 - absences: what changes when the person is on holiday;
 - channels that run past the system;
 - rules that did not work, or worked the opposite way;
 - different people in the same role (who does better, and how);
-- interviews about concrete cases, and circular questions: "who would be the first to notice if they stopped doing this?";
+- circular questions: "who would be the first to notice if they stopped doing this?";
 - "if we worked strictly by the instruction, what would stop first?";
 - an agent understudy, if an agent already exists: run it alongside and see where it diverges.
 
@@ -169,9 +191,31 @@ The families, the lead kuse and the twelve interview questions are in [shadow-pr
 
 **The search runs in both directions:** what the old performer's asobi held, and what the new performer's kuse will bring (the agent's kuse are listed under step 4).
 
-### 3b. Understand from the inside
+### 3b. Premortem: the wide first pass
 
-For each candidate, assume the person is rational from the inside. The behaviour is one of four cases:
+Before any candidate is examined, run a premortem. Ask the founder, and anyone who knows the work: **"The change was made. A month later things are worse. Name the reasons."** Write every reason down, without arguing and without sorting. A few minutes are enough; the point is breadth, not depth.
+
+In the blind control runs of 30 Nov 2026 a premortem of about three minutes named mechanisms about as well as the full method did ([CHANGES.md](CHANGES.md#v4--30-nov-2026)). That is why it comes first: it is the cheapest wide coverage there is. What it lacks is checking, and the rest of step 3 supplies it:
+
+1. for each reason, look for **traces** in the collected material (an interview case, a chat message, a log entry, a field, a document);
+2. break each reason into **functions** (3d): which role, at which step, does what, with what confirmation;
+3. a reason with no trace and no case stays **"from words"**: it is listed, with the question that would find a trace, and gets **no decision**.
+
+A premortem reason is not a finding. It is a list of places to look. The technique is Gary Klein's ("Performing a project premortem", *Harvard Business Review*, 2007; cited from memory, not re-opened).
+
+### 3c. The outgoing check
+
+For everything that is switched off, changed or handed over (a service, a container, a script, a bot, a rule, an agent, a person), list **what it writes, sends or changes by itself**: where, in which field or channel, who reads it, and who would notice, and when, if it stopped.
+
+The incoming side (what feeds a component) says what the component needs. Only the outgoing side says who needs the component. In the blind control runs of 30 Nov 2026 every run saw a webhook receiver as an incoming flow, and none asked what it wrote out; it also filled a field in the deals of the CRM that others read ([CHANGES.md](CHANGES.md#v4--30-nov-2026)).
+
+The check is mandatory for every component in scope. "Nobody mentioned anything" is not an empty list; it is "not checked". Look at the records, not only at people: the component's code or configuration, the target system's change history, the logs of outgoing calls, the messages a bot sent. For a person, the outgoing side comes from questions 6–7 of the role interview and the records. Template: [outgoing check](templates/outgoing-check.md). Every row becomes a function in 3d.
+
+### 3d. Functions: understand, confirm, test, weigh
+
+Everything collected (candidates, premortem reasons, outgoing rows) is broken into **functions**: a carrier (a role, a group, a component), at a step, does something the work rests on. A candidate asobi usually has several functions; a mod gives back one. Terms: [terms.md](terms.md#function).
+
+**Understand from the inside.** For each candidate, assume the person is rational from the inside. The behaviour is one of four cases:
 
 1. they do not know something;
 2. they know, but judge it wrongly;
@@ -180,21 +224,29 @@ For each candidate, assume the person is rational from the inside. The behaviour
 
 Cases 1 and 2 point to a **knowledge hole**. Cases 3 and 4 point to a possible asobi or a **workaround**. A third thing shows up here too: a **structural hole**, where nobody is at the place when needed. It is found from the map and from absences, not from one person's behaviour.
 
-### 3c. Confirm
+**Confirmation level of a function: is it actually done?**
+
+| Level | What counts | What follows |
+|---|---|---|
+| **trace** | Seen in the records: a log entry, a field and its change history, a chat message, a document. Written with a pointer. | May be decided (step 4). |
+| **case** | A named recent case from the carrier or a witness ("last Tuesday…"), no trace found yet. | May be decided; look for the trace. |
+| **from words** | A general statement, a premortem reason, or what someone says about another person's work; no case and no trace. | **No decision.** Listed with the question that would raise it. |
+
+**Strength of the effect: does the outcome change without it?**
 
 | Strength | What counts |
 |---|---|
 | **strong** | A natural experiment: the carrier's absence gives a shift in the data, **compared with a similar period** (same season, same holidays, similar volume), **and** the presence data is reliable (who was actually there, on which days). Missing either condition: medium at best. |
-| **medium** | In the model the asobi is removed, and the consequences diverge from the base, **and the conclusion survives a sensitivity check**: vary the assumption that drives it across its range; if the verdict flips, it stays weak. Or: a shift in the data that lacks a comparable period or reliable presence data. |
+| **medium** | In the model the function is removed, and the consequences diverge from the base, **and the conclusion survives a sensitivity check**: vary the assumption that drives it across its range; if the verdict flips, it stays weak. Or: a shift in the data that lacks a comparable period or reliable presence data. |
 | **weak** | Only from words, or a model result that flips under the sensitivity check. Recorded as an assumption. |
 
 **Expect medium and weak.** Strong confirmation is rarely available: absences are confounded by season, and presence records are often unreliable. Most findings will be medium or weak. That is fine as long as each is labelled with its strength.
 
+**Weight: how much does the outcome depend on it?** Every function gets a weight, **high / medium / low / unknown**, written with what it is confirmed by: the strength of the effect above, and its basis (a data shift, a model variant with its sensitivity check, the consequences named in cases, or "estimate from words"). A weight is an ordinal estimate, never more certain than its basis. "Unknown" is a valid weight and a gap. Weight sets the order of work in step 4: high-weight functions are decided first, and a high weight resting on words is the first thing to confirm.
+
 **The opening test.** The knowledge is passed on, and the benefit stays with the other person. Then it was knowledge, not an asobi of this person. Record it in the system (a rule, a note, a field), and close the candidate.
 
-### 3d. The asobi test
-
-A candidate becomes an asobi only if all four hold:
+**The asobi test.** A candidate becomes an asobi only if all four hold:
 
 1. it is an action, a habit, a decision right or a property of a **specific carrier** (a person, a group or a role) **at a specific point** of the process;
 2. it is **not** in the instruction and not in the system;
@@ -203,7 +255,9 @@ A candidate becomes an asobi only if all four hold:
 
 Fails (3) because no effect was observed when it was looked for: a habit, not an asobi. Fails (3) because the effect was not measured: an **untested candidate**, not a habit. Fails (4): it stays a candidate. Details in [terms.md](terms.md#the-asobi-test).
 
-**The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md). A negative outcome at express depth is not allowed (see "Depth levels").
+**A declared function still needs a decision when its performer is switched off.** A function that fails test 2 (it is in the system, like the field a container writes) moves with the task only if the task moves. When the component is switched off rather than replaced, nothing carries the function, and it goes to step 4 like an asobi.
+
+**The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md). A negative outcome is not allowed at express depth (see "Depth levels"), nor while the outgoing check of a component in scope is "not checked".
 
 ### 3e. Sort
 
@@ -212,26 +266,28 @@ Fails (3) because no effect was observed when it was looked for: a habit, not an
 | **knowledge hole**: someone does not know, or judges wrongly | information or feedback; not an asobi decision |
 | **structural hole**: nobody is at the place when needed | a placement question for step 4: who or what should be there |
 | **asobi**: passed the test | protective (it catches errors) or generative (it gives growth); goes to step 4 |
+| **declared function of a performer that is switched off** (from 3c) | goes to step 4: who or what carries it now, or accept the loss knowingly |
+| **from words**: no case, no trace | no decision; listed in the gaps with the question that would raise it |
 | **workaround**, or holding on to knowledge | make it visible; first remove the benefit of holding on, then review the role |
 | **workaround of a system defect**: the system lacks a way to do something legitimate | fix the system so the legitimate way exists; the workaround may benefit both the person and the process and still spoil the data |
 
 **Visible, not forbidden, with one exception.** The default for every workaround is to make it visible, not to forbid it. Visibility alone is not enough at an **abuse point**: the workaround starts to pay the person more than it serves the process, or it hides other work. There a restriction or a ban is right. Rules: [decisions.md](decisions.md#before-the-table-holes-and-workarounds).
 
-**Output.** The asobi list for each step in scope, each with its carrier, point, kind, all its functions, its strength of confirmation, and its test result; the candidate list; the holes and workarounds with what follows.
+**Output.** The collected material, and what was not available; the premortem reasons, each with its traces; the outgoing list of every component in scope; the function table (carrier, step, what it does, confirmation level, weight and what confirms it); the asobi list for each step in scope, each with its carrier, point, kind, all its functions, its strength of confirmation, and its test result; the candidate list; the holes and workarounds with what follows.
 
-**Template.** The [asobi card](templates/asobi-card.md), one per candidate.
+**Template.** The [role interview](templates/role-interview.md), one per role; the [outgoing check](templates/outgoing-check.md), one per component; the [asobi card](templates/asobi-card.md), one per candidate; points 1–3 of the [task card](templates/task-card.md).
 
-**Computed today.** Nothing. The search is a checklist and an interview. Some model variants can serve as "medium" confirmation: remove the asobi in the model and compare on the same seeds.
+**Computed today.** Nothing. Collection, the premortem and the outgoing check are interview and reading work. Some model variants can serve as "medium" confirmation of an effect: remove the function in the model and compare on the same seeds.
 
-**Planned / proposed.** Candidates per step from the log: working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals, the effect of an absence. None is implemented.
+**Planned / proposed.** Candidates per step from the log: working pauses, shift curves, who initiates returns, implicit uniqueness of a resource, worn approvals, the effect of an absence. Reading a chat export for the patterns of 3a. Listing a component's writes from its configuration. None is implemented.
 
-**Honest limit.** An asobi can always be found in hindsight. The test makes the claim checkable, not true. Without a comparable period and reliable presence data, "strong" is not available. A model-based "medium" is only as good as its sensitivity check. What people hide is not found; the safety rules exist to reduce hiding, not to remove it.
+**Honest limit.** An asobi can always be found in hindsight. The test makes the claim checkable, not true. Without a comparable period and reliable presence data, "strong" is not available. A model-based "medium" is only as good as its sensitivity check. A premortem names what people can imagine; what nobody imagines is found, if at all, by the outgoing check and the records. A chat holds what people wrote, not what they did. What people hide is not found; the safety rules exist to reduce hiding, not to remove it.
 
 ## Step 4. Placement
 
 **Purpose.** Match each step with a performer, and decide for each asobi what happens to it.
 
-**Input.** The map of work (step 2); the asobi cards (step 3).
+**Input.** The map of work (step 2); the function table and the asobi cards (step 3); the forecasts already recorded from the premortem (step 5).
 
 ### 4a. Match performers to steps
 
@@ -247,13 +303,15 @@ A human is not "the last and most expensive resort". A human is the performer wh
 
 ### 4b. Decide for each asobi
 
-For each asobi, one of three:
+For each asobi, and for each declared function of a performer that is switched off, one of three. Take the functions in order of weight, highest first. A function at "from words" gets no decision until it has a case or a trace.
 
 1. **Transfer**: the asobi moves to another living carrier, while the old carrier is still near.
 2. **Mod**: a change to the process that gives back the function of the asobi. Kinds: a rule, a restriction (information is taken away), a script, an agent, a physical change (move the rack, change the form, add a stop).
 3. **Keep the person** in the place where the asobi works.
 
 The decision table, with tie-break rules, is in [decisions.md](decisions.md). A mod with no owner, or no outcome to verify it by, is not a mod yet, and the step is not ready.
+
+**Every decision has a breakage signal.** Say how anyone will notice that the decision broke, without someone watching: what shows it (an empty field, a queue, a message that stops coming, a number), where, who sees it, and how soon. The outgoing check names the readers who would notice; where nobody would notice, or only after a month, the signal has to be built (a check that stops the work or raises an alarm when the field stays empty). A decision without a breakage signal is not ready, like a mod without an owner.
 
 **Without asobi, the place is replaceable, not the person.** The person is moved to where their kuse works. This is a commitment to re-placement, not to dismissal (see [people.md](people.md)).
 
@@ -273,9 +331,9 @@ Three to check for every agent placement:
 
 These are stated in the same tone as a person's fatigue or shame.
 
-**Output.** A placement per step; a decision per asobi with its owner and the outcome by which it is checked; the asobi-risk per role; the list of actions: where a transfer, where a mod, where a script, where order first.
+**Output.** A placement per step; a decision per asobi and per function, with its owner, the outcome by which it is checked, and its breakage signal; the asobi-risk per role; the list of actions: where a transfer, where a mod, where a script, where order first.
 
-**Template.** The "Decision" section of the [asobi card](templates/asobi-card.md); the "Asobi-risk" section of the [role sheet](templates/role-sheet.md).
+**Template.** The "Decision" section of the [asobi card](templates/asobi-card.md); point 6 of the [task card](templates/task-card.md); the "Asobi-risk" section of the [role sheet](templates/role-sheet.md).
 
 **Computed today.** Comparison of placements on the same random seeds: an agent on a step against the base, a script against an agent, an entry control, a WIP limit. The agent's numbers are labelled assumptions with ranges, and the tool says whether the verdict holds at each end of each range.
 
@@ -287,15 +345,16 @@ These are stated in the same tone as a person's fatigue or shame.
 
 **Purpose.** Make the method checkable by reality, and build control that does not depend on someone watching.
 
-**Input.** The decisions of step 4.
+**Input.** The premortem reasons that found a trace (step 3), before step 4; the decisions of step 4, after it.
 
 **Actions.**
 
-1. **Before the re-placement**, record a forecast: what will break or stall without the asobi, and what will happen with each transfer and each mod. Also record negative outcomes ("no asobi; nothing breaks"). Use `ops forecast record`.
-2. **After**, check against the facts at the agreed date. Use `ops forecast check`.
-3. **Control without attention.** Assume the human is hardly watching. Divide the work so that a re-check is not needed. Show only what the decision needs.
-4. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](CHANGES.md) if it shows a fault in the steps or the terms.
-5. Set the re-check triggers (see [validation.md](validation.md#re-check-triggers)).
+1. **Before anything is decided**, record the forecasts of the change as proposed: for each premortem reason that found a trace, one observable **event**, a **date** by which it happens or not, the author's **probability**, and a **judge who is not the author** (named now, able to see the source of the event). A forecast without a named judge is not recorded.
+2. **Before the re-placement**, record a forecast for each decision: what will break or stall without the asobi, what each transfer and each mod will give back, and its breakage signal. Also record negative outcomes ("no asobi; nothing breaks"). Model forecasts of a metric go through `ops forecast record`; event forecasts are written in the [forecast record](templates/forecast-record.md) form in the workspace and never edited after the change.
+3. **After**, the judge checks against the facts at the agreed date. Model forecasts: `ops forecast check`.
+4. **Control without attention.** Assume the human is hardly watching. Divide the work so that a re-check is not needed. Show only what the decision needs.
+5. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](CHANGES.md) if it shows a fault in the steps or the terms.
+6. Set the re-check triggers (see [validation.md](validation.md#re-check-triggers)).
 
 Five constructions of control without attention:
 
@@ -305,18 +364,19 @@ Five constructions of control without attention:
 4. **Built-in misunderstanding signals.** An input that fails its schema stops the step; a statement without a source is marked as an assumption; zero questions where questions are normal triggers a sample check; people who do not complain are surveyed and compared with those who do.
 5. **The number of attempts is part of the result.** "Passed on the seventh attempt" and "passed" are different statements.
 
-**Output.** Forecast records; their checks; the re-check triggers; the [founder summary](templates/founder-summary.md).
+**Output.** Forecast records with their judges; their checks; the re-check triggers; the [task card](templates/task-card.md); the [founder summary](templates/founder-summary.md).
 
 **Template.** The [forecast record](templates/forecast-record.md); the [founder summary](templates/founder-summary.md).
 
 **Computed today.** The forecast registry (append-only, hash-chained: a forecast cannot be quietly adjusted once the outcome is known); provenance and the gate for every command.
 
-**Planned.** The misunderstanding signals ("we are trying this"); attempts per item, the origin of the checker, the length of a chain without a checkpoint.
+**Planned.** Event forecasts with a probability and a judge in the same append-only registry as model forecasts, so that the author's probabilities can be scored; the misunderstanding signals ("we are trying this"); attempts per item, the origin of the checker, the length of a chain without a checkpoint.
 
 **Honest limit.** No live forecast about an agent placement has been registered yet. A forecast that came true on one process says nothing about another.
 
 ## What the founder gets
 
+- a task card per change question: what will stop, what will not break, the decision and the breakage signal for each function, what is missing;
 - the map of asobi on the map of the process;
 - the asobi-risk of each role;
 - the list of actions: where a transfer, where a mod, where a script, where order first;
@@ -422,10 +482,11 @@ Bainbridge's and Shingo's publication details and the source of Chesterton's pas
 | Socio-technical systems: the social and the technical are designed together | E. L. Trist and K. W. Bamforth, "Some social and psychological consequences of the longwall method of coal-getting", *Human Relations* 4(1), 1951, pp. 3–38 | A change of technology removes social functions nobody listed. This is the oldest form of "asobi do not transfer". | [verified] |
 | Principles of socio-technical design, including minimal critical specification | Albert Cherns, "The principles of sociotechnical design", *Human Relations* 29(8), 1976, pp. 783–792 | Specify only what is critical; leave the rest to those who do the work. This is why workarounds are made visible, not forbidden. | [verified] |
 | Tacit knowledge: "we can know more than we can tell" | Michael Polanyi, *The Tacit Dimension*, 1966 | People do not name their asobi; the search asks about cases, not about the job. | [verified] |
-| SECI: tacit and explicit knowledge convert into each other | Ikujiro Nonaka, "A dynamic theory of organizational knowledge creation", *Organization Science* 5(1), 1994, pp. 14–37; I. Nonaka and H. Takeuchi, *The Knowledge-Creating Company*, Oxford University Press, 1995 | The opening test of step 3c: if passed knowledge keeps its benefit with another person, it was knowledge (externalised), not an asobi. | [verified] |
+| SECI: tacit and explicit knowledge convert into each other | Ikujiro Nonaka, "A dynamic theory of organizational knowledge creation", *Organization Science* 5(1), 1994, pp. 14–37; I. Nonaka and H. Takeuchi, *The Knowledge-Creating Company*, Oxford University Press, 1995 | The opening test of step 3d: if passed knowledge keeps its benefit with another person, it was knowledge (externalised), not an asobi. | [verified] |
 | Cognitive Task Analysis; the Critical Decision Method (interviews about concrete incidents) | G. A. Klein, R. Calderwood and D. MacGregor, "Critical decision method for eliciting knowledge", *IEEE Transactions on Systems, Man, and Cybernetics* 19(3), 1989, pp. 462–472; B. Crandall, G. Klein and R. R. Hoffman, *Working Minds: A Practitioner's Guide to Cognitive Task Analysis*, MIT Press, 2006 | Interviews by cases ("last Tuesday"), not by "describe your job". | [verified] |
-| Local rationality: people do what makes sense to them at the time, given their goals, attention and knowledge | Sidney Dekker, *The Field Guide to Understanding 'Human Error'*, Ashgate (2006; 3rd ed. 2014). Secondary sources trace the principle to Herbert Simon (1969), which we did not check. | The basis ("a person is rational from the inside") and step 3b. | [verified] for Dekker; (unverified) for Simon |
+| Local rationality: people do what makes sense to them at the time, given their goals, attention and knowledge | Sidney Dekker, *The Field Guide to Understanding 'Human Error'*, Ashgate (2006; 3rd ed. 2014). Secondary sources trace the principle to Herbert Simon (1969), which we did not check. | The basis ("a person is rational from the inside") and step 3d. | [verified] for Dekker; (unverified) for Simon |
 | Positive deviance: a few people in a group solve the same problem better with the same resources | Richard Pascale, Jerry Sternin and Monique Sternin, *The Power of Positive Deviance*, Harvard Business Press, 2010; the Sternins' work in Vietnam with Save the Children from the early 1990s | Step 3a source "different people in the same role". A generative asobi is often found this way. | [verified] |
+| Premortem: imagine the plan has failed and name the reasons | Gary Klein, "Performing a project premortem", *Harvard Business Review*, 2007 | Step 3b: the wide first pass, before the method checks each reason for traces. | (unverified) |
 | Circular questions | M. Selvini Palazzoli, L. Boscolo, G. Cecchin and G. Prata, "Hypothesizing–circularity–neutrality: three guidelines for the conductor of the session", *Family Process* 19(1), 1980, pp. 3–12 | The question "who would be the first to notice if they stopped doing this?" is a circular question in this sense. | [verified] |
 
 **Further near relatives** (added after a prior-art review on 30 Nov 2026). These describe parts of the method under other names; the method should be read as applying them, not as discovering them. Publication details were checked against Crossref, arXiv or the publisher's PDF on 30 Nov 2026; the summaries are ours.
@@ -493,8 +554,9 @@ That review was targeted, not systematic. It ran in English-language search, did
 
 ## Limits
 
-- **No live validation.** No registered live forecasts for agent placements exist. The only use on a real process was a private retrospective pilot with one coder; it forced the v3 changes ([CHANGES.md](CHANGES.md)) and is not evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
+- **No live validation.** No registered live forecasts for agent placements exist. The uses on real processes so far were a private retrospective pilot with one coder, which forced v3, and blind control runs on two private processes, which forced v4 ([CHANGES.md](CHANGES.md)); neither is evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
 - **No inter-rater test.** Whether two people find the same asobi on the same process is unknown.
+- **The blind control runs are not validation.** On 30 Nov 2026 runs without access to the interviews were compared with an answer key built from them, on two private processes. They showed where the method was blind (functions known only from interviews; the outgoing side of a component) and that a short premortem named mechanisms about as well; they forced v4 ([CHANGES.md](CHANGES.md)). They say nothing about whether the method predicts. The premortem's equal showing is also a standing question to the method: what it adds beyond a premortem has to be shown case by case ([validation.md](validation.md#4-case-protocol)).
 - **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. The method needs at least one case where the asobi question, asked before a substitution, predicted a loss that an ordinary task mapping missed.
 - **Steps 3 to 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The asobi search, the decision per asobi, the asobi-risk, the matching, the sequential share with the ×2 rule, the stopping rule of the map loop, and the misunderstanding signals are not.
 - **The tool sees only what is recorded.**
@@ -518,7 +580,7 @@ Version 2 applies seven editorial fixes proposed to the author on 28 Nov 2026. T
 6. **"A person is rational from the inside" is linked to local rationality** (Sidney Dekker), checked by search.
 7. **"What the founder gets":** the map of asobi and the asobi-risk are outputs of the method today; in the tool they come in later versions.
 
-Version 3 adds lessons from a private retrospective pilot on a real process (see [CHANGES.md](CHANGES.md)). They are not editorial and are not in this list.
+Version 3 adds lessons from a private retrospective pilot on a real process, and version 4 lessons from blind control runs (see [CHANGES.md](CHANGES.md)). They are not editorial and are not in this list.
 
 Two further choices were made while writing, also open:
 

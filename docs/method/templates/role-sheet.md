@@ -31,6 +31,19 @@
 | current: <person/role> | | |
 | proposed: <agent/script/rule> | | |
 
+### Collected for this role (step 3a)
+- Role interviews: <ids, dates; roles that read this role's output, interviewed or not>
+- Work chat: <which chat, period>; documents: <which>
+
+### Premortem and outgoing (steps 3b–3c)
+- Premortem reasons that touch this role: <#, one line each; trace found / not yet>
+- Outgoing check of what this role (or its component) writes, sends or changes: <O-... ids, or "not checked">
+
+### Functions (step 3d)
+| Id | Step | What it does | Confirmation (trace / case / from words) | Weight, confirmed by |
+|---|---|---|---|---|
+| | | | | |
+
 ### Asobi (step 3)
 | Card id | Short name | Action / habit / decision right / property | Kind (protective / generative) | Strength | Second carrier | Decision | Owner |
 |---|---|---|---|---|---|---|---|
@@ -56,9 +69,9 @@ Printed line: "<role>: asobi-risk <level> (estimate). ..."
 If level is none: forecast record id for the negative outcome: <F-...>
 
 ### Placement (step 4)
-| Step | Performer | Why it fits (kuse) | How it is checked | Price note |
-|---|---|---|---|---|
-| | | | | |
+| Step | Performer | Why it fits (kuse) | How it is checked | Breakage signal | Price note |
+|---|---|---|---|---|---|
+| | | | | | |
 
 - Re-placement of people: <where each person's kuse is needed next; no dismissal follows from this sheet>
 

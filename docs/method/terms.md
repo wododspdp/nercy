@@ -35,7 +35,7 @@ A **candidate** becomes an asobi only if all four hold:
 | Fails | It is |
 |---|---|
 | (1) | a general statement about people or agents; make it specific or drop it |
-| (2) | part of the declared work; it moves with the task and needs no decision |
+| (2) | part of the declared work; it moves with the task and needs no decision, **unless the performer is switched off** and nothing takes the task (then it is decided like an asobi; see [Function](#function)) |
 | (3), no effect observed when it was looked for | a habit, not an asobi |
 | (3), the effect was not measured | an **untested candidate**, not a habit |
 | (4) | still a candidate |
@@ -59,6 +59,40 @@ A negative outcome is allowed at standard or full depth, not at express depth (s
 ## Carrier
 
 The performer in whom an asobi lives: a person, a group, a role, an agent, a rule, an object. An asobi has one carrier at a time unless it has been transferred or doubled.
+
+## Function
+
+What a carrier (a role, a group, a component) does at a step that the work rests on: one row of "who, at which step, does what". An asobi is described by its functions, usually several; a mod gives back one. A component switched off has functions too: what it writes, sends or changes by itself (see the outgoing check below).
+
+Every function is written with two marks.
+
+**Confirmation level: is it actually done?**
+
+| Level | What counts |
+|---|---|
+| **trace** | seen in the records (a log entry, a field and its change history, a chat message, a document), with a pointer |
+| **case** | a named recent case from the carrier or a witness, no trace found yet |
+| **from words** | a general statement, a premortem reason, or what someone says about another person's work; no case, no trace |
+
+A function at "from words" gets **no decision**. It is listed in the gaps with the question that would raise it. This is how hearsay is kept from turning into a decision.
+
+**Weight: how much does the outcome depend on it?** An ordinal estimate, **high / medium / low / unknown**, always written with what confirms it: the strength of the effect (strong / medium / weak, as in the asobi test) and its basis (a data shift, a model variant with a sensitivity check, the consequences named in cases, or "estimate from words"). A weight is never more certain than its basis. "Unknown" is a valid weight and a gap. Weight orders the decisions: highest first.
+
+The confirmation level says the function exists; the strength says its absence changes the outcome; the weight says by how much. They are three different questions and are not merged into one score.
+
+**A declared function still needs a decision when its performer is switched off.** A function that is in the system (it fails test 2 of the asobi test) moves with the task only if the task moves. When the performer is switched off rather than replaced, nothing carries it.
+
+## Premortem
+
+A short exercise run first, before the method checks anything: "the change was made; a month later things are worse; name the reasons." Every reason is written down without arguing. A reason is not a finding; it is a place to look for traces. Each reason is then broken into functions, and a reason with no case and no trace stays "from words". The technique is Gary Klein's (2007; see "On whose shoulders" in [README.md](README.md)).
+
+## Outgoing check
+
+For anything switched off, changed or handed over (a service, a container, a script, a bot, a rule, an agent, a person): what it writes, sends or changes by itself, where, in which field or channel, who reads it, and who would notice if it stopped. The incoming side of a component says what it needs; only the outgoing side says who needs it. "Nobody mentioned anything" is "not checked", not an empty list. Template: [templates/outgoing-check.md](templates/outgoing-check.md).
+
+## Breakage signal
+
+How anyone will notice that a decision broke, without someone watching: what shows it, where, who sees it, how soon. Every decision of step 4 has one. A decision without a breakage signal is not ready.
 
 ## Transfer
 
