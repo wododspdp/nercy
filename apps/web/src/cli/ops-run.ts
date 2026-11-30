@@ -938,10 +938,10 @@ async function opsMainBody(
     if (wk.n > 1) {
       const { useSimPool } = await import('./sim-pool.js');
       // threads start on the first job (`--help`, validate — no pool); logged when started
-      const pool = await useSimPool(wk.n, { onStart: (n, engine) => log(`ops: повторы — ${n} потоков (--workers ${wk.spec}, движок ${engine === 'bundle' ? 'собран' : 'tsx'}; числа те же, что подряд)`) });
+      const pool = await useSimPool(wk.n, { onStart: (n, engine) => log(tr(`ops: повторы — ${n} потоков (--workers ${wk.spec}, движок ${engine === 'bundle' ? 'собран' : 'tsx'}; числа те же, что подряд)`, `ops: replications on ${n} threads (--workers ${wk.spec}, engine ${engine === 'bundle' ? 'bundled' : 'tsx'}; the numbers are the same as sequential)`)) });
       try { return await opsMain(argv, log, stdout, { pooled: true }); } finally {
         // a thread crashed (memory) — its replications were finished here, the numbers are the same; say why it was slower
-        if (pool !== null && pool.fallbacks > 0) log(`ops: ${pool.fallbacks} повтор(ов) досчитано в главном потоке — поток пула упал (нехватка памяти?); числа те же`);
+        if (pool !== null && pool.fallbacks > 0) log(tr(`ops: ${pool.fallbacks} повтор(ов) досчитано в главном потоке — поток пула упал (нехватка памяти?); числа те же`, `ops: ${pool.fallbacks} replication(s) finished in the main thread; a pool thread crashed (out of memory?); the numbers are the same`));
         await useSimPool(1);
       }
     }
