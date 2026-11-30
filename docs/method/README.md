@@ -68,7 +68,7 @@ Everything `ops agent-fit` prints is subject to the gate from [../methodology.md
 | 2 | **Premortem**: "the change was made, a month later things are worse: name the reasons" | 3b | a list of reasons, not yet findings |
 | 3 | **Outgoing check**: what everything switched off, changed or handed over writes, sends or changes by itself, and who notices if it stops | 3c | [outgoing checks](templates/outgoing-check.md) |
 | 4 | **Functions**: each reason and each outgoing row checked for traces, broken into functions (role, step, what it does), each with a confirmation level and a weight; "from words" gets no decision | 3d–3e | the function table |
-| 5 | **Forecasts in the registry**: event, date, probability, a judge who is not the author; written before anything is decided (event forecasts are kept in the workspace form today; in the registry they are planned) | 5, recorded now | [forecast records](templates/forecast-record.md) |
+| 5 | **Forecasts in the registry**: event, date, probability, a judge who is not the author; written before anything is decided (event forecasts: `ops judge add`; the judge resolves them with `ops judge resolve`, `ops judge score` compares with the opponents) | 5, recorded now | [forecast records](templates/forecast-record.md) |
 | 6 | **Decisions and breakage signals**: per function, transfer / mod / keep the person, each with an owner, an outcome and a way to notice that it broke | 4, then 5 | decisions, signals, their own forecasts |
 
 The answer to the question is one [task card](templates/task-card.md) in seven points.

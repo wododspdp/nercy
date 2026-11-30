@@ -50,7 +50,7 @@ ops view  <model.json | workspace-dir> [--port N] [--no-open]
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
 (`contract/output.schema.json`). Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable
 file, `3` result not written. The human-readable text is Russian by default; `--lang en` (or `NERCY_LANG=en`) gives English
-text for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate, draft and intake so far (nested calls inherit it). Codes, fields and numbers do not depend on the language; read the JSON.
+text for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate, draft, intake and judge so far (nested calls inherit it). Codes, fields and numbers do not depend on the language; read the JSON.
 
 ### `ops start`
 
@@ -158,6 +158,37 @@ Ids, codes, numbers and the order of items do not depend on the language; the sa
 unreadable file `E_READ` (exit 2); broken JSON `E_INTAKE_JSON`, not a single-chat export `E_INTAKE_SHAPE`, bad roles
 `E_INTAKE_ROLES`, bad form header `E_INTAKE_FORM`, bad dictionary `E_INTAKE_DICT` (invalid, exit 1); no messages or no
 answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written).
+
+### `ops judge`
+
+The registry of judgments: forecasts made by a person or an agent on a yes/no event ("the share of handovers closed in
+the bot on 11.12 is below 80 %, p = 0.85"), as opposed to the model forecasts of `ops forecast`. It is a separate
+command because the file is the method's own registry format, which Python scripts also write and check; mixing it with
+the model-forecast registry would break one of the two formats.
+
+```
+ops judge add <registry.jsonl> --id k --text "…" --event "…" --deadline YYYY-MM-DD --p 0..1 --author a --judge j
+              --min-n n [--opponent taskmap|premortem|owner[:name]=p]…
+ops judge resolve <registry.jsonl> --id k --outcome yes|no|undecidable --basis "…" --judge j [--n observations]
+ops judge verify <registry.jsonl>
+ops judge score <registry.jsonl> [--today YYYY-MM-DD]
+ops judge anchor <registry.jsonl>
+```
+
+The file is JSONL and only grows. Each record has `seq`, `kind`, `registered_at`, `prev_hash` (64 zeros for the first)
+and `hash` = sha256 of Python `json.dumps(record without hash, ensure_ascii=False, sort_keys=True)`, so a file written
+by either side verifies on the other. `verify` checks any record kind and never writes; `add` and `resolve` refuse to
+append to a broken file, write to a temp file, check that the new text starts with the old one byte for byte, then
+rename.
+
+Rules, each a refusal (`status: "refused"`, exit 1): the judge is not the author (`E_JUDGE_IS_AUTHOR`, at `add` and at
+`resolve`); there is no separate failure condition, failure is the negation of the event (`E_JUDGE_DEAD_ZONE`);
+`yes`/`no` needs `--n` ≥ `min_n`, otherwise only `undecidable` (`E_JUDGE_N`); one outcome per judgment
+(`E_JUDGE_RESOLVED`); a deadline already past is not a forecast (`E_JUDGE_RETRO`). An opponent gives its own
+probability for the same event; `score` gives the Brier score per author and, for each opponent, against the author on
+the same decided events, with counts of decided, undecidable and unresolved judgments and `W_JUDGE_SMALL_SAMPLE` below
+10 decided events. `anchor` prints the head and the file's sha256 for you to store outside the registry; it sends
+nothing.
 
 ## MCP tools
 

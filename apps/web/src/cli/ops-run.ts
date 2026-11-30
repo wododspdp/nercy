@@ -106,6 +106,8 @@ export const OPS_USAGE =
   + '       ops money <net.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U3-П4: обход — во что обходится и во что обойдётся запрет; ABC классов по выручке/марже/нагрузке; цикл денег)\n'
   + '       ops forecast record <net.json> --metric <wait|response>><порог><m|h|d>@<шаги|approval>|senior-response-30m --horizon-days n --forecasts <f.jsonl> [--step id] [--at ISO]  |  ops forecast check <f.jsonl> <journal.jsonl|события.csv> [--id k]\n'
   + '         forecast — реестр прогнозов (U2-П4): запись с хэшем цепочки, без --at — окно с момента записи, повтор окна — отказ; check → попадание в 80 % интервал, track record, критерий ≥ 10 и ≥ 70 %\n'
+  + '       ops judge add <реестр.jsonl> --id k --text «…» --event «…» --deadline ГГГГ-ММ-ДД --p 0..1 --author имя --judge имя --min-n n [--opponent taskmap|premortem|owner[:имя]=p]  |  ops judge resolve <реестр.jsonl> --id k --outcome yes|no|undecidable --basis «…» --judge имя [--n k]  |  ops judge verify|score|anchor <реестр.jsonl> [--today ГГГГ-ММ-ДД]\n'
+  + '         judge — реестр суждений (прогнозы человека/агента «да/нет к сроку, p»): цепочка sha256 как у Python-реестра метода, только дозапись; судья ≠ автор; провал = отрицание события (ничьей зоны нет); score — Брайер автора и оппонентов на одних событиях; anchor — head и sha256 файла для внешнего якоря\n'
   + '       ops priors build <карточка.json>… [--store f] [--aggregate]  |  ops priors status [--store f] [--industry id]  |  ops priors apply <net.json> --out f (--industry id | --card карточка.json) [--store f] [--allow-synthetic]\n'
   + '         priors — отраслевые приоры (этап 12): вилка неизмеренного числа из ≥ 3 РЕАЛЬНЫХ кейсов отрасли (синтетика не засчитывается); замер/журнал перекрывает приор; хранилище — вне репозитория\n'
   + '       ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]   (П7: B2B-воронка)\n'
@@ -968,6 +970,8 @@ async function opsMainBody(
   // shift-bot journal → step times; forward forecast checked against the journal — own argument parsing
   if (argv[0] === 'calibrate-journal') return (await import('./ops-calibrate-journal.js')).opsCalibrateJournalMain(argv, log, stdout);
   if (argv[0] === 'forecast') return (await import('./ops-forecast.js')).opsForecastMain(argv, log, stdout);
+  // judgments (person/agent forecasts on yes/no events) — Python-compatible chain, own argument parsing (ops-judge.ts)
+  if (argv[0] === 'judge') return (await import('./ops-judge.js')).opsJudgeMain(argv, log, stdout);
   // raw client export → generic event journal — own argument parsing
   if (argv[0] === 'import') return (await import('./ops-import.js')).opsImportMain(argv, log, stdout);
   if (argv[0] === 'draft') return (await import('./ops-draft.js')).opsDraftMain(argv, log, stdout); // raw file → draft in one command
