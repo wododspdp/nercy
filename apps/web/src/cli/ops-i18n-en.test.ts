@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setLang } from '@ops/core';
 import { opsMain } from './ops-run.js';
 
 const CASES = fileURLToPath(new URL('../../../../docs/cases/', import.meta.url));
@@ -119,5 +120,33 @@ describe('--lang en: ops next', () => {
     expect(cyrLines(a.out + a.err)).toEqual([]);
     const b = await run(['next', join(tmp(), 'missing'), '--lang', 'en']);
     expect(cyrLines(b.out + b.err)).toEqual([]);
+  });
+});
+
+describe('--lang en: ops view (without starting the server)', () => {
+  it('argument and workspace errors are English', async () => {
+    const a = await run(['view', '--lang', 'en', '--bogus']);
+    expect(a.code).toBe(2);
+    expect(cyrLines(a.out + a.err)).toEqual([]);
+    const b = await run(['view', join(tmp(), 'missing'), '--lang', 'en']);
+    expect(b.code).toBe(1);
+    expect(b.err).toContain('no such file or directory');
+    expect(cyrLines(b.out + b.err)).toEqual([]);
+  });
+
+  it('endpoint errors follow the language; the status codes are the same', async () => {
+    const { handleNercy, resolveWorkspace } = await import('./ops-view.js');
+    const root = join(tmp(), 'ws');
+    expect((await run(['start', root])).code).toBe(0);
+    const ws = resolveWorkspace(root);
+    if ('error' in ws) throw new Error(ws.error);
+    const ru = [await handleNercy(ws, 'POST', '/__nercy/info'), await handleNercy(ws, 'GET', '/__nercy/nope'), await handleNercy(ws, 'GET', '/__nercy/file?path=../x.md')];
+    setLang('en');
+    try {
+      const en = [await handleNercy(ws, 'POST', '/__nercy/info'), await handleNercy(ws, 'GET', '/__nercy/nope'), await handleNercy(ws, 'GET', '/__nercy/file?path=../x.md')];
+      expect(en.map((r) => r!.status)).toEqual(ru.map((r) => r!.status));
+      for (const r of en) expect(cyrLines(String(r!.body))).toEqual([]);
+      for (const r of ru) expect(String(r!.body)).toMatch(/[а-я]/);
+    } finally { setLang('ru'); }
   });
 });
