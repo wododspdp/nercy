@@ -372,11 +372,15 @@ export function parseChatExport(text: string): { name: string | null; messages: 
     return { error: 'shape', detail: tr('нет массива messages', 'no messages array') };
   }
   const messages: ChatMsg[] = []; let service = 0;
-  // forum topics: a service message `topic_created` opens a topic; its id is what messages in the topic "reply" to
+  // forum topics, two formats. Telegram Desktop: a service message `topic_created` opens a topic; its id is what
+  // messages in the topic "reply" to. Our exporter (Telethon): `MessageActionTopicCreate` opens a topic, and every
+  // message in a topic carries `topic_id` — so a topic created before the export window is known by its id too.
   const topics = new Map<string, { id: string; title: string }>();
+  const isTopicCreate = (m: Record<string, unknown>): boolean => (m['type'] === 'service' && m['action'] === 'topic_created') || m['action'] === 'MessageActionTopicCreate';
+  const idOf = (x: unknown): string | null => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '') ? String(x) : null);
   for (const raw of o.messages) {
     const m = (raw ?? {}) as Record<string, unknown>;
-    if (m['type'] === 'service' && m['action'] === 'topic_created' && m['id'] !== undefined && m['id'] !== null) {
+    if (isTopicCreate(m) && m['id'] !== undefined && m['id'] !== null) {
       const id = String(m['id']);
       topics.set(id, { id, title: typeof m['title'] === 'string' ? m['title'] : '' });
     }
@@ -384,14 +388,18 @@ export function parseChatExport(text: string): { name: string | null; messages: 
   const topicOf = new Map<string, { id: string; title: string } | null>();
   for (const raw of o.messages) {
     const m = (raw ?? {}) as Record<string, unknown>;
-    if (m['type'] !== undefined && m['type'] !== 'message') { service++; continue; }
+    if ((m['type'] !== undefined && m['type'] !== 'message') || isTopicCreate(m)) { service++; continue; }
     if (m['id'] === undefined || m['id'] === null) continue;
     const fromId = m['from_id'] === undefined || m['from_id'] === null ? null : String(m['from_id']);
     const fromName = typeof m['from'] === 'string' && m['from'].trim() !== '' ? m['from'].trim() : null;
     const media = typeof m['media_type'] === 'string' ? m['media_type'] : '';
     const rawReply = m['reply_to_message_id'] === undefined || m['reply_to_message_id'] === null ? null : String(m['reply_to_message_id']);
-    const toTopic = rawReply !== null ? topics.get(rawReply) : undefined;
-    const topic = toTopic ?? (rawReply !== null ? topicOf.get(rawReply) ?? null : null);
+    // our exporter: `topic_id` names the topic directly; a topic not opened inside the export gets an empty title
+    const tid = idOf(m['topic_id']);
+    if (tid !== null && !topics.has(tid)) topics.set(tid, { id: tid, title: '' });
+    const byId = tid !== null ? topics.get(tid) : undefined;
+    const toTopic = rawReply !== null ? (topics.get(rawReply) ?? (rawReply === tid ? byId : undefined)) : undefined;
+    const topic = byId ?? toTopic ?? (rawReply !== null ? topicOf.get(rawReply) ?? null : null);
     topicOf.set(String(m['id']), topic);
     const body = flattenText(m['text']);
     const mentions = mentionsOf(m);
@@ -525,7 +533,7 @@ export function isoWeekOf(date: string): string | null {
   return `${y}-W${String(week).padStart(2, '0')}`;
 }
 
-export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number; bots: string[]; shared: Array<{ code: string; share: number }>; /** dated messages on days that are not working days */ offDays: number }
+export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number; bots: string[]; shared: Array<{ code: string; share: number }>; /** dated messages on days that are not working days */ offDays: number; /** messages that reply to something (inside the export or not) */ replyAttempts: number }
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -597,7 +605,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   const isMoneyWord = dictMatcher([...o.dict.money, ...(o.moneyWords ?? [])]);
   const amounts = o.moneyAmounts ?? true;
   const isMoney = (t: string): boolean => isMoneyWord(t) || (amounts && MONEY_AMOUNT.some((r) => r.test(t)));
-  let undated = 0; let replyOutside = 0; let replies = 0; let offDays = 0;
+  let undated = 0; let replyOutside = 0; let replies = 0; let offDays = 0; let replyAttempts = 0;
   const textOf = new Map<string, string>();
   const wanted = o.tags ?? null;
   // --tags: a message tag counts under the listed spelling when the two are equal after folding (case, ё = е)
@@ -651,6 +659,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
       mentions++;
     }
     if (m.replyTo !== null) {
+      replyAttempts++;
       const target = byId.get(m.replyTo);
       if (target === undefined) { replyOutside++; continue; }
       const to = codeOf.get(target.from!)!;
@@ -781,7 +790,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,
   };
-  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped, bots: [...botCodes].sort(cmp), shared, offDays };
+  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped, bots: [...botCodes].sort(cmp), shared, offDays, replyAttempts };
 }
 
 /* ── small helpers ──────────────────────────────────────────────────── */

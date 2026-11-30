@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { opsMain } from './ops-run.js';
 import { opsIntakeChat } from './ops-intake.js';
-import { botName, type EvidenceDoc, type EvidenceItem } from '../logic/intake.js';
+import { botName, parseChatExport, type EvidenceDoc, type EvidenceItem } from '../logic/intake.js';
 
 let nextId = 100;
 /** a message from person `who` (from_id `user<who>`); Monday 2026-11-02 10:00 unless a date is given */
@@ -244,6 +244,41 @@ describe('T2 item 7: working hours (--work-hours, --work-days) and the default-h
     expect(both.out).toContain('E_ARGS');
     const warned = await run(['intake', 'chat', f]);
     expect((JSON.parse(warned.out) as { warnings: Array<{ code: string }> }).warnings.map((w) => w.code)).toContain('W_INTAKE_HOURS_DEFAULT');
+  });
+});
+
+describe('T2 item 8: both forum formats; replies outside the export', () => {
+  it('our exporter: topic_id on a message, MessageActionTopicCreate for a new topic; a topic created before the window is still a topic', () => {
+    const c = chat([
+      { id: 1, type: 'service', date: '2026-11-02T08:00:00', action: 'MessageActionTopicCreate', title: 'Мойка' },
+      msg('1', 'машина 12 на мойку', { topic_id: 1 }), // 100
+      msg('2', 'принял', { topic_id: 1, reply_to_message_id: 100 }), // 101: a real reply in topic 1
+      msg('3', 'бронь', { topic_id: 5 }), // 102: topic 5 was created before the export
+      msg('1', 'подтверждаю', { topic_id: 5, reply_to_message_id: 5 }), // 103: "reply" to the topic itself
+      msg('2', 'в общем чате'), // 104
+    ]);
+    const parsed = parseChatExport(c);
+    if ('error' in parsed) throw new Error(parsed.detail);
+    expect(parsed.service).toBe(1);
+    expect(parsed.topics).toEqual([{ id: '1', title: 'Мойка' }, { id: '5', title: '' }]);
+    expect(parsed.messages.map((m) => [m.id, m.topic?.id ?? null, m.replyTo])).toEqual([['100', '1', null], ['101', '1', '100'], ['102', '5', null], ['103', '5', null], ['104', null, null]]);
+    const r = opsIntakeChat(c, 'result.json', { quotes: false });
+    const d = r.evidenceDoc!;
+    expect(d.topics).toEqual([{ id: '1', title: 'Мойка', messages: 2, people: 2 }, { id: '5', title: '', messages: 2, people: 2 }]);
+    expect(d.items.filter((i) => i.signal === 'S_REPLIES_TO').map((i) => [i.person, i.value])).toEqual([['U2', 1]]);
+    expect(item(d, 'ch:U1:S_TOPICS')).toMatchObject({ value: 2, topics: [{ id: '1', n: 1 }, { id: '5', n: 1 }] });
+    expect(r.warnings.map((w) => w.code)).not.toContain('E_INTAKE_REPLY_OUTSIDE');
+    expect(r.warnings.map((w) => w.code)).not.toContain('W_INTAKE_FORUM_NO_SERVICE');
+  });
+
+  it('more than half of the replies point outside the export → W_INTAKE_FORUM_NO_SERVICE (a forum without its topic-creation messages)', () => {
+    const c = chat([msg('1', 'a', { reply_to_message_id: 3 }), msg('2', 'b', { reply_to_message_id: 3 }), msg('1', 'c', { reply_to_message_id: 4 }), msg('2', 'd', { reply_to_message_id: 100 })]);
+    const r = opsIntakeChat(c, 'result.json', { quotes: false });
+    expect(r.warnings.find((w) => w.code === 'W_INTAKE_FORUM_NO_SERVICE')?.text).toContain('75');
+    expect(r.warnings.map((w) => w.code)).toContain('E_INTAKE_REPLY_OUTSIDE');
+    nextId = 100;
+    const half = chat([msg('1', 'a', { reply_to_message_id: 3 }), msg('2', 'b', { reply_to_message_id: 100 })]);
+    expect(opsIntakeChat(half, 'result.json', { quotes: false }).warnings.map((w) => w.code)).not.toContain('W_INTAKE_FORUM_NO_SERVICE');
   });
 });
 

@@ -156,7 +156,12 @@ not a bot and writes more than half of the chat's messages may be a shared accou
 "topic_created", "title": …}`; a message posted in the topic carries `reply_to_message_id` = that service message's
 id. Such a message is not a reply: it is not an edge of the reply network and not a "reply outside the export". The
 evidence then has `topics: [{id, title, messages, people}]` (titles masked like quotes). If the export starts after a
-topic was created, its messages look like replies to a message outside the export (`E_INTAKE_REPLY_OUTSIDE`).
+topic was created, its messages look like replies to a message outside the export (`E_INTAKE_REPLY_OUTSIDE`); when more
+than half of all replies point outside the export, `W_INTAKE_FORUM_NO_SERVICE` says so: topics are then not recovered.
+A second format is read too (an exporter built on the Telegram API): a message in a topic carries `topic_id`, and a new
+topic is a message with `"action": "MessageActionTopicCreate"` and `title`. With `topic_id` a topic opened before the
+export window is still a topic (its title is empty), and a `reply_to_message_id` equal to `topic_id` is the topic, not a
+reply.
 
 People are codes from `--roles`; participants not in it get `U1`, `U2`, … in order of their first message
 (`E_INTAKE_UNMAPPED`). No names, ids or message text reach the output. `--quotes` adds `quotes[]` (`{ref, text}`, at most
