@@ -97,7 +97,7 @@ inputs and outputs in the workspace (`data/`, `out/`): they hold the founder's p
 ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out f]
 ops intake interviews <answers.csv> [--out evidence.json]
 ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
-                [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p]
+                [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags t1,t2]
 ```
 
 **Roles file** (shared by `interview-script` and `chat`). JSON `{"roles": [{"role": "desk", "title": "Front desk",
@@ -111,8 +111,14 @@ else does it; how often and how long) and an empty answer form with columns
 `role,person_code,question_id,answer,case_date,evidence_ref` (one row per person × question). `result`: `questions[]`,
 `roles[]`, `formRows`, `markdown`, `form`; `--md` / `--form` write them as files.
 
-**`interviews`**: the filled form → claims. Level: `record` when `evidence_ref` is filled (several refs separated by
-`|`), else `case` when `case_date` is a real date (`YYYY-MM-DD` or `DD.MM.YYYY`), else `said`. A `said` claim has
+**`interviews`**: the filled form → claims. Level: `record` when `evidence_ref` (several refs separated by `|`) holds
+at least one reference to a primary record: a message `msg:<id>`, a link (`https://…`, `www.…`, `t.me/…`) or a file /
+journal and a line (`journal.csv:45`, `log:12-14`); a reference of another kind ("seen in the shift chat") gives `case`
+with a note (warning `E_INTAKE_WEAK_REF` with the count); without a reference, `case` when `case_date` is a real date
+(`YYYY-MM-DD` or `DD.MM.YYYY`), else `said`. An optional column `source` (`self` | `secondary`) says whether the
+carrier answered: `secondary` (an answer about someone else's work) lowers the claim to `said` with a note, whatever
+its date or reference (`E_INTAKE_SECONDARY`); any other value is treated as `secondary` (`E_INTAKE_SOURCE`). The item
+then has `answerSource`. A `said` claim has
 `decisionGrade: false` and a note: no decision is made on it (warning `E_INTAKE_SAID` with the count). Rows with an
 empty answer count as unanswered; a row without role / person_code / question_id, or with a name instead of a code, is
 skipped (`E_INTAKE_ROW`); an unreadable date is a warning (`E_INTAKE_DATE`) and the claim counts as undated. The
@@ -125,9 +131,17 @@ answers go into `evidence.json` as written, names and phone numbers included (wa
 | `S_MESSAGES` | messages | every message with a sender (service messages are skipped) |
 | `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight, and the hours after midnight belong to the day the shift started) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
 | `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers and animations excluded) |
-| `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges |
-| `S_HUB` | distinct people who reply to them, `share` | at least 2 different people reply to them and those replies are ≥ `--hub-share` (0.4) of all replies |
-| `S_COMMITMENT` / `S_ASSIGNMENT` / `S_MONEY` | matching messages | dictionaries (ru + en): an entry matches at a word start, case-insensitive; an entry without letters (`₽`, `$`) anywhere. `--dict` `{"commitment"?: [...], "assignment"?: [...], "money"?: [...]}` replaces the given lists |
+| `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges; in a forum group a "reply" to the topic-creation message is the topic, not a reply |
+| `S_HUB` | distinct people who reply to them, `share`, `received`, `repliesTotal`, `rank`, `by` | at least 2 different people reply to them, and either those replies are ≥ max(`--hub-share` (0.4), 2 / people in the reply network) of all replies (`by: "share"`) or they are in the top `--hub-top` (2; 0 turns it off; ties share a place) by replies received (`by: "top"`); the statement gives the absolute numbers ("3 of 9") |
+| `S_COMMITMENT` / `S_ASSIGNMENT` / `S_MONEY` | matching messages | dictionaries (ru + en): an entry matches at a word start, case-insensitive; an entry without letters (`₽`, `$`) anywhere. `--dict` `{"commitment"?: [...], "assignment"?: [...], "money"?: [...]}` replaces the given lists. A hashtag post is never a commitment or an assignment |
+| `S_TAGGED_POSTS` | hashtag posts, `tags[]` (`{tag, n}`), `weeks[]` (`{week: "YYYY-Www", n}`) | a message with a `#hashtag` (an act, a report: "#act car 12 handed over"); `--tags act,wash` counts only those tags; without it any hashtag, top 5 tags shown |
+| `S_TOPICS` | forum topics they wrote in, `topics[]` (`{id, n}`) | forum groups only: a message belongs to the topic it was posted in (its `reply_to_message_id` is the `topic_created` service message) or to the topic of the message it replies to |
+
+**Forum groups.** Telegram Desktop writes the start of a topic as a service message `{"type": "service", "action":
+"topic_created", "title": …}`; a message posted in the topic carries `reply_to_message_id` = that service message's
+id. Such a message is not a reply: it is not an edge of the reply network and not a "reply outside the export". The
+evidence then has `topics: [{id, title, messages, people}]` (titles masked like quotes). If the export starts after a
+topic was created, its messages look like replies to a message outside the export (`E_INTAKE_REPLY_OUTSIDE`).
 
 People are codes from `--roles`; participants not in it get `U1`, `U2`, … in order of their first message
 (`E_INTAKE_UNMAPPED`). No names, ids or message text reach the output. `--quotes` adds `quotes[]` (`{ref, text}`, at most
@@ -143,7 +157,8 @@ stdout, its `result` has `summary`, `people`, `out`):
 ```
 { "kind": "ops-intake-evidence", "version": 1,
   "source": {"type": "interviews" | "chat", "file": "<basename>"},
-  "params": {...},                          chat only: hours, days, maxRefs, hubShare, quotes, timeBase
+  "params": {...},                          chat only: hours, days, maxRefs, hubShare, hubTop, hubThreshold, tags?, quotes, timeBase
+  "topics"?: [{"id", "title", "messages", "people"}],   chat, forum groups only
   "people": [{"code", "role" | null, "messages"?}],
   "summary": {"items", "byLevel": {"said", "case", "record"}, "bySignal": {...}},
   "items": [{
@@ -155,7 +170,10 @@ stdout, its `result` has `summary`, `people`, `out`):
     "level",         "said" | "case" | "record" (chat signals are "record")
     "decisionGrade", false for "said"
     "caseDate"?, "evidenceRef": [...],   chat: "msg:<id>", at most --max-refs (20), all counted in "refsTotal"
-    "value"?, "share"?, "partners"?: [{"person", "n"}], "quotes"?: [{"ref", "text"}], "note"?
+    "value"?, "share"?, "partners"?: [{"person", "n"}], "quotes"?: [{"ref", "text"}], "note"?,
+    "answerSource"?,                     interview: "self" | "secondary" (when the form has the source column)
+    "received"?, "repliesTotal"?, "rank"?, "by"?,   S_HUB
+    "tags"?, "weeks"?, "topics"?         S_TAGGED_POSTS, S_TOPICS
   }] }
 ```
 
@@ -172,12 +190,16 @@ command because the file is the method's own registry format, which Python scrip
 the model-forecast registry would break one of the two formats.
 
 ```
-ops judge add <registry.jsonl> --id k --text "…" --event "…" --deadline YYYY-MM-DD --p 0..1 --author a --judge j
-              --min-n n [--opponent taskmap|premortem|owner[:name]=p]…
+ops judge add <registry.jsonl> --id k (--text "…" | --text-file f) --event "…" --deadline YYYY-MM-DD --p 0..1
+              --author a --judge j --min-n n [--opponent taskmap|premortem|owner[:name]=p]…
+              [--window-start YYYY-MM-DD] [--measure "how to measure, source"] [--undecided-rule "…"]
+              [--case label] [--judge-access yes|no|unknown]
+ops judge oppose <registry.jsonl> --id k --opponent name --p 0..1 [--note "…"]
 ops judge resolve <registry.jsonl> --id k --outcome yes|no|undecidable --basis "…" --judge j [--n observations]
 ops judge verify <registry.jsonl>
-ops judge score <registry.jsonl> [--today YYYY-MM-DD]
+ops judge score <registry.jsonl> [--today YYYY-MM-DD] [--case label] [--case-prefix PREFIX[=label],…]
 ops judge anchor <registry.jsonl>
+ops judge --help  |  ops judge <sub> --help      the judge usage (exit 0)
 ```
 
 The file is JSONL and only grows. Each record has `seq`, `kind`, `registered_at`, `prev_hash` (64 zeros for the first)
@@ -194,6 +216,33 @@ probability for the same event; `score` gives the Brier score per author and, fo
 the same decided events, with counts of decided, undecidable and unresolved judgments and `W_JUDGE_SMALL_SAMPLE` below
 10 decided events. `anchor` prints the head and the file's sha256 for you to store outside the registry; it sends
 nothing.
+
+**Optional fields of `add`** (written as plain keys only when given, so a record without them keeps the old shape and
+the Python hash): `window_start` (the first day of the observation window, not after the deadline), `measure` (how
+the event is measured and from which source), `undecided_rule` (what happens with too few observations), `case` (the
+business or case label), `judge_access` (`yes` / `no` / `unknown`: does the judge have access to the source).
+`result.seq` is the new record's number. `--p 0` or `--p 1` is written with `W_JUDGE_EXTREME_P` (one miss costs the
+full Brier penalty); a window that has already started, with `W_JUDGE_WINDOW_OPEN`. `resolve` before the window
+opened, or before the deadline, warns `W_JUDGE_EARLY` (one code; the text names the date).
+
+**Later opponents.** `oppose` appends a record `{"kind": "opponent_forecast", "ref", "opponent", "p", "note"?}` for an
+existing judgment. Refused: unknown id (`E_JUDGE_UNKNOWN`), already resolved (`E_JUDGE_RESOLVED`), on or after the day
+the window opens, or the deadline when there is no window (`E_JUDGE_OPPOSE_LATE`), the author as opponent
+(`E_JUDGE_OPPONENT_IS_AUTHOR`), the same opponent twice on one judgment (`E_JUDGE_OPPONENT_DUPLICATE`; names compare as
+for the judge). The id may also be the second positional argument. `score` puts each opponent, given at `add` or
+later, next to the author on the same decided events, only those where both gave a probability.
+
+**Cases.** Two businesses in one registry are not scored together: `score --case <label>` scores one case (`result.case`);
+without it, when any judgment has a case, `result.byCase[]` gives the same score per case (`case: null` for the rest)
+and `W_JUDGE_MIXED_CASES` warns that the overall numbers mix them. For older records without `case`,
+`--case-prefix A-=alpha,B-=beta` labels them by the longest matching id prefix (`PREFIX` alone uses the prefix as the
+label). `result.judgeAccess` = `{yes, no, unknown, notRecorded, atRisk[]}`: `atRisk` lists the judgments still without an
+outcome whose judge has no access to the source or it is unknown, the likely "cannot say" outcomes (`W_JUDGE_ACCESS`).
+
+**Windows.** Through `pnpm ops …` on `cmd.exe`, an argument with `%` is expanded or mangled (`80 %` loses text,
+`%PATH%` turns into the path), and quotes in the text can break the line. Put such text in a UTF-8 file and pass
+`--text-file f` (a BOM and trailing line breaks are dropped). `pnpm` on Windows may start through a `.cmd` shim even
+from another shell, so prefer `--text-file` for any text with `%` there.
 
 ### `ops control`
 

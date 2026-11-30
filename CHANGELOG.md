@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes may happen in minor versions).
 
+## [Unreleased]
+
+Gaps found when the tool was first applied forward to two live businesses (01.12).
+
+### `ops judge`
+- `add`: `--window-start`, `--measure`, `--undecided-rule`, `--case`, `--judge-access yes|no|unknown`, `--text-file` (text from a file; `%` survives Windows `cmd`); new keys are written only when given, Python-compatible. `result.seq`; `W_JUDGE_EXTREME_P` for `--p 0` / `--p 1`; `W_JUDGE_WINDOW_OPEN`.
+- `oppose`: a later opponent as its own `opponent_forecast` record, only before the window opens (or the deadline) and before the outcome.
+- `resolve` before the window start warns `W_JUDGE_EARLY`, the same code as before the deadline.
+- `score`: later opponents scored against the author on the shared events only; `--case`, `--case-prefix` and `byCase` keep two businesses apart (`W_JUDGE_MIXED_CASES`); `judgeAccess` with the open judgments at risk of "cannot say" (`W_JUDGE_ACCESS`).
+- `ops judge --help` and `ops judge <sub> --help` print the judge usage, not the general one.
+
+### `ops intake`
+- Telegram forum groups: a reply to the topic-creation message is the topic, not a reply; each message has its topic; `S_TOPICS` and `topics[]`; the reply network uses real replies only.
+- `S_TAGGED_POSTS`: hashtag posts per person and ISO week, top tags (`--tags`); such posts are not counted as commitments or assignments.
+- Hub: share ≥ max(`--hub-share`, 2 / people in replies) or top-k by replies received (`--hub-top`, default 2); absolute numbers in the item. A chat where nobody reached 40 % of replies now has a hub.
+- `interviews`: `record` only for a reference to a primary record (`msg:id`, a link, `file:line`), otherwise `case`; optional `source` column, `secondary` lowers a claim to `said`.
+
+### Docs
+- `docs/agent/INTERFACE.md`: the new judge and intake fields; a Windows note on `%` in arguments through `pnpm ops`.
+
 ## [0.2.0-alpha] - 2026-12-01
 
 ### Method v4
