@@ -525,7 +525,7 @@ export function isoWeekOf(date: string): string | null {
   return `${y}-W${String(week).padStart(2, '0')}`;
 }
 
-export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number; bots: string[]; shared: Array<{ code: string; share: number }> }
+export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number; bots: string[]; shared: Array<{ code: string; share: number }>; /** dated messages on days that are not working days */ offDays: number }
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -597,7 +597,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   const isMoneyWord = dictMatcher([...o.dict.money, ...(o.moneyWords ?? [])]);
   const amounts = o.moneyAmounts ?? true;
   const isMoney = (t: string): boolean => isMoneyWord(t) || (amounts && MONEY_AMOUNT.some((r) => r.test(t)));
-  let undated = 0; let replyOutside = 0; let replies = 0;
+  let undated = 0; let replyOutside = 0; let replies = 0; let offDays = 0;
   const textOf = new Map<string, string>();
   const wanted = o.tags ?? null;
   // --tags: a message tag counts under the listed spelling when the two are equal after folding (case, ё = е)
@@ -614,7 +614,10 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     a.msgs.push(m.id);
     const c = clockOf(m.date);
     if (c === null) undated++;
-    else if (!isWorkTime(c, o.hours)) a.off.push(m.id);
+    else {
+      if (!isWorkTime(c, o.hours)) a.off.push(m.id);
+      if (!o.hours.days.includes(c.weekday)) offDays++;
+    }
     if (m.photo) a.photos.push(m.id);
     if (m.file && !m.photo) a.files.push(m.id);
     // a hashtag post (an act, a report: "#акт машина 12 сдана") — counted on its own (S_TAGGED_POSTS, filtered by --tags);
@@ -778,7 +781,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,
   };
-  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped, bots: [...botCodes].sort(cmp), shared };
+  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped, bots: [...botCodes].sort(cmp), shared, offDays };
 }
 
 /* ── small helpers ──────────────────────────────────────────────────── */

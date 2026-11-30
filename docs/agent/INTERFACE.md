@@ -96,9 +96,12 @@ inputs and outputs in the workspace (`data/`, `out/`): they hold the founder's p
 ```
 ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out f]
 ops intake interviews <answers.csv> [--out evidence.json]
-ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
-                [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags t1,t2]
+ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--work-hours 9-18] [--work-days 1-5]
+                [--dict dict.json] [--money-words words.txt] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k]
+                [--tags t1,t2] [--min-msgs 20]
 ```
+
+`--hours` / `--days` are the old names of `--work-hours` / `--work-days` and still work; give one spelling, not both.
 
 **Roles file** (shared by `interview-script` and `chat`). JSON `{"roles": [{"role": "desk", "title": "Front desk",
 "people": [{"code": "A1", "chat": ["user101", "Ann Lee"]}, "A2"]}]}`, or CSV with columns `role` (required), `title`,
@@ -129,7 +132,7 @@ answers go into `evidence.json` as written, names and phone numbers included (wa
 | Signal | `value` | Rule |
 |---|---|---|
 | `S_MESSAGES` | messages | every message with a sender (service messages are skipped) |
-| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight, and the hours after midnight belong to the day the shift started) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
+| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight, and the hours after midnight belong to the day the shift started) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time. When `--work-days` is not given and more than 30 % of the dated messages fall on days off, `W_INTAKE_HOURS_DEFAULT`: the default hours do not fit the chat (a business that works 7 days), and everyone would look "off-hours"; set `--work-days` / `--work-hours` |
 | `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers and animations excluded) |
 | `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges; in a forum group a "reply" to the topic-creation message is the topic, not a reply |
 | `S_HUB` | distinct people who reply to them, `share`, `received`, `repliesTotal`, `rank`, `by` | at least 2 different people reply to them, and either those replies are ≥ max(`--hub-share` (0.4), 2 / people in the reply network) of all replies (`by: "share"`) or they are in the top `--hub-top` (2; 0 turns it off; ties share a place) by replies received (`by: "top"`); the statement gives the absolute numbers ("3 of 9") |

@@ -3,8 +3,9 @@
  *
  *   ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out envelope.json]
  *   ops intake interviews <answers.csv> [--out evidence.json]
- *   ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
- *     [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags t1,t2]
+ *   ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--work-hours 9-18] [--work-days 1-5]
+ *     [--dict dict.json] [--money-words words.txt] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags t1,t2]
+ *     [--min-msgs n]      (--hours / --days are the old names of --work-hours / --work-days)
  *
  * interview-script: the envelope goes to --out (stdout by default) and carries the script and the form; --md / --form
  * write them as files. interviews / chat: the evidence document (`ops-intake-evidence`, docs/agent/INTERFACE.md) goes
@@ -26,10 +27,10 @@ import {
 export const INTAKE_USAGE = (): string => tr(
   'usage: ops intake interview-script --roles <роли.json|csv> [--md сценарий.md] [--form бланк.csv] [--title «…»] [--date …] [--out конверт.json]\n'
   + '       ops intake interviews <ответы.csv> [--out evidence.json]\n'
-  + '       ops intake chat <result.json> [--roles <роли.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict словарь.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags акт,мойка]',
+  + '       ops intake chat <result.json> [--roles <роли.json|csv>] [--out evidence.json] [--work-hours 9-18] [--work-days 1-5] [--dict словарь.json] [--money-words слова.txt] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags акт,мойка] [--min-msgs 20]',
   'usage: ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form form.csv] [--title "…"] [--date …] [--out envelope.json]\n'
   + '       ops intake interviews <answers.csv> [--out evidence.json]\n'
-  + '       ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags act,wash]',
+  + '       ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--work-hours 9-18] [--work-days 1-5] [--dict dict.json] [--money-words words.txt] [--quotes] [--max-refs n] [--hub-share p] [--hub-top k] [--tags act,wash] [--min-msgs 20]',
 );
 
 type Sub = 'interview-script' | 'interviews' | 'chat';
@@ -37,7 +38,7 @@ const SUBS: readonly Sub[] = ['interview-script', 'interviews', 'chat'];
 const KNOWN: Record<Sub, { value: string[]; bool: string[] }> = {
   'interview-script': { value: ['--roles', '--md', '--form', '--title', '--date', '--out'], bool: [] },
   interviews: { value: ['--out'], bool: [] },
-  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags', '--money-words', '--min-msgs'], bool: ['--quotes'] },
+  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags', '--money-words', '--min-msgs', '--work-hours', '--work-days'], bool: ['--quotes'] },
 };
 
 export interface IntakeArgs { sub: Sub; input?: string; v: Record<string, string>; quotes: boolean }
@@ -59,6 +60,12 @@ export function parseIntakeArgs(argv: readonly string[]): { ok: true; a: IntakeA
     if (val === undefined) { val = argv[i + 1]; i++; }
     if (val === undefined || val === '' || (val.startsWith('--') && f !== '--title')) return { ok: false, sub, error: tr(`${f}: нужно значение`, `${f}: a value is required`) };
     v[f] = val;
+  }
+  // --work-hours / --work-days are the clearer names of --hours / --days; one spelling at a time
+  for (const [alias, main] of [['--work-hours', '--hours'], ['--work-days', '--days']] as const) {
+    if (v[alias] === undefined) continue;
+    if (v[main] !== undefined) return { ok: false, sub, error: tr(`${alias} и ${main} — одно и то же, задайте один`, `${alias} and ${main} are the same, give one`) };
+    v[main] = v[alias]!; delete v[alias];
   }
   if (sub === 'interview-script') {
     if (pos.length > 0) return { ok: false, sub, error: tr(`лишние аргументы: ${pos.join(' ')}`, `unexpected arguments: ${pos.join(' ')}`) };
@@ -168,6 +175,8 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
   if (r.unmapped > 0) warnings.push(warnIssue('E_INTAKE_UNMAPPED', p.roles === undefined
     ? tr(`участников без роли: ${r.unmapped} — без --roles все получают коды U1, U2, …`, `participants without a role: ${r.unmapped} — without --roles all get codes U1, U2, …`)
     : tr(`участников без роли: ${r.unmapped} (коды U1, U2, …) — добавьте их from_id в chat у роли`, `participants without a role: ${r.unmapped} (codes U1, U2, …) — add their from_id to a role's chat list`)));
+  const dated = r.doc.people.reduce((s, x) => s + (x.messages ?? 0), 0) - r.undated;
+  if (p.days === undefined && dated > 0 && r.offDays / dated > 0.3) warnings.push(warnIssue('W_INTAKE_HOURS_DEFAULT', tr(`${Math.round((r.offDays / dated) * 100)} % сообщений — в выходные (по умолчанию рабочие дни ${CHAT_DEFAULTS.days}, часы ${CHAT_DEFAULTS.hours}): часы по умолчанию не подходят этому чату, задайте --work-days и --work-hours, иначе «вне часов» будет у всех`, `${Math.round((r.offDays / dated) * 100)} % of messages are on days off (default working days ${CHAT_DEFAULTS.days}, hours ${CHAT_DEFAULTS.hours}): the default hours do not fit this chat; set --work-days and --work-hours, or everyone will look "off-hours"`)));
   if (r.undated > 0) warnings.push(warnIssue('E_INTAKE_UNDATED', tr(`сообщений без читаемой даты: ${r.undated} — в доле вне рабочих часов не учтены`, `messages without a readable date: ${r.undated} — left out of the off-hours share`)));
   if (r.replyOutside > 0) warnings.push(warnIssue('E_INTAKE_REPLY_OUTSIDE', tr(`ответов на сообщения вне выгрузки: ${r.replyOutside} — не связаны ни с кем`, `replies to messages outside the export: ${r.replyOutside} — not linked to anyone`)));
   if (r.mentionsUnmapped > 0) warnings.push(warnIssue('W_INTAKE_MENTION_UNMAPPED', tr(`@-упоминаний без человека: ${r.mentionsUnmapped} — @ник не найден среди ролей; добавьте его («@ник») в chat у роли`, `@-mentions without a person: ${r.mentionsUnmapped} — the @handle is not in the roles; add it ("@handle") to a role's chat list`)));

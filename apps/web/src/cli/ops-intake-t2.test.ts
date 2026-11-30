@@ -219,6 +219,34 @@ describe('T2 item 6: bots and shared accounts', () => {
   });
 });
 
+describe('T2 item 7: working hours (--work-hours, --work-days) and the default-hours warning', () => {
+  const week = (sat: number): string => chat([
+    ...Array.from({ length: 10 - sat }, () => msg('1', 'будни')),
+    ...Array.from({ length: sat }, () => msg('2', 'суббота', { date: '2026-11-07T12:00:00' })),
+  ]);
+  it('more than 30 % of messages on days off under the default days → W_INTAKE_HOURS_DEFAULT; set days → no warning', () => {
+    const r = opsIntakeChat(week(4), 'result.json', { quotes: false });
+    expect(r.warnings.find((w) => w.code === 'W_INTAKE_HOURS_DEFAULT')?.text).toContain('40');
+    expect(opsIntakeChat(week(3), 'result.json', { quotes: false }).warnings.some((w) => w.code === 'W_INTAKE_HOURS_DEFAULT')).toBe(false);
+    expect(opsIntakeChat(week(4), 'result.json', { quotes: false, days: '1-7' }).warnings.some((w) => w.code === 'W_INTAKE_HOURS_DEFAULT')).toBe(false);
+  });
+
+  it('CLI: --work-hours / --work-days are the same as --hours / --days; giving both spellings is an argument error', async () => {
+    const f = join(dir, 'result.json'); writeFileSync(f, week(4));
+    const r = await run(['intake', 'chat', f, '--work-hours', '8-22', '--work-days', '1-7']);
+    expect(r.code).toBe(0);
+    const env = JSON.parse(r.out) as { warnings: Array<{ code: string }>; result: { evidence: EvidenceDoc } };
+    expect(env.result.evidence.params).toMatchObject({ hours: '8-22', days: [1, 2, 3, 4, 5, 6, 7] });
+    expect(env.warnings.some((w) => w.code === 'W_INTAKE_HOURS_DEFAULT')).toBe(false);
+    expect(item(env.result.evidence, 'ch:U2:S_OFF_HOURS').value).toBe(0);
+    const both = await run(['intake', 'chat', f, '--hours', '9-18', '--work-hours', '8-22']);
+    expect(both.code).toBe(2);
+    expect(both.out).toContain('E_ARGS');
+    const warned = await run(['intake', 'chat', f]);
+    expect((JSON.parse(warned.out) as { warnings: Array<{ code: string }> }).warnings.map((w) => w.code)).toContain('W_INTAKE_HOURS_DEFAULT');
+  });
+});
+
 describe('T2 bug 2: --tags does not change other signals', () => {
   it('a hashtag post is never a commitment or an assignment, with or without --tags; --tags filters S_TAGGED_POSTS only', () => {
     const c = chat([msg('1', '#мойка нужно помыть машину 12, сделаю'), msg('2', '#выдача машина 14'), msg('1', 'нужно проверить машину 3')]);
