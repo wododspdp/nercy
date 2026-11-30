@@ -264,3 +264,26 @@ describe('--lang en: ops apply-fit', () => {
     expect(cyrLines(readFileSync(join(dir, 'en.json'), 'utf-8'))).toEqual([]);
   });
 });
+
+describe('--lang en: ops draft', () => {
+  const FX = fileURLToPath(new URL('./__fixtures__/', import.meta.url));
+  it('the stage lines and the draft report are English; numbers, statuses and the model package match ru', async () => {
+    const dir = tmp();
+    const src = join(dir, 'visits.csv'); writeFileSync(src, latin(readFileSync(join(FX, 'draft', 'clinic-4w.synth.csv'), 'utf-8')));
+    const map = join(dir, 'visits.map.json'); writeFileSync(map, JSON.stringify(latinize(JSON.parse(readFileSync(join(FX, 'import', 'clinic-visits.map.json'), 'utf-8')))));
+    const go = (lang: string[], tag: string) => run(['draft', src, '--adapter', 'csv', '--map', map, '--dir', join(dir, tag), '--R', '3', '--no-voi', ...lang]);
+    const en = await go(['--lang', 'en'], 'en');
+    const ru = await go([], 'ru');
+    expect(en.code).toBe(ru.code);
+    expect(cyrLines(en.err)).toEqual([]);
+    expect(cyrLines(ru.err).length).toBeGreaterThan(0);
+    // backtest verdict values are stored codes (Russian); everything else in the report is English
+    const report = (tag: string) => readFileSync(join(dir, tag, 'draft-report.json'), 'utf-8');
+    expect(cyrLines(report('en')).filter((l) => !/"verdict": "/.test(l))).toEqual([]);
+    // the same structure, numbers and codes: only the text differs
+    const shape = (f: string) => JSON.parse(f, (k, v: unknown) => (k === 'ms' || k === 'totalMs' || k === 'withinDay' ? undefined : typeof v === 'string' && k !== 'status' && k !== 'verdict' && k !== 'kind' && k !== 'id' && k !== 'path' ? '' : v)) as unknown;
+    expect(shape(report('en'))).toEqual(shape(report('ru')));
+    const pkg = (tag: string) => shape(readFileSync(join(dir, tag, 'model-package.json'), 'utf-8'));
+    expect(pkg('en')).toEqual(pkg('ru'));
+  }, 120_000);
+});
