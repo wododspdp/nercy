@@ -184,10 +184,10 @@ For every asobi, record on its card: every function it performed, the decision (
 
 | Ask | Maps to |
 |---|---|
-| For each premortem reason with a trace, before deciding: what exactly would happen, by when, and how likely is it (0 to 1)? Who, other than us, will judge whether it happened? | an event forecast: event, date, probability, judge ≠ author ([forecast record](../../docs/method/templates/forecast-record.md), in the workspace) |
+| For each premortem reason with a trace, before deciding: what exactly would happen, by when, and how likely is it (0 to 1)? Who, other than us, will judge whether it happened? | an event forecast: event, date, probability, judge ≠ author, registered with `ops judge add` ([forecast record](../../docs/method/templates/forecast-record.md) lists the fields) |
 | Before we change it: what do we expect to break or stall, and what will the transfer or the mod give back? | a [forecast record](../../docs/method/templates/forecast-record.md); `ops forecast record` for a model forecast |
 | Which number will show it, where does it come from, and what is it now? | metric, source, baseline |
-| When do we check? (2–4 weeks after, a comparable period) | check date; `ops forecast check` |
+| When do we check? (2–4 weeks after, a comparable period) | check date; `ops forecast check`; for an event forecast the judge sets the outcome with `ops judge resolve` |
 
 ### Control without attention
 

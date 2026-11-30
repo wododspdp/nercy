@@ -349,9 +349,9 @@ These are stated in the same tone as a person's fatigue or shame.
 
 **Actions.**
 
-1. **Before anything is decided**, record the forecasts of the change as proposed: for each premortem reason that found a trace, one observable **event**, a **date** by which it happens or not, the author's **probability**, and a **judge who is not the author** (named now, able to see the source of the event). A forecast without a named judge is not recorded.
-2. **Before the re-placement**, record a forecast for each decision: what will break or stall without the asobi, what each transfer and each mod will give back, and its breakage signal. Also record negative outcomes ("no asobi; nothing breaks"). Model forecasts of a metric go through `ops forecast record`; event forecasts are written in the [forecast record](templates/forecast-record.md) form in the workspace and never edited after the change.
-3. **After**, the judge checks against the facts at the agreed date. Model forecasts: `ops forecast check`.
+1. **Before anything is decided**, record the forecasts of the change as proposed: for each premortem reason that found a trace, one observable **event**, a **date** by which it happens or not, the author's **probability**, and a **judge who is not the author** (named now, able to see the source of the event). A forecast without a named judge is not recorded. Register each one with `ops judge add`.
+2. **Before the re-placement**, record a forecast for each decision: what will break or stall without the asobi, what each transfer and each mod will give back, and its breakage signal. Also record negative outcomes ("no asobi; nothing breaks"). Model forecasts of a metric go through `ops forecast record`; event forecasts go into the judgment registry with `ops judge add` (the [forecast record](templates/forecast-record.md) lists the fields to think through); a registered forecast is never edited, a correction is a new record.
+3. **After**, the judge checks against the facts at the agreed date. Model forecasts: `ops forecast check`. Event forecasts: the judge sets the outcome with `ops judge resolve` (yes / no / cannot say); `ops judge score` compares the author's probabilities with the opponents'.
 4. **Control without attention.** Assume the human is hardly watching. Divide the work so that a re-check is not needed. Show only what the decision needs.
 5. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](CHANGES.md) if it shows a fault in the steps or the terms.
 6. Set the re-check triggers (see [validation.md](validation.md#re-check-triggers)).
@@ -368,9 +368,9 @@ Five constructions of control without attention:
 
 **Template.** The [forecast record](templates/forecast-record.md); the [founder summary](templates/founder-summary.md).
 
-**Computed today.** The forecast registry (append-only, hash-chained: a forecast cannot be quietly adjusted once the outcome is known); provenance and the gate for every command.
+**Computed today.** The forecast registry (append-only, hash-chained: a forecast cannot be quietly adjusted once the outcome is known); the judgment registry for event forecasts with a probability and a judge (`ops judge add` / `resolve` / `score`, the author's Brier score against the opponents'); provenance and the gate for every command.
 
-**Planned.** Event forecasts with a probability and a judge in the same append-only registry as model forecasts, so that the author's probabilities can be scored; the misunderstanding signals ("we are trying this"); attempts per item, the origin of the checker, the length of a chain without a checkpoint.
+**Planned.** The misunderstanding signals ("we are trying this"); attempts per item, the origin of the checker, the length of a chain without a checkpoint.
 
 **Honest limit.** No live forecast about an agent placement has been registered yet. A forecast that came true on one process says nothing about another.
 
@@ -420,7 +420,7 @@ The tool that runs this method is itself a performer, and it has a kuse of its o
 The method answers in four parts.
 
 1. **The judge judges forecasts, not people.** The tool's verdicts are about a model and a prediction. It does not rate performers.
-2. **The judge of the judge is reality.** Every forecast goes into the forecast registry (`ops forecast record` / `ops forecast check`): written down **before** the change, checked against what happened **after**.
+2. **The judge of the judge is reality.** Every forecast goes into a registry, model forecasts through `ops forecast record` / `ops forecast check`, event forecasts through `ops judge add` / `ops judge resolve`: written down **before** the change, checked against what happened **after**.
 3. **The blind spot is reduced by design.** Ignorance as a design tool (next section) routes the path to the needed information through the system, so that more of the work leaves a record. Workarounds are allowed, but they are formalized and visible (step 2).
 4. **What stays invisible is stated as a gap.** The tool lists what it could not see as open items, never as "no risks found".
 

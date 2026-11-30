@@ -2,10 +2,10 @@
 
 *Template. Step 5 of [the Nercy Method](../README.md). One record per premortem reason that found a trace, one per decision, and one per negative outcome. Write it before the re-placement. This page lists the fields to think through.*
 
-**Two kinds of forecast, two places today.**
+**Two kinds of forecast, two registries.**
 
 - A **model forecast** (a metric over a window, predicted by the model) is registered with `ops forecast record` and checked with `ops forecast check`; that registry is append-only and hash-chained, so a record cannot be changed after the fact. Its own format is in the CLI help.
-- An **event forecast** ("the deal field stops being filled within two weeks", with a probability) is written in this form, in the workspace, dated, and never edited after the change; a correction is a new record. **Planned:** event forecasts with a probability and a judge in the same registry. Not implemented.
+- An **event forecast** ("the deal field stops being filled within two weeks", with a probability) is registered with `ops judge add`: the event, the deadline, the author's probability, the judge, the minimum number of observations, and the opponents' probabilities for the same event when there are any. The judge sets the outcome with `ops judge resolve` (yes / no / cannot say), and `ops judge score` compares the author's Brier score with the opponents' on the same events. That registry is append-only and hash-chained too (`ops judge verify`); a correction is a new record with another id. This form lists what to think through before registering.
 
 **The judge is not the author.** Whoever wrote the forecast does not decide whether it came true. The judge is named before the change: a person or an agent of a different origin who can see the source of the event. Without a named judge the forecast is not recorded yet.
 
