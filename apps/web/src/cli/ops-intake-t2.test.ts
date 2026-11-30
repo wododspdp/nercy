@@ -131,6 +131,41 @@ describe('T2 item 5: the money dictionary (data module, --money-words)', () => {
   });
 });
 
+describe('T2 item 4: money and assignment — count and share of the person\'s messages, rank by share (--min-msgs)', () => {
+  const build = (): string => {
+    const ms: unknown[] = [];
+    const add = (who: string, text: string, n: number): void => { for (let i = 0; i < n; i++) ms.push(msg(who, text)); };
+    add('1', 'оплата 100', 3); add('1', 'нужно проверить', 6); add('1', 'ок', 21); // U1: 30 messages
+    add('2', 'оплата 100', 10); add('2', 'нужно проверить', 2); add('2', 'ок', 13); // U2: 25 messages
+    add('3', 'оплата 100', 5); // U3: 5 messages
+    return chat(ms);
+  };
+  it('share = matches / own messages; rank by share among people with ≥ --min-msgs (20) messages; fewer — no rank, ranked: false', () => {
+    const d = opsIntakeChat(build(), 'result.json', { quotes: false }).evidenceDoc!;
+    expect(item(d, 'ch:U1:S_MONEY')).toMatchObject({ value: 3, share: 0.1, rank: 2, rankTotal: 2 });
+    expect(item(d, 'ch:U2:S_MONEY')).toMatchObject({ value: 10, share: 0.4, rank: 1, rankTotal: 2 });
+    const u3 = item(d, 'ch:U3:S_MONEY');
+    expect(u3).toMatchObject({ value: 5, share: 1 });
+    expect(u3.rank).toBeUndefined();
+    expect(u3.ranked).toBe(false);
+    expect(item(d, 'ch:U1:S_ASSIGNMENT')).toMatchObject({ value: 6, share: 0.2, rank: 1, rankTotal: 2 });
+    expect(item(d, 'ch:U2:S_ASSIGNMENT')).toMatchObject({ value: 2, share: 0.08, rank: 2 });
+    expect(item(d, 'ch:U2:S_MONEY').statement).toContain('10'); // the old statement is kept
+    expect(d.params).toMatchObject({ minMsgs: 20 });
+    const low = opsIntakeChat(build(), 'result.json', { quotes: false, minMsgs: '5' }).evidenceDoc!;
+    expect(item(low, 'ch:U3:S_MONEY')).toMatchObject({ rank: 1, rankTotal: 3 });
+    expect(item(low, 'ch:U2:S_MONEY')).toMatchObject({ rank: 2 });
+    expect(opsIntakeChat(build(), 'result.json', { quotes: false, minMsgs: 'x' }).errors[0]!.code).toBe('E_ARGS');
+  });
+
+  it('CLI: --min-msgs is accepted', async () => {
+    const f = join(dir, 'result.json'); writeFileSync(f, build());
+    const r = await run(['intake', 'chat', f, '--min-msgs', '1']);
+    expect(r.code).toBe(0);
+    expect((JSON.parse(r.out) as { result: { evidence: EvidenceDoc } }).result.evidence.params).toMatchObject({ minMsgs: 1 });
+  });
+});
+
 describe('T2 bug 2: --tags does not change other signals', () => {
   it('a hashtag post is never a commitment or an assignment, with or without --tags; --tags filters S_TAGGED_POSTS only', () => {
     const c = chat([msg('1', '#мойка нужно помыть машину 12, сделаю'), msg('2', '#выдача машина 14'), msg('1', 'нужно проверить машину 3')]);

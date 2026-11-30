@@ -195,6 +195,10 @@ export interface EvidenceItem {
   distinct?: number;
   mentioned?: number;
   sent?: number;
+  /** S_MONEY / S_ASSIGNMENT: people ranked by share (≥ minMsgs messages); S_HUB / S_EXPERT ranks have no total */
+  rankTotal?: number;
+  /** S_MONEY / S_ASSIGNMENT: false — fewer than minMsgs messages, the share is not ranked (no rank) */
+  ranked?: boolean;
   /** S_TAGGED_POSTS: top hashtags and posts per ISO week */
   tags?: Array<{ tag: string; n: number }>;
   weeks?: Array<{ week: string; n: number }>;
@@ -489,8 +493,9 @@ export function isWorkTime(c: { hour: number; weekday: number }, w: WorkHours): 
 
 /** `hubTop` — the top-k by replies received are hubs too (0 — off); `tags` — only these hashtags make a tagged post (null — any) */
 /** `moneyWords` — entries added to `dict.money` (`--money-words`); `moneyAmounts` — a number with a currency is money (default true; off when `--dict` replaces the money list) */
-export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number; hubTop?: number; tags?: string[] | null; moneyWords?: string[]; moneyAmounts?: boolean }
-export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare: 0.4, hubTop: 2, topTags: 5, quoteLen: 80 } as const;
+/** `minMsgs` — fewer messages than this: money / assignment shares are shown but not ranked */
+export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number; hubTop?: number; tags?: string[] | null; moneyWords?: string[]; moneyAmounts?: boolean; minMsgs?: number }
+export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare: 0.4, hubTop: 2, topTags: 5, quoteLen: 80, minMsgs: 20 } as const;
 
 /** ISO week of a local export date (`2026-11-02T…` → `2026-W45`), or null */
 export function isoWeekOf(date: string): string | null {
@@ -658,6 +663,17 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   /** place by a measure: 1 + people with strictly more (ties share a place) */
   const rankBy = (f: (a: Acc) => number, a: Acc): number => 1 + people.filter((x) => f(x) > f(a)).length;
   const experts = people.filter((x) => x.outTo.size >= 2);
+  // money / assignment: the share of the person's own messages, ranked among people with enough messages — an absolute
+  // count favours whoever writes most
+  const minMsgs = o.minMsgs ?? CHAT_DEFAULTS.minMsgs;
+  const rankable = people.filter((x) => x.msgs.length >= minMsgs);
+  const shareOf = (ids: (x: Acc) => string[], x: Acc): number => (x.msgs.length > 0 ? ids(x).length / x.msgs.length : 0);
+  const shareRank = (ids: (x: Acc) => string[], a: Acc): Partial<EvidenceItem> => {
+    const share = r3(shareOf(ids, a));
+    if (!rankable.includes(a)) return { share, ranked: false };
+    const mine = shareOf(ids, a);
+    return { share, rank: 1 + rankable.filter((x) => shareOf(ids, x) > mine).length, rankTotal: rankable.length };
+  };
   for (const a of people) {
     const base = { source: 'chat' as const, role: a.role, person: a.code, level: 'record' as const, decisionGrade: true };
     const n = a.msgs.length;
@@ -713,14 +729,14 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
       });
     }
     if (a.commit.length > 0) push('S_COMMITMENT', tr(`берёт на себя (обязательства): ${a.commit.length}`, `takes on work (commitments): ${a.commit.length}`), { value: a.commit.length, ...refs(a.commit), ...quotes(a.commit) });
-    if (a.assign.length > 0) push('S_ASSIGNMENT', tr(`распределяет работу: ${a.assign.length}`, `assigns work: ${a.assign.length}`), { value: a.assign.length, ...refs(a.assign), ...quotes(a.assign) });
-    if (a.money.length > 0) push('S_MONEY', tr(`деньги / наличные / перевод: ${a.money.length}`, `money / cash / transfer: ${a.money.length}`), { value: a.money.length, ...refs(a.money), ...quotes(a.money) });
+    if (a.assign.length > 0) push('S_ASSIGNMENT', tr(`распределяет работу: ${a.assign.length}`, `assigns work: ${a.assign.length}`), { value: a.assign.length, ...shareRank((x) => x.assign, a), ...refs(a.assign), ...quotes(a.assign) });
+    if (a.money.length > 0) push('S_MONEY', tr(`деньги / наличные / перевод: ${a.money.length}`, `money / cash / transfer: ${a.money.length}`), { value: a.money.length, ...shareRank((x) => x.money, a), ...refs(a.money), ...quotes(a.money) });
     const mentionedN = [...a.mentionedBy.values()].reduce((s, x) => s + x, 0);
     if (mentionedN > 0) push('S_MENTIONS', tr(`его упоминают (@): ${mentionedN} из ${mentions} упоминаний, ${a.mentionedBy.size} человек(а)`, `mentioned (@): ${mentionedN} of ${mentions} mentions, by ${a.mentionedBy.size} people`), { value: mentionedN, share: r3(mentionedN / mentions), partners: partners(a.mentionedBy), ...refs(a.mentioned) });
   }
   const doc: EvidenceDoc = {
     kind: EVIDENCE_KIND, version: EVIDENCE_VERSION, source: { type: 'chat', file },
-    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}), ...(o.moneyWords !== undefined ? { moneyWords: o.moneyWords.length } : {}) },
+    params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}), ...(o.moneyWords !== undefined ? { moneyWords: o.moneyWords.length } : {}), minMsgs },
     people: people.map((a) => ({ code: a.code, role: a.role, messages: a.msgs.length })),
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,

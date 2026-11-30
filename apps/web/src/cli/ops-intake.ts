@@ -37,7 +37,7 @@ const SUBS: readonly Sub[] = ['interview-script', 'interviews', 'chat'];
 const KNOWN: Record<Sub, { value: string[]; bool: string[] }> = {
   'interview-script': { value: ['--roles', '--md', '--form', '--title', '--date', '--out'], bool: [] },
   interviews: { value: ['--out'], bool: [] },
-  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags', '--money-words'], bool: ['--quotes'] },
+  chat: { value: ['--roles', '--out', '--hours', '--days', '--dict', '--max-refs', '--hub-share', '--hub-top', '--tags', '--money-words', '--min-msgs'], bool: ['--quotes'] },
 };
 
 export interface IntakeArgs { sub: Sub; input?: string; v: Record<string, string>; quotes: boolean }
@@ -118,7 +118,7 @@ export function opsIntakeInterviews(text: string, file: string): OpsDoc<Evidence
 }
 
 /** `moneyWords` — the text of the `--money-words` file */
-export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string; hubTop?: string; tags?: string; moneyWords?: string }
+export interface ChatParams { roles?: { text: string; file: string }; dict?: string; hours?: string; days?: string; quotes: boolean; maxRefs?: string; hubShare?: string; hubTop?: string; tags?: string; moneyWords?: string; minMsgs?: string }
 
 /** Pure part of chat. */
 export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc<EvidenceResult> & { evidenceDoc?: EvidenceDoc } {
@@ -134,6 +134,8 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
   if (p.hubShare !== undefined) { const x = Number(p.hubShare); if (!Number.isFinite(x) || x <= 0 || x > 1) return argErr(tr(`--hub-share — доля в (0, 1], получено «${p.hubShare}»`, `--hub-share: a share in (0, 1], got "${p.hubShare}"`)); hubShare = x; }
   let hubTop: number = CHAT_DEFAULTS.hubTop;
   if (p.hubTop !== undefined) { if (!/^\d+$/.test(p.hubTop)) return argErr(tr(`--hub-top — целое ≥ 0 (0 — без правила топ-k), получено «${p.hubTop}»`, `--hub-top: an integer ≥ 0 (0 turns the top-k rule off), got "${p.hubTop}"`)); hubTop = Number(p.hubTop); }
+  let minMsgs: number = CHAT_DEFAULTS.minMsgs;
+  if (p.minMsgs !== undefined) { if (!/^\d+$/.test(p.minMsgs)) return argErr(tr(`--min-msgs — целое ≥ 0 (меньше сообщений — доля не ранжируется), получено «${p.minMsgs}»`, `--min-msgs: an integer ≥ 0 (fewer messages: the share is not ranked), got "${p.minMsgs}"`)); minMsgs = Number(p.minMsgs); }
   let tags: string[] | null = null;
   if (p.tags !== undefined) {
     const list = p.tags.split(',').map((t) => t.trim().replace(/^#+/, '').toLowerCase());
@@ -162,7 +164,7 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
     if (parsed.error === 'json') return envelope('invalid', meta, [issue('E_INTAKE_JSON', tr(`выгрузка — не JSON (файл обрезан или не тот): ${parsed.detail}`, `the export is not JSON (truncated or the wrong file): ${parsed.detail}`), '/', hint)]);
     return envelope('invalid', meta, [issue('E_INTAKE_SHAPE', tr(`выгрузка не похожа на чат Telegram: ${parsed.detail}`, `the export does not look like a Telegram chat: ${parsed.detail}`), '/', hint)]);
   }
-  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare, hubTop, tags, moneyAmounts, ...(moneyWords !== undefined ? { moneyWords } : {}) }, basename(file));
+  const r = chatEvidence(parsed, roles, { hours: { ...hours, days }, dict, quotes: p.quotes, maxRefs, hubShare, hubTop, tags, moneyAmounts, minMsgs, ...(moneyWords !== undefined ? { moneyWords } : {}) }, basename(file));
   if (r.unmapped > 0) warnings.push(warnIssue('E_INTAKE_UNMAPPED', p.roles === undefined
     ? tr(`участников без роли: ${r.unmapped} — без --roles все получают коды U1, U2, …`, `participants without a role: ${r.unmapped} — without --roles all get codes U1, U2, …`)
     : tr(`участников без роли: ${r.unmapped} (коды U1, U2, …) — добавьте их from_id в chat у роли`, `participants without a role: ${r.unmapped} (codes U1, U2, …) — add their from_id to a role's chat list`)));
@@ -230,6 +232,6 @@ export async function opsIntakeMain(argv: readonly string[], log: (s: string) =>
     ...(roles !== undefined ? { roles } : {}), ...(dict !== undefined ? { dict } : {}), ...(moneyWords !== undefined ? { moneyWords } : {}), quotes: a.quotes,
     ...(a.v['--hours'] !== undefined ? { hours: a.v['--hours'] } : {}), ...(a.v['--days'] !== undefined ? { days: a.v['--days'] } : {}),
     ...(a.v['--max-refs'] !== undefined ? { maxRefs: a.v['--max-refs'] } : {}), ...(a.v['--hub-share'] !== undefined ? { hubShare: a.v['--hub-share'] } : {}),
-    ...(a.v['--hub-top'] !== undefined ? { hubTop: a.v['--hub-top'] } : {}), ...(a.v['--tags'] !== undefined ? { tags: a.v['--tags'] } : {}),
+    ...(a.v['--hub-top'] !== undefined ? { hubTop: a.v['--hub-top'] } : {}), ...(a.v['--min-msgs'] !== undefined ? { minMsgs: a.v['--min-msgs'] } : {}), ...(a.v['--tags'] !== undefined ? { tags: a.v['--tags'] } : {}),
   }), a.v['--out'], log, stdout);
 }
