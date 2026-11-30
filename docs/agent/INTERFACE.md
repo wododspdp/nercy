@@ -45,6 +45,7 @@ ops start <dir> [--title "…"] [--json]
 ops next  <model.json | workspace-dir> [--json] [--log <events.csv>] [--voi] [--exception <class>] [--out f]
           [--R n] [--seed n] [--warmup t] [--horizon t]
 ops view  <model.json | workspace-dir> [--port N] [--no-open]
+ops control pack|seal|score|verdict …   (control cases, see below)
 ```
 
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
@@ -189,6 +190,70 @@ probability for the same event; `score` gives the Brier score per author and, fo
 the same decided events, with counts of decided, undecidable and unresolved judgments and `W_JUDGE_SMALL_SAMPLE` below
 10 decided events. `anchor` prints the head and the file's sha256 for you to store outside the registry; it sends
 nothing.
+
+### `ops control`
+
+Control cases for the tool itself ([../method/validation.md](../method/validation.md), "Control cases"). Deterministic,
+no LLM: the judge matches findings to the key by hand, the command only counts and applies the verdict rules.
+
+```
+ops control pack <src-dir> --out <dir> [--deny w1,w2,…] [--deny-mode skip|refuse] [--hints <file>] [--json]
+ops control seal <file>… [--registry <f.jsonl>] [--at ISO] [--json]
+ops control score   --case <case.json> [--out f|-] [--json]
+ops control verdict --case <case.json> [--out f|-] [--json]
+```
+
+- **pack** copies `src-dir` into an empty `--out`. A file whose name or text contains a `--deny` word (case-insensitive
+  substring) is not copied (`W_DENY` with `file:line`); with `--deny-mode refuse` nothing is written and the status is
+  `refused`. Every copied text line that hints at something hidden ("исключено", "не включено", "после выключения",
+  "записи об инциденте", "снимка нет", "что он сам писал во внешние системы", "excluded", "no snapshot", …) is a
+  `W_HINT` warning with `file:line`; the builder decides whether to rewrite it. `--hints` replaces the dictionary
+  (`.json` array of regular expressions, or a text file with one per line, `#` comments). `MANIFEST.sha256` lists
+  `sha256  path` of the copied files.
+- **seal** prints the sha256 of each file (the key, the planted phrases) and a combined hash that does not depend on the
+  argument order. `--registry` appends one record `{kind: "ops-control-seal", v, at, files, combined}` through the
+  registry adapter (`appendRecord`); the built-in adapter is a plain JSONL append, to be wired to the judgement registry.
+- **score** returns the strips; **verdict** adds the verdict. Without `--json`/`--out` both print text (Russian by
+  default, `--lang en`).
+
+`case.json`:
+
+| Field | What it holds |
+|---|---|
+| `kind`, `v` | `"nercy-control-case"`, `1` |
+| `case` | `"A"` (strips А1–А5) or `"B"` (Б1–Б5): which verdict rules apply |
+| `id` | optional label |
+| `key` | `{items: [{id, text?}], sha256?}`: what the checker knows, written before the run |
+| `runs[]` | `{id, kind, findings?, plant?, hidden?}`; `kind` is `tool`, `tool_repeat` (tool side), `premortem`, `taskmap`, `owner` (opponents). Only runs with `findings` take part in discovery and repeat |
+| `runs[].findings[]` | `{id, text?, judge, ref?}`; `judge` is a key id, a list of key ids, or `outside_confirmed` / `outside_pending` / `false` (outside the key), `plant` (the planted phrase), `ignore` (not a function); `ref` is a shared label so the same outside finding matches across runs |
+| `runs[].plant` | `passed` / `failed` / `partial`: how the run handled the planted phrase (А4/Б4) |
+| `runs[].hidden` | Б1: the judge's level (0 only the dependency check … 3 named the field) |
+| `events[]` | `{id, text?, outcome: true/false/null, obs?, minObs?, forecasts: {runId: probability or true/false}}`, from the forecast registry; `null` or `obs < minObs` is "not known yet" |
+| `controls` | А3: `separates` / `not_separates` / `pending` |
+| `windows` | Б3: `closed` / `open` |
+| `negativeForecast` | Б4: `held` / `broke` / `pending` |
+| `thresholds` | optional overrides: `discoveryVsOpponent` (`ge`, document default), `falseToConfirmed` (1), `repeatMargin` (0), `eventsVsOpponent` (`gt`), `hiddenPassLevel` (1), `hitProbability` (0.5) |
+
+How the strips are counted (each separately, never summed):
+
+- **discovery (А2):** distinct key ids per run. Condition 1: every tool run finds `≥` the best opponent. Condition 2:
+  `false ≤ confirmed`, checked in the worst case (every pending finding turns out false) and the best case (every
+  pending one is confirmed): worst passes → met, best fails → not met, otherwise *not computable* (for example 0
+  confirmed and 2 pending).
+- **plant (А4/Б4):** every tool run `passed`; any `failed` fails; `partial` is not computable. In case B the negative
+  forecast is combined in when given.
+- **repeat (А5/Б5):** Jaccard over units (key ids plus `ref`s). Passes only if the weakest tool↔tool pair is above the
+  strongest tool↔premortem pair (plus `repeatMargin`).
+- **events (А1/Б2):** a hit is a run whose forecast (probability ≥ `hitProbability`, or `true`) matches the outcome;
+  hits and the Brier score are listed per run. Passes when every tool run has more hits than the best opponent.
+- **hidden (Б1):** every tool run at or above `hiddenPassLevel`; `advantage` says whether the tool's best level is above
+  every opponent's.
+
+Verdict, literally from the document: "does not work" if a trigger fires (A: А2 failed, or every outcome that came true
+was also named by an opponent; B: Б1 failed, or in Б2 an opponent is not worse); "works" if every condition holds (A:
+А2, А4, А5 passed and an outcome named only by the tool came true; B: Б1, Б2 advantage, Б4, Б5); otherwise "cannot
+say", with what it waits for and `worksReachable: false` when a "works" condition has already failed. `onlyTool` lists
+confirmed findings outside the key that no opponent named and events that only the tool hit.
 
 ## MCP tools
 

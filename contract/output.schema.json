@@ -89,6 +89,7 @@
             "ops judge verify",
             "ops judge score",
             "ops judge anchor",
+            "ops control", "ops control pack", "ops control seal", "ops control score", "ops control verdict",
             "ops"
           ]
         },
