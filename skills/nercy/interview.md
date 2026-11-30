@@ -63,7 +63,52 @@ Go round 2a ⇄ 2b until the price of the exceptions stops changing.
 
 Ask for each step that might change its performer (a rule, a script, a bot, an agent, a new person). People do not name their asobi; ask about absences, delays and awkwardness, with an example from the last month. Before you ask a person about their own work, follow [docs/method/people.md](../../docs/method/people.md): tell them what is recorded, that findings never punish, and that the place is replaceable, not the person.
 
-### 3a. Collect candidates, without judging
+Four moves, in this order: collect, premortem, outgoing check, functions. The first three are wide and cheap.
+
+### 3a. Collect: role interviews, the work chat, documents
+
+Documents describe the declared work; most informal functions are only in heads and chats. Interview **every role the change touches**, including the roles that read what it produces, with the [role interview](../../docs/method/templates/role-interview.md). Ask each question for the last concrete case.
+
+| Ask (each role) | Maps to |
+|---|---|
+| What do you do beyond the instruction or the regulation? | candidate function; role interview row |
+| What would break if you were away for a week? | candidate function; what stops |
+| Who would notice first, and how? | the reader; later the breakage signal |
+| Where is it visible in the records: a CRM field, a chat, a log, a document? | the pointer that raises it to "trace" |
+| Give the last concrete case. When, what happened, how did it end? | confirmation "case" |
+| What do you yourself write, send or change that someone else reads? | the outgoing side of a person (3c) |
+| What do you fix quietly when it comes in wrong? | silent repair; exception flow |
+| Who else can do this when you are not there? | second carrier |
+
+| Ask (the founder) | Maps to |
+|---|---|
+| Is there a chat where this work is coordinated? Can we export a recent period, with the team's consent? | the work chat export in `data/` ([people.md](../../docs/method/people.md#the-work-chat-and-the-role-interviews)) |
+| Which documents describe this work: instructions, regulations, settings? | the declared work (test 2) |
+
+Read the chat for requests past the system, reminders and nudges, corrections, one person answering for others, unanswered questions, things done "as always". Point to messages by date, never by author.
+
+### 3b. Premortem
+
+| Ask (the founder, and anyone who knows the work) | Maps to |
+|---|---|
+| Imagine the change was made. A month later things are worse. What are the reasons? Name as many as you can. | the premortem list, unsorted; each reason is a place to look, not a finding |
+
+For each reason: look for a trace in what was collected, break it into functions (who, at which step, does what). A reason with no case and no trace stays "from words" and gets no decision. A reason that names a person is rewritten as a function of a role.
+
+### 3c. Outgoing check
+
+For everything switched off, changed or handed over: a service, a container, a script, a bot, a rule, an agent, a person. Use the [outgoing check](../../docs/method/templates/outgoing-check.md). Look at the records as well as asking: configuration, the target system's change history, outgoing call logs, sent messages.
+
+| Ask | Maps to |
+|---|---|
+| What does it write into another system: a CRM field, a table, a spreadsheet, a status? | outgoing row → function |
+| What does it send: messages, emails, notifications, reports? | outgoing row → function |
+| What does it change, assign, close or delete by itself? On what schedule or trigger? | outgoing row → function |
+| Who or what reads that? Who would notice it stopped, and after how long? | the reader; breakage signal needed where nobody would notice soon |
+
+"Nobody mentioned anything" is "not checked", not an empty list.
+
+### Candidates, without judging
 
 | Ask | Maps to |
 |---|---|
@@ -87,10 +132,13 @@ Ask for each step that might change its performer (a rule, a script, a bot, an a
 
 The full list of kuse behind these questions, and the working table: [docs/method/shadow-properties.md](../../docs/method/shadow-properties.md).
 
-### 3b–3e. Understand, confirm, test, sort
+### 3d–3e. Functions: understand, confirm, test, weigh, sort
 
 | Ask (yourself, or the founder) | Maps to |
 |---|---|
+| Is there a trace of this in the records? A recent case? Or only words? | confirmation level: trace / case / from words; "from words" gets no decision |
+| How much does the outcome depend on it, and what shows that? | weight: high / medium / low / unknown, with what confirms it |
+| Is this something the system does, and is the system being switched off? | a declared function that still needs a decision |
 | From their side, why does this make sense? Do they not know, judge wrongly, gain something we missed, or see something we do not? | knowledge hole / asobi / workaround |
 | Is anybody at this place when it is needed? | structural hole |
 | Did we look for the effect and see none, or did we not measure it? | habit vs. untested candidate |
@@ -116,6 +164,7 @@ The decision table and tie-breaks: [docs/method/decisions.md](../../docs/method/
 | Is there something a hard rule cannot catch, that someone or something should look at? | a mod: agent, or a person |
 | Would moving a thing, changing a form or adding a stop do it? | a mod: physical change |
 | Who would own it, and how would we see that it works? | owner and outcome; no owner → the step is not ready |
+| How would anyone notice that it broke, without watching: what shows it, where, who sees it, how soon? | the breakage signal; none → the step is not ready |
 | If nothing else is possible and we accept the loss: who decides, and what would tell us it matters? | the last row of the decision table; `assumptions[]`, `journal.md`, a forecast |
 
 For every asobi, record on its card: every function it performed, the decision (transfer / mod / keep the person / loss accepted (the last row of the decision table) / not an asobi, substitution is better) and, for a mod, its kind, owner and how you will check it. Then state the asobi-risk of each role with its components ([role sheet](../../docs/method/templates/role-sheet.md)).
@@ -135,7 +184,8 @@ For every asobi, record on its card: every function it performed, the decision (
 
 | Ask | Maps to |
 |---|---|
-| Before we change it: what do we expect to break or stall, and what will the transfer or the mod give back? | a [forecast record](../../docs/method/templates/forecast-record.md); `ops forecast record` |
+| For each premortem reason with a trace, before deciding: what exactly would happen, by when, and how likely is it (0 to 1)? Who, other than us, will judge whether it happened? | an event forecast: event, date, probability, judge ≠ author ([forecast record](../../docs/method/templates/forecast-record.md), in the workspace) |
+| Before we change it: what do we expect to break or stall, and what will the transfer or the mod give back? | a [forecast record](../../docs/method/templates/forecast-record.md); `ops forecast record` for a model forecast |
 | Which number will show it, where does it come from, and what is it now? | metric, source, baseline |
 | When do we check? (2–4 weeks after, a comparable period) | check date; `ops forecast check` |
 
@@ -149,6 +199,8 @@ For every asobi, record on its card: every function it performed, the decision (
 | Who actually reads the reports they get? | `journal.md` |
 | Could the person doing step X get the information they need without going through the system that records the work? | "ignorance as a design tool": propose routing the information through the record |
 | If a mod we built stopped working, would anything stop, or would nobody notice? | `journal.md`; a mod must stop the process when switched off |
+
+Answer each change question with a [task card](../../docs/method/templates/task-card.md): materials, functions, confirmation, what stops, what does not break, decision and breakage signal, what is missing.
 
 ## Closing a round
 
