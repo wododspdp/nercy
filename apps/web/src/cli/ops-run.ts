@@ -916,12 +916,18 @@ export async function opsMain(
   mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean } = {},
 ): Promise<number> {
   if (mainOpts.pooled === true) return opsMainBody(argv, log, stdout, mainOpts);
-  const l = takeLang(argv, process.env['NERCY_LANG']);
+  // a nested call (ops draft / ops view run other commands through opsMain) inherits the caller's language unless its
+  // argv says otherwise; only the outermost call reads NERCY_LANG
+  const l = takeLang(argv, langDepth > 0 ? getLang() : process.env['NERCY_LANG']);
   if ('error' in l) { log(`ops: ${l.error}`); return 2; }
   const prev = getLang();
   setLang(l.lang);
-  try { return await opsMainBody(l.argv, log, stdout, mainOpts); } finally { setLang(prev); }
+  langDepth++;
+  try { return await opsMainBody(l.argv, log, stdout, mainOpts); } finally { langDepth--; setLang(prev); }
 }
+
+/** how many opsMain calls are in progress: > 0 means the current call is nested and inherits the language */
+let langDepth = 0;
 
 async function opsMainBody(
   argv: readonly string[],

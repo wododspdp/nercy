@@ -3,8 +3,13 @@
  * a bad value is exit 2, and the language is set only for the duration of the call.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getLang } from '@ops/core';
 import { opsMain } from './ops-run.js';
+
+const CYR = /[\u0400-\u04FF]/;
 
 const run = async (argv: string[]): Promise<{ code: number; err: string; out: string; langAfter: string }> => {
   const err: string[] = []; const out: string[] = [];
@@ -45,5 +50,20 @@ describe('ops --lang', () => {
     process.env['NERCY_LANG'] = 'en';
     const e = await run(['next', 'no-such-model.json']);
     expect(e.langAfter).toBe('ru');
+  });
+
+  it('a nested call (ops draft runs ops import) inherits the language of the caller, not NERCY_LANG', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-lang-nest-'));
+    try {
+      writeFileSync(join(dir, 'x.csv'), ['a;b', '1;2', ''].join('\n'));
+      writeFileSync(join(dir, 'bad.map.json'), JSON.stringify({ case: 'a', bogus: 1 }));
+      process.env['NERCY_LANG'] = 'ru';
+      const r = await run(['draft', join(dir, 'x.csv'), '--adapter', 'csv', '--map', join(dir, 'bad.map.json'), '--dir', join(dir, 'd'), '--no-voi', '--lang', 'en']);
+      expect(r.langAfter).toBe('ru');
+      const imp = JSON.parse(readFileSync(join(dir, 'd', '01-import.json'), 'utf-8')) as { status: string; errors: Array<{ text: string }> };
+      expect(imp.status).toBe('refused');
+      expect(imp.errors.length).toBeGreaterThan(0);
+      for (const e of imp.errors) expect(e.text).not.toMatch(CYR);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
