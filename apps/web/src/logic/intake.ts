@@ -157,7 +157,7 @@ export type EvidenceLevel = 'said' | 'case' | 'record';
 export type SignalCode =
   | 'I_CLAIM'
   | 'S_MESSAGES' | 'S_OFF_HOURS' | 'S_PHOTOS' | 'S_FILES' | 'S_REPLIES_TO' | 'S_REPLIED_BY' | 'S_HUB'
-  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY' | 'S_TAGGED_POSTS' | 'S_TOPICS';
+  | 'S_COMMITMENT' | 'S_ASSIGNMENT' | 'S_MONEY' | 'S_TAGGED_POSTS' | 'S_TOPICS' | 'S_MENTIONS';
 
 export interface EvidenceItem {
   /** stable id: `iv:<person>:<question>[#k]` / `ch:<person>:<signal>` */
@@ -296,7 +296,30 @@ export function interviewEvidence(text: string, file: string): InterviewImport |
  * message (`action: "topic_created"`) is the topic, not a reply. `topic` — the forum topic of the message (directly, or
  * through the message it replies to), null outside a forum or in the general topic. `tags` — hashtags, lower case.
  */
-export interface ChatMsg { id: string; from: string | null; fromName: string | null; date: string; text: string; photo: boolean; file: boolean; replyTo: string | null; topic: { id: string; title: string } | null; tags: string[] }
+export interface ChatMsg {
+  id: string; from: string | null; fromName: string | null; date: string; text: string; photo: boolean; file: boolean; replyTo: string | null; topic: { id: string; title: string } | null; tags: string[];
+  /** @-mentions: `mention` → `@handle` (lower case), `mention_name` → `user<user_id>`; each once per message */
+  mentions?: string[];
+}
+
+/**
+ * Mentions of a message: `text_entities` when present, else the `{type, text}` segments of `text`. `mention` gives the
+ * handle (`@name`, lower case), `mention_name` (a person without a public handle) gives `user<user_id>`, the same form
+ * as `from_id`.
+ */
+export function mentionsOf(m: Record<string, unknown>): string[] {
+  const ents = Array.isArray(m['text_entities']) ? m['text_entities'] : Array.isArray(m['text']) ? m['text'] : [];
+  const out: string[] = [];
+  for (const e of ents as unknown[]) {
+    if (e === null || typeof e !== 'object') continue;
+    const x = e as { type?: unknown; text?: unknown; user_id?: unknown };
+    let k: string | null = null;
+    if (x.type === 'mention' && typeof x.text === 'string' && /^@[A-Za-z0-9_]{3,}$/.test(x.text.trim())) k = x.text.trim().toLowerCase();
+    else if (x.type === 'mention_name' && (typeof x.user_id === 'number' || typeof x.user_id === 'string') && String(x.user_id) !== '') k = `user${String(x.user_id).replace(/^user/, '')}`;
+    if (k !== null && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
 
 /** `#word` at a word start (not inside a link such as `page#row`), lower case, each once */
 export function hashtagsOf(text: string): string[] {
@@ -347,7 +370,9 @@ export function parseChatExport(text: string): { name: string | null; messages: 
     const topic = toTopic ?? (rawReply !== null ? topicOf.get(rawReply) ?? null : null);
     topicOf.set(String(m['id']), topic);
     const body = flattenText(m['text']);
+    const mentions = mentionsOf(m);
     messages.push({
+      ...(mentions.length > 0 ? { mentions } : {}),
       id: String(m['id']),
       from: fromId ?? (fromName !== null ? `name:${fromName}` : null),
       fromName,
@@ -465,7 +490,7 @@ export function isoWeekOf(date: string): string | null {
   return `${y}-W${String(week).padStart(2, '0')}`;
 }
 
-export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number }
+export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number }
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -526,11 +551,11 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   }
   const nameList = [...names.entries()].sort((a, b) => b[0].length - a[0].length || cmp(a[0], b[0]));
   const byId = new Map(msgs.map((m) => [m.id, m]));
-  interface Acc { code: string; role: string | null; msgs: string[]; off: string[]; photos: string[]; files: string[]; out: string[]; in: string[]; outTo: Map<string, number>; inFrom: Map<string, number>; commit: string[]; assign: string[]; money: string[]; tagged: string[]; tagN: Map<string, number>; weekN: Map<string, number>; topicMsgs: string[]; topicN: Map<string, number> }
+  interface Acc { code: string; role: string | null; msgs: string[]; off: string[]; photos: string[]; files: string[]; out: string[]; in: string[]; outTo: Map<string, number>; inFrom: Map<string, number>; commit: string[]; assign: string[]; money: string[]; tagged: string[]; tagN: Map<string, number>; weekN: Map<string, number>; topicMsgs: string[]; topicN: Map<string, number>; mentioned: string[]; mentionedBy: Map<string, number> }
   const acc = new Map<string, Acc>();
   const get = (code: string, role: string | null): Acc => {
     let a = acc.get(code);
-    if (a === undefined) { a = { code, role, msgs: [], off: [], photos: [], files: [], out: [], in: [], outTo: new Map(), inFrom: new Map(), commit: [], assign: [], money: [], tagged: [], tagN: new Map(), weekN: new Map(), topicMsgs: [], topicN: new Map() }; acc.set(code, a); }
+    if (a === undefined) { a = { code, role, msgs: [], off: [], photos: [], files: [], out: [], in: [], outTo: new Map(), inFrom: new Map(), commit: [], assign: [], money: [], tagged: [], tagN: new Map(), weekN: new Map(), topicMsgs: [], topicN: new Map(), mentioned: [], mentionedBy: new Map() }; acc.set(code, a); }
     return a;
   };
   const isCommit = dictMatcher(o.dict.commitment); const isAssign = dictMatcher(o.dict.assignment); const isMoney = dictMatcher(o.dict.money);
@@ -541,6 +566,10 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   const wantedFold = wanted === null ? null : new Map(wanted.map((t) => [foldTag(t), t] as const));
   const topicStat = new Map<string, { messages: number; people: Set<string> }>();
   const inReplies = new Set<string>();
+  // @-mention → person: a sender (from_id `user<id>`), else the roles file (`user<id>`, `@handle` or `handle`)
+  let mentions = 0; let mentionsUnmapped = 0;
+  const mentionTarget = (k: string): { code: string; role: string | null } | undefined =>
+    codeOf.get(k) ?? byIdent.get(k) ?? (k.startsWith('@') ? byIdent.get(k.slice(1)) : undefined);
   for (const m of msgs) {
     const who = codeOf.get(m.from!)!;
     const a = get(who.code, who.role);
@@ -570,6 +599,15 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
       if (!postAct && isAssign(m.text)) a.assign.push(m.id);
       if (isMoney(m.text)) a.money.push(m.id);
       if (o.quotes) textOf.set(m.id, m.text);
+    }
+    for (const k of m.mentions ?? []) {
+      const t = mentionTarget(k);
+      if (t === undefined) { mentionsUnmapped++; continue; }
+      if (t.code === who.code) continue;
+      const b = get(t.code, t.role);
+      if (b.mentioned[b.mentioned.length - 1] !== m.id) b.mentioned.push(m.id);
+      b.mentionedBy.set(who.code, (b.mentionedBy.get(who.code) ?? 0) + 1);
+      mentions++;
     }
     if (m.replyTo !== null) {
       const target = byId.get(m.replyTo);
@@ -627,6 +665,8 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     if (a.commit.length > 0) push('S_COMMITMENT', tr(`берёт на себя (обязательства): ${a.commit.length}`, `takes on work (commitments): ${a.commit.length}`), { value: a.commit.length, ...refs(a.commit), ...quotes(a.commit) });
     if (a.assign.length > 0) push('S_ASSIGNMENT', tr(`распределяет работу: ${a.assign.length}`, `assigns work: ${a.assign.length}`), { value: a.assign.length, ...refs(a.assign), ...quotes(a.assign) });
     if (a.money.length > 0) push('S_MONEY', tr(`деньги / наличные / перевод: ${a.money.length}`, `money / cash / transfer: ${a.money.length}`), { value: a.money.length, ...refs(a.money), ...quotes(a.money) });
+    const mentionedN = [...a.mentionedBy.values()].reduce((s, x) => s + x, 0);
+    if (mentionedN > 0) push('S_MENTIONS', tr(`его упоминают (@): ${mentionedN} из ${mentions} упоминаний, ${a.mentionedBy.size} человек(а)`, `mentioned (@): ${mentionedN} of ${mentions} mentions, by ${a.mentionedBy.size} people`), { value: mentionedN, share: r3(mentionedN / mentions), partners: partners(a.mentionedBy), ...refs(a.mentioned) });
   }
   const doc: EvidenceDoc = {
     kind: EVIDENCE_KIND, version: EVIDENCE_VERSION, source: { type: 'chat', file },
@@ -635,7 +675,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,
   };
-  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender };
+  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped };
 }
 
 /* ── small helpers ──────────────────────────────────────────────────── */

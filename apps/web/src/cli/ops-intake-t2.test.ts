@@ -42,6 +42,28 @@ describe('T2 bug 1: --tags folds ё/е and case', () => {
   });
 });
 
+describe('T2 item 9: @-mentions (S_MENTIONS)', () => {
+  it('text_entities mention (@handle via the roles file) and mention_name (user_id) → who is mentioned, by whom; self and unknown handles are not edges', () => {
+    const roles = JSON.stringify({ roles: [{ role: 'boss', people: [{ code: 'B1', chat: ['user7', '@Boss_Handle'] }] }, { role: 'line', people: [{ code: 'L1', chat: ['user1'] }, { code: 'L2', chat: ['user2'] }] }] });
+    const c = chat([
+      msg('7', 'утро'),
+      msg('1', '@boss_handle штраф по машине 12', { text_entities: [{ type: 'mention', text: '@boss_handle' }, { type: 'plain', text: ' штраф по машине 12' }] }),
+      // Telegram Desktop also writes the entities inside `text` when it is an array
+      msg('2', [{ type: 'mention_name', text: 'Босс', user_id: 7 }, ' посмотри'], { text_entities: undefined }),
+      msg('2', 'и @L1_nick тоже', { text_entities: [{ type: 'mention_name', text: 'Лина', user_id: 1 }, { type: 'mention', text: '@stranger' }] }),
+      msg('7', 'сам себе @boss_handle', { text_entities: [{ type: 'mention', text: '@boss_handle' }] }),
+    ]);
+    const r = opsIntakeChat(c, 'result.json', { roles: { text: roles, file: 'roles.json' }, quotes: false });
+    const d = r.evidenceDoc!;
+    expect(item(d, 'ch:B1:S_MENTIONS')).toMatchObject({ value: 2, share: 0.667, partners: [{ person: 'L1', n: 1 }, { person: 'L2', n: 1 }], evidenceRef: ['msg:101', 'msg:102'] });
+    expect(item(d, 'ch:L1:S_MENTIONS')).toMatchObject({ value: 1, partners: [{ person: 'L2', n: 1 }], evidenceRef: ['msg:103'] });
+    expect(has(d, 'ch:L2:S_MENTIONS')).toBe(false);
+    expect(r.warnings.find((w) => w.code === 'W_INTAKE_MENTION_UNMAPPED')?.text).toContain('1');
+    // no handle or name reaches the output
+    expect(JSON.stringify(d)).not.toMatch(/boss_handle|stranger|Босс|Лина/i);
+  });
+});
+
 describe('T2 bug 2: --tags does not change other signals', () => {
   it('a hashtag post is never a commitment or an assignment, with or without --tags; --tags filters S_TAGGED_POSTS only', () => {
     const c = chat([msg('1', '#мойка нужно помыть машину 12, сделаю'), msg('2', '#выдача машина 14'), msg('1', 'нужно проверить машину 3')]);
