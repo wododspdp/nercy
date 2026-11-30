@@ -49,7 +49,8 @@ ops view  <model.json | workspace-dir> [--port N] [--no-open]
 
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
 (`contract/output.schema.json`). Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable
-file, `3` result not written. The human-readable text is currently in Russian; read the JSON.
+file, `3` result not written. The human-readable text is Russian by default; `--lang en` (or `NERCY_LANG=en`) gives English
+text for start, next, view and import so far. Codes, fields and numbers do not depend on the language; read the JSON.
 
 ### `ops start`
 
