@@ -14,6 +14,9 @@
 import type { LogRecord } from './import-log.js';
 import type { LogSplit } from './holdout.js';
 import type { SandboxLogSplit } from './sandbox.js';
+import { tr, trp, type TextPair } from '@ops/core';
+/** start of the note «the check uses the split recorded in the network»: ops backtest recognises it in both languages */
+export const NET_SPLIT_NOTE: TextPair = ['сверка — по срезу, записанному в сети', 'the check uses the split recorded in the network'];
 
 /** The split to write into the network. `originSec` — the timestamp shift from parsing (ISO: the epoch), `label` — the cut in words. */
 export function splitMark(sp: LogSplit, iso: boolean, originSec: number, label: string, unit?: string): SandboxLogSplit {
@@ -45,16 +48,16 @@ export type SplitGuard =
  */
 export function guardSplit(s: SandboxLogSplit | undefined, all: readonly LogRecord[], testRecords: readonly LogRecord[], o: { iso: boolean; originSec: number; holdout?: number; unit?: string }): SplitGuard {
   if (s === undefined) return { kind: 'none' };
-  if (s.iso !== o.iso) return { kind: 'mismatch', note: `в сети записан срез журнала (${s.label}, доля ${s.holdout}), но метки этого журнала ${o.iso ? 'ISO' : 'числовые'}, а у журнала постройки — ${s.iso ? 'ISO' : 'числовые'}: срез не сравнить, утечка не проверена` };
+  if (s.iso !== o.iso) return { kind: 'mismatch', note: tr(`в сети записан срез журнала (${s.label}, доля ${s.holdout}), но метки этого журнала ${o.iso ? 'ISO' : 'числовые'}, а у журнала постройки — ${s.iso ? 'ISO' : 'числовые'}: срез не сравнить, утечка не проверена`, `the network records a journal split (${s.label}, share ${s.holdout}), but this journal has ${o.iso ? 'ISO' : 'numeric'} timestamps and the build journal has ${s.iso ? 'ISO' : 'numeric'}: the split cannot be compared, a leak is not checked`) };
   // a numeric log in another unit (--unit) — the moments are not comparable; comparing silently would take training jobs for hold-out ones
-  if (!o.iso && (s.unit ?? 'sec') !== (o.unit ?? 'sec')) return { kind: 'unit', error: `срез сети записан для числового журнала в единице «${s.unit ?? 'sec'}», а журнал сверки прочитан в «${o.unit ?? 'sec'}» — моменты не сравнимы; укажите --unit ${s.unit ?? 'sec'}` };
+  if (!o.iso && (s.unit ?? 'sec') !== (o.unit ?? 'sec')) return { kind: 'unit', error: tr(`срез сети записан для числового журнала в единице «${s.unit ?? 'sec'}», а журнал сверки прочитан в «${o.unit ?? 'sec'}» — моменты не сравнимы; укажите --unit ${s.unit ?? 'sec'}`, `the network split is recorded for a numeric journal in the unit "${s.unit ?? 'sec'}", and the check journal is read in "${o.unit ?? 'sec'}": the moments are not comparable; give --unit ${s.unit ?? 'sec'}`) };
   if (o.holdout === undefined) {
     const t0 = firstArrival(all, o.originSec);
     const keep: LogRecord[] = []; const kept = new Set<string>(); const dropped = new Set<string>();
     all.forEach((r, i) => { const k = caseKey(r, i); if (t0.get(k)! >= s.cut) { keep.push(r); kept.add(k); } else dropped.add(k); });
     return {
       kind: 'net-cut', records: keep, cases: kept.size, trainCases: dropped.size,
-      note: `сверка — по срезу, записанному в сети (${s.label}, доля ${s.holdout}): ${kept.size} заявок не раньше среза; ${dropped.size} ранних не сверяются — по ним (или до них) строилась схема`,
+      note: `${trp(NET_SPLIT_NOTE)}${tr(` (${s.label}, доля ${s.holdout}): ${kept.size} заявок не раньше среза; ${dropped.size} ранних не сверяются — по ним (или до них) строилась схема`, ` (${s.label}, share ${s.holdout}): ${kept.size} items not before the split; ${dropped.size} earlier ones are not checked: the scheme was built on them (or before them)`)}`,
     };
   }
   const t0 = firstArrival(testRecords, o.originSec);
@@ -63,9 +66,11 @@ export function guardSplit(s: SandboxLogSplit | undefined, all: readonly LogReco
   if (overlap > 0) {
     return {
       kind: 'leak', overlap, cases: t0.size,
-      error: `утечка: ${overlap} из ${t0.size} заявок сверки (--holdout ${o.holdout}) начались раньше среза, записанного в сети (${s.label}, доля ${s.holdout}), — по ним строилась схема, совпадение ничего не доказало бы; `
+      error: tr(`утечка: ${overlap} из ${t0.size} заявок сверки (--holdout ${o.holdout}) начались раньше среза, записанного в сети (${s.label}, доля ${s.holdout}), — по ним строилась схема, совпадение ничего не доказало бы; `
         + `сверьте с --holdout ${s.holdout} или без --holdout (срез возьмётся из сети)`,
+        `leak: ${overlap} of ${t0.size} check items (--holdout ${o.holdout}) started before the split recorded in the network (${s.label}, share ${s.holdout}); the scheme was built on them, a match would prove nothing; `
+        + `check with --holdout ${s.holdout} or without --holdout (the split is taken from the network)`),
     };
   }
-  return { kind: 'ok', note: `срез сети (${s.label}, доля ${s.holdout}) проверен: ни одна заявка сверки не из обучающей части` };
+  return { kind: 'ok', note: tr(`срез сети (${s.label}, доля ${s.holdout}) проверен: ни одна заявка сверки не из обучающей части`, `the network split (${s.label}, share ${s.holdout}) is checked: no check item is from the training part`) };
 }

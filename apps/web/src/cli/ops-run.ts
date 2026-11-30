@@ -38,7 +38,9 @@ import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type Op
 import { backtest, type BacktestReport } from '../logic/backtest.js';
 import { discoverNet } from '../logic/discover.js';
 import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, HOLDOUT_MIN, HOLDOUT_MAX, type LogSplit } from '../logic/holdout.js';
-import { splitMark, guardSplit } from '../logic/log-split.js';
+import { splitMark, guardSplit, NET_SPLIT_NOTE } from '../logic/log-split.js';
+/** backtest verdict codes (stored, Russian) in English words for the text */
+const BACKTEST_VERDICT_EN: Record<string, string> = { 'похоже': 'similar', 'частично': 'partial', 'не похоже': 'not similar', 'нечего сверять': 'nothing to check' };
 import { stepFits, fitLines, fitsSvg, type StepFitRow } from '../logic/step-fits.js';
 import { arrivalTests, arrivalLine, type ArrivalTest } from '../logic/heterogeneity.js';
 import type { RunResult } from '@ops/core';
@@ -1202,7 +1204,7 @@ function fitPresence(records: readonly LogRecord[], clock: { unitSec: number; is
 export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; netText?: string; report: string[]; fits?: { doc: FitsDoc; svg: string }; restored?: RestoredCount } {
   const report: string[] = [];
   let parsed;
-  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `journal not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
+  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [tr(tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`), `journal not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
   if (parsed.records.length === 0) return { code: 1, report: [tr('в журнале нет ни одной распознанной строки — черновик строить не из чего', 'the journal has no recognized row: nothing to build a draft from')] };
   if (parsed.unrecognized.length > 0) report.push(tr(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`, `⚠ rows not parsed: ${parsed.unrecognized.length} of ${parsed.totalRows}`));
   if (parsed.mapping.unmapped.length > 0) report.push(tr(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`, `⚠ columns not recognized and not used: ${parsed.mapping.unmapped.map((u) => `"${u.title}"`).join(', ')}`));
@@ -1310,11 +1312,11 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
 export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number }; windowShort?: { hours: number; need: number } }> {
   let imp: ReturnType<typeof importSandbox>;
   const t = packageAsSandboxText(netText);
-  if ('error' in t) return { code: 1, error: `пакет модели не годен: ${t.error}` };
+  if ('error' in t) return { code: 1, error: tr(`пакет модели не годен: ${t.error}`, `the model package is not usable: ${t.error}`) };
   try { imp = importSandbox(t.text); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
   let parsed;
-  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: `журнал не разобран: ${e instanceof Error ? e.message : String(e)}` }; }
-  if (parsed.records.length === 0) return { code: 1, error: 'в журнале нет ни одной распознанной строки — сверять не с чем' };
+  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`) }; }
+  if (parsed.records.length === 0) return { code: 1, error: tr('в журнале нет ни одной распознанной строки — сверять не с чем', 'the journal has no recognised row: nothing to check against') };
   let records = parsed.records;
   let sp: LogSplit | undefined;
   if (a.holdout !== undefined) {
@@ -1325,7 +1327,7 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   const guard = guardSplit(imp.net.logSplit, parsed.records, records, { iso: parsed.timeMode === 'iso', originSec: parsed.originSec, ...(a.holdout !== undefined ? { holdout: a.holdout } : {}), ...(a.unit !== undefined ? { unit: a.unit } : {}) });
   if (guard.kind === 'leak' || guard.kind === 'unit') return { code: 1, error: guard.error };
   if (guard.kind === 'net-cut') {
-    if (guard.records.length === 0) return { code: 1, error: `в журнале нет заявок не раньше среза, записанного в сети (${imp.net.logSplit!.label}): все они — обучающая часть схемы, сверять не с чем` };
+    if (guard.records.length === 0) return { code: 1, error: tr(`в журнале нет заявок не раньше среза, записанного в сети (${imp.net.logSplit!.label}): все они — обучающая часть схемы, сверять не с чем`, `the journal has no items not before the split recorded in the network (${imp.net.logSplit!.label}): all of them are the training part of the scheme, nothing to check against`) };
     records = guard.records;
   }
   const guardNote = guard.kind === 'net-cut' || guard.kind === 'ok' || guard.kind === 'mismatch' ? guard.note : undefined;
@@ -1334,7 +1336,7 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   const to = Math.max(...records.map((r) => r.end ?? r.arrival));
   // the store accepts an integer horizon — the window is rounded to a whole model unit (hour)
   const windowLen = Math.round((to - from) / unitSec);
-  if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
+  if (!((to - from) / unitSec >= 24)) return { code: 1, error: tr(`${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}`, `${sp !== undefined ? 'the held-out part of the journal' : 'the journal'} covers ${windowLen.toFixed(2)} h; a check needs at least a day; if time is numeric, check --unit${sp !== undefined ? ', or raise --holdout' : ''}`) };
   if (windowLen < MIN_OBSERVED_WINDOW) {
     // the run window must be at least MIN_OBSERVED_WINDOW model hours; a shorter check part cannot be run at its own
     // length. Suggest the smallest hold-out share whose check part (by the same time split) reaches that window.
@@ -1349,19 +1351,19 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
         if (Math.round((hi - lo) / unitSec) >= MIN_OBSERVED_WINDOW) share = k / 100;
       }
     }
-    const part = split ? 'проверяемая (отложенная) часть журнала' : 'журнал';
+    const part = split ? tr('проверяемая (отложенная) часть журнала', 'the checked (held-out) part of the journal') : tr('журнал', 'the journal');
     const hint = split
-      ? (share !== null ? `; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее` : `; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`)
-      : '; нужен журнал длиннее';
-    return { code: 1, error: `${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
+      ? (share !== null ? tr(`; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее`, `; the held-out share giving a window ≥ ${MIN_OBSERVED_WINDOW} h on this journal is ${share} (--holdout ${share} for discover / draft), or a longer journal`) : tr(`; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`, `; even share ${HOLDOUT_MAX} does not give such a window: a longer journal is needed`))
+      : tr('; нужен журнал длиннее', '; a longer journal is needed');
+    return { code: 1, error: tr(`${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, `${part} covers ${windowLen} h, while the model run window is at least ${MIN_OBSERVED_WINDOW} h (the engine observation minimum): no check on such a stretch${hint}`), windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
   }
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const { code, doc } = await opsRunScene(exportSandbox(imp.net, imp.positions), 'backtest.json', { ...a, full: true, warmup, horizon: warmup + windowLen });
-  if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: `прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}` };
+  if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: tr(`прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}`, `the model run is refused: ${(doc.errors ?? []).join(' | ')}`) };
   const report = backtest(imp.net, records, doc.result.reps, { unitSec, windowLen });
   // a journal in minutes without --unit would be read as seconds and quietly pass the "≥ a day" threshold
-  if (parsed.timeMode === 'number' && a.unit === undefined) report.notes.unshift('числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit');
-  if (parsed.unrecognized.length > 0) report.notes.unshift(`в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
+  if (parsed.timeMode === 'number' && a.unit === undefined) report.notes.unshift(tr('числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit', 'numeric timestamps are read as SECONDS; if the journal is in minutes or hours, give --unit'));
+  if (parsed.unrecognized.length > 0) report.notes.unshift(tr(`в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`, `journal rows not parsed: ${parsed.unrecognized.length} of ${parsed.totalRows}`));
   if (guardNote !== undefined) report.notes.unshift(guardNote);
   if (sp !== undefined) {
     const iso = parsed.timeMode === 'iso';
@@ -1387,8 +1389,10 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
     ...(sp !== undefined ? { split: { part: 'holdout', holdout: sp.holdout, cut: cutLabel(sp, sp.iso, sp.originSec), trainCases: sp.trainCases, testCases: sp.testCases, testRecords: sp.test.length, straddling: sp.straddling } } : {}),
   };
   // check summary in words — the first log line and `result.summary` (first field of the report)
+  const heldOut = sp !== undefined || (r.report?.notes.some((n) => startsWithPair(n, NET_SPLIT_NOTE)) ?? false); // split from the network
   const summary = r.report === undefined ? undefined
-    : `модель против прошлого${sp !== undefined || r.report.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети')) /* split from the network */ ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`;
+    : tr(`модель против прошлого${heldOut ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`,
+      `model against the past${heldOut ? ' (held-out part of the journal)' : ''}: ${BACKTEST_VERDICT_EN[r.report.verdict].toUpperCase()}: ${r.report.matched} of ${r.report.total} matched (tolerance ${r.report.tolPct}% or ½ model CI)`);
   // any backtest refusal is about the input (network, journal, window, model run): invalid
   const doc = r.report !== undefined
     ? envelope('ok', opsMeta('backtest', meta), [], r.report.notes.map((n) => warnIssue('E_BACKTEST', n)), { summary, ...r.report })
@@ -1397,8 +1401,8 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   if (c === 3 || r.report === undefined) return c;
   const rep = r.report;
   const f = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : '—');
-  if (sp === undefined && !rep.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети'))) log('ops: ⚠ сверка на ВСЁМ журнале: если схема построена по этому же журналу (ops log / discover), совпадение ничего не доказывает — постройте по ранней части и сверьте с поздней: --holdout у обеих команд');
-  for (const row of rep.rows) log(`ops:   ${row.match ? '✓' : '✗'} ${row.label}: журнал ${f(row.log)} (n=${row.n}), модель ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`);
+  if (sp === undefined && !rep.notes.some((n) => startsWithPair(n, NET_SPLIT_NOTE))) log(tr('ops: ⚠ сверка на ВСЁМ журнале: если схема построена по этому же журналу (ops log / discover), совпадение ничего не доказывает — постройте по ранней части и сверьте с поздней: --holdout у обеих команд', 'ops: ⚠ check on the WHOLE journal: if the scheme was built on this same journal (ops log / discover), a match proves nothing; build on the early part and check against the late one: --holdout for both commands'));
+  for (const row of rep.rows) log(tr(`ops:   ${row.match ? '✓' : '✗'} ${row.label}: журнал ${f(row.log)} (n=${row.n}), модель ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`, `ops:   ${row.match ? '✓' : '✗'} ${row.label}: journal ${f(row.log)} (n=${row.n}), model ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`));
   for (const n of rep.notes) log(`ops:   ⚠ ${n}`);
   return 0;
 }
@@ -1657,7 +1661,7 @@ async function opsCalibrateMain(a: OpsRunArgs, log: (s: string) => void, stdout:
 export function opsLogApply(csv: string, tplText: string, tz: number, unit?: OpsRunArgs['unit'], holdout?: number): { code: 0 | 1; netText?: string; report: string[] } {
   const report: string[] = [];
   let parsed;
-  try { parsed = parseLog(csv, unit !== undefined ? { timeUnit: unit } : {}); } catch (e) { return { code: 1, report: [`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`] }; }
+  try { parsed = parseLog(csv, unit !== undefined ? { timeUnit: unit } : {}); } catch (e) { return { code: 1, report: [tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
   if (parsed.records.length === 0) return { code: 1, report: [`в журнале нет ни одной распознанной строки (не разобрано ${parsed.unrecognized.length}) — схема не тронута`] };
   if (parsed.unrecognized.length > 0) {
     report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows} (первые: ${parsed.unrecognized.slice(0, 3).map((u) => `стр. ${u.line} — ${u.reason}`).join('; ')})`);

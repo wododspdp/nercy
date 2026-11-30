@@ -614,13 +614,13 @@ export function withParam(net: SandboxNet, path: string, value: number): Sandbox
  * loops shrink too: a range sweep moves one number rather than adding a route. A refusal comes with a reason.
  */
 function withShare(net: SandboxNet, path: string, value: number): SandboxNet {
-  if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(`доля ${path}: ${value} — нужно число от 0 до 1`);
+  if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(tr(`доля ${path}: ${value} — нужно число от 0 до 1`, `share ${path}: ${value}, a number from 0 to 1 is needed`));
   const why = shareMoveProblem(net, path);
-  if (why !== null) throw new Error(`доля ${path}: ${why}`);
+  if (why !== null) throw new Error(tr(`доля ${path}: ${why}`, `share ${path}: ${why}`));
   const e = edgeOf(net, path) as { from: string; idx: number };
   const st = net.stations.find((s) => s.id === e.from)!;
   const rest = st.out.reduce((a, x, i) => a + (i === e.idx ? 0 : x.prob), 0);
-  if (value < 1 && !(rest > 0)) throw new Error(`доля ${path}: остальные выходы ${e.from} нулевые — отдать ${1 - value} некому`);
+  if (value < 1 && !(rest > 0)) throw new Error(tr(`доля ${path}: остальные выходы ${e.from} нулевые — отдать ${1 - value} некому`, `share ${path}: the other exits of ${e.from} are zero; nobody to give ${1 - value} to`));
   const k = rest > 0 ? (1 - value) / rest : 0;
   const out = st.out.map((x, i) => (i === e.idx ? { ...x, prob: value } : { ...x, prob: x.prob * k }));
   return { ...net, stations: net.stations.map((s) => (s.id === e.from ? { ...s, out } : s)) };
@@ -652,7 +652,7 @@ export function setMark(net: SandboxNet, path: string, mark: ParamMark | undefin
   if (mark !== undefined) {
     if (!PARAM_TAGS.includes(mark.tag)) throw new Error(`метка «${String(mark.tag)}»: замер, условно, из интервью или не задано`);
     // a share can be marked only on an edge the path names unambiguously (otherwise the mark would land on the wrong edge)
-    if (isShare(path)) { const e = edgeOf(net, path); if ('why' in e) throw new Error(`доля ${path}: ${e.why} — не сохраняю`); }
+    if (isShare(path)) { const e = edgeOf(net, path); if ('why' in e) throw new Error(tr(`доля ${path}: ${e.why} — не сохраняю`, `share ${path}: ${e.why}; not saved`)); }
     if (mark.lo !== undefined && mark.hi !== undefined && mark.lo > mark.hi) throw new Error(`вилка ${path}: мин ${mark.lo} больше макс ${mark.hi}`);
     for (const b of [mark.lo, mark.hi]) if (b !== undefined && !okBound(path, b)) throw new Error(`вилка ${path}: ${b} — нужно число${boundWord(path)}`);
     if (mark.source !== undefined) {
