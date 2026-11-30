@@ -107,6 +107,7 @@ export function opsIntakeInterviews(text: string, file: string): OpsDoc<Evidence
   ];
   const said = r.doc.summary.byLevel.said;
   if (said > 0) warnings.push(warnIssue('E_INTAKE_SAID', tr(`утверждений «со слов» (без случая): ${said} — решение по ним не принимается; уточните случай с датой или ссылку на запись`, `"said only" claims (no case): ${said} — not a basis for a decision; ask for a dated case or a record reference`)));
+  if (r.doc.items.length > 0) warnings.push(warnIssue('W_INTAKE_VERBATIM', tr('evidence.json содержит ответы как есть: имена, телефоны и прочее из ответов не скрываются — перед передачей дальше просмотрите их', 'evidence.json holds the answers as written: names, phone numbers and the like in them are not masked — review them before passing on')));
   Object.assign(meta, { items: r.doc.summary.items, unanswered: r.unanswered, rejectedRows: r.rejected.length });
   if (r.doc.items.length === 0) return envelope('refused', meta, [issue('E_INTAKE_EMPTY', tr('в бланке нет ни одного ответа — доказательств нет', 'the form has no answers — there is no evidence'))], warnings);
   return { ...envelope('ok', meta, [], warnings, { summary: r.doc.summary, people: r.doc.people }), evidenceDoc: r.doc };
@@ -149,7 +150,10 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
   if (r.undated > 0) warnings.push(warnIssue('E_INTAKE_UNDATED', tr(`сообщений без читаемой даты: ${r.undated} — в доле вне рабочих часов не учтены`, `messages without a readable date: ${r.undated} — left out of the off-hours share`)));
   if (r.replyOutside > 0) warnings.push(warnIssue('E_INTAKE_REPLY_OUTSIDE', tr(`ответов на сообщения вне выгрузки: ${r.replyOutside} — не связаны ни с кем`, `replies to messages outside the export: ${r.replyOutside} — not linked to anyone`)));
   if (r.noSender > 0) warnings.push(warnIssue('E_INTAKE_NO_SENDER', tr(`сообщений без отправителя: ${r.noSender} — пропущены`, `messages without a sender: ${r.noSender} — skipped`)));
-  if (p.quotes) warnings.push(warnIssue('E_INTAKE_QUOTES', tr('в выводе короткие цитаты: имена участников заменены кодами, @ники и номера скрыты — перед передачей дальше просмотрите их', 'the output holds short quotes: participant names replaced by codes, @handles and numbers masked — review them before passing on')));
+  if (p.quotes) {
+    warnings.push(warnIssue('E_INTAKE_QUOTES', tr('в выводе короткие цитаты: имена участников (и их падежные формы) заменены кодами, @ники, ссылки, почта и номера скрыты — перед передачей дальше просмотрите их', 'the output holds short quotes: participant names (and their case forms) replaced by codes, @handles, links, e-mails and numbers masked — review them before passing on')));
+    warnings.push(warnIssue('W_INTAKE_THIRD_PARTY', tr('цитаты могут содержать имена третьих лиц (клиентов, тех, кого нет в ролях и среди отправителей) — они не распознаются и не скрываются', 'quotes may hold names of third parties (clients, people who are neither in the roles nor among the senders): they are not recognised and not masked')));
+  }
   Object.assign(meta, { messages: r.doc.people.reduce((s, x) => s + (x.messages ?? 0), 0), participants: r.doc.people.length, items: r.doc.summary.items, service: r.service });
   if (r.doc.items.length === 0) return envelope('refused', meta, [issue('E_INTAKE_EMPTY', tr('в выгрузке нет сообщений с отправителем — доказательств нет', 'the export has no messages with a sender — there is no evidence'))], warnings);
   return { ...envelope('ok', meta, [], warnings, { summary: r.doc.summary, people: r.doc.people }), evidenceDoc: r.doc };

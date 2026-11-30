@@ -287,7 +287,8 @@ export function parseChatExport(text: string): { name: string | null; messages: 
       date: typeof m['date'] === 'string' ? m['date'] : '',
       text: flattenText(m['text']),
       photo: m['photo'] !== undefined && m['photo'] !== null,
-      file: (m['file'] !== undefined && m['file'] !== null) || (media !== '' && media !== 'sticker'),
+      // Telegram Desktop gives a sticker or a GIF a `file` field too; neither is a document
+      file: media !== 'sticker' && media !== 'animation' && ((m['file'] !== undefined && m['file'] !== null) || media !== ''),
       replyTo: m['reply_to_message_id'] === undefined || m['reply_to_message_id'] === null ? null : String(m['reply_to_message_id']),
     });
   }
@@ -367,10 +368,15 @@ export function clockOf(date: string): { hour: number; weekday: number } | null 
   return { hour, weekday: ((d.getUTCDay() + 6) % 7) + 1 };
 }
 
-/** Inside working hours: start ≤ hour < end (a night shift wraps midnight) on a working day. */
+/**
+ * Inside working hours: start ≤ hour < end on a working day. A night shift (start > end) wraps midnight, and the hours
+ * after midnight belong to the day the shift started: Saturday 02:00 is Friday's shift.
+ */
 export function isWorkTime(c: { hour: number; weekday: number }, w: WorkHours): boolean {
-  if (!w.days.includes(c.weekday)) return false;
-  return w.start < w.end ? c.hour >= w.start && c.hour < w.end : c.hour >= w.start || c.hour < w.end;
+  if (w.start < w.end) return w.days.includes(c.weekday) && c.hour >= w.start && c.hour < w.end;
+  if (c.hour >= w.start) return w.days.includes(c.weekday);
+  if (c.hour < w.end) return w.days.includes(c.weekday === 1 ? 7 : c.weekday - 1);
+  return false;
 }
 
 export interface ChatOpts { hours: WorkHours; dict: ChatDict; quotes: boolean; maxRefs: number; hubShare: number }
@@ -378,15 +384,40 @@ export const CHAT_DEFAULTS = { hours: '9-18', days: '1-5', maxRefs: 20, hubShare
 
 export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number }
 
-/** Quote text: whitespace collapsed, names → codes, @handles, phone/card-like digit runs masked, cut to `CHAT_DEFAULTS.quoteLen`. */
+const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * A name word → a pattern that also catches its case forms: a word of ≥ 4 letters matches by its stem (a final vowel,
+ * й or ь dropped) plus up to three letters («Анна» → Анне, Анну, Анной; «Котов» → Котову, Котовым). Shorter words match
+ * exactly. A simple stem match, not a morphology: it errs towards masking more.
+ */
+function nameWordPattern(w: string): string {
+  if ([...w].length < 4 || !/^\p{L}+$/u.test(w)) return escRe(w);
+  const stem = w.replace(/[аеёиоуыэюяйь]$/iu, '');
+  return `${escRe(stem)}\\p{L}{0,3}`;
+}
+const MONEY_BEFORE = /(?:₾|₽|\$|€|£|gel|usd|eur|rub)\s?$/iu;
+const MONEY_AFTER = /^\s?(?:₾|₽|\$|€|£|руб|лари|lari|gel|usd|eur|rub)/iu;
+
+/**
+ * Quote text: whitespace collapsed; e-mails and links (http(s), www., t.me/…) masked whole; names → codes (with their
+ * case forms); @handles masked; a run of ≥ 9 digits (phone, card, account — «555 123 456», «+995 555 12 34 56») masked
+ * unless a currency marker stands right before or after it; cut to `CHAT_DEFAULTS.quoteLen`. Names of people who are
+ * neither in the roles file nor senders (third parties) are NOT recognised.
+ */
 export function maskQuote(text: string, names: ReadonlyArray<[string, string]>): string {
   let t = text.replace(/\s+/g, ' ').trim();
+  t = t.replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, tr('[почта]', '[e-mail]'));
+  t = t.replace(/(?:https?:\/\/|www\.)\S+/giu, tr('[ссылка]', '[link]'));
+  t = t.replace(/(?<![\p{L}\p{N}_.])(?:t\.me|telegram\.me|wa\.me)\/\S+/giu, tr('[ссылка]', '[link]'));
   for (const [from, to] of names) {
-    const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])`, 'giu'), to);
+    const pat = from.trim().split(/\s+/).map(nameWordPattern).join('\\s+');
+    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${pat}(?![\\p{L}\\p{N}_])`, 'giu'), to);
   }
-  // a run of ≥ 9 digits (phone, card, account) is masked; an amount grouped by thousands ("1 500 000") is kept
-  t = t.replace(/@[A-Za-z0-9_]{3,}/g, '@…').replace(/\+?\d[\d ()-]{7,}\d/g, (m) => (/^\d{1,3}( \d{3})+$/.test(m) || (m.match(/\d/g)?.length ?? 0) < 9 ? m : tr('[номер]', '[number]')));
+  t = t.replace(/@[A-Za-z0-9_]{3,}/g, '@…').replace(/\+?\d[\d ()-]{7,}\d/g, (m: string, off: number, s: string) => {
+    if ((m.match(/\d/g)?.length ?? 0) < 9) return m;
+    const money = !m.startsWith('+') && (MONEY_BEFORE.test(s.slice(Math.max(0, off - 5), off)) || MONEY_AFTER.test(s.slice(off + m.length, off + m.length + 6)));
+    return money ? m : tr('[номер]', '[number]');
+  });
   return t.length > CHAT_DEFAULTS.quoteLen ? `${t.slice(0, CHAT_DEFAULTS.quoteLen - 1)}…` : t;
 }
 

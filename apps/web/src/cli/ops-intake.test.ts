@@ -305,3 +305,64 @@ describe('ops intake interview-script', () => {
     expect(env.result.markdown).toContain('What breaks or gets stuck');
   });
 });
+
+describe('ops intake — review fixes (schema, masking, stickers, night shift)', () => {
+  it('intake envelopes (chat, interviews, interview-script, argument error) pass contract/output.schema.json', async () => {
+    const Ajv2020 = (await import('ajv/dist/2020.js')).default;
+    const { fileURLToPath } = await import('node:url');
+    const contract = fileURLToPath(new URL('../../../../contract/output.schema.json', import.meta.url));
+    const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
+    const check = ajv.compile(JSON.parse(readFileSync(contract, 'utf8')) as object);
+    const f = join(dir, 'result.json'); writeFileSync(f, shiftChat());
+    const roles = join(dir, 'roles.json'); writeFileSync(roles, ROLES);
+    const ans = join(dir, 'answers.csv'); writeFileSync(ans, 'role,person_code,question_id,answer,case_date,evidence_ref\ndesk,A1,Q1,x,,\n');
+    for (const argv of [['intake', 'chat', f, '--roles', roles, '--quotes'], ['intake', 'interviews', ans], ['intake', 'interview-script', '--roles', roles], ['intake']]) {
+      const r = await run(argv);
+      const env = JSON.parse(r.out) as object;
+      expect(check(env), `${argv.join(' ')}: ${JSON.stringify(check.errors)}`).toBe(true);
+    }
+  });
+
+  it('--quotes masks Georgian mobiles, t.me / http links, whole e-mails and participant names in any case form', () => {
+    const roles: Array<[string, string]> = [['Анна Ли', 'A1'], ['Анна', 'A1'], ['Борис Котов', 'M1'], ['Борис', 'M1'], ['Котов', 'M1']];
+    const m = (s: string): string => maskQuote(s, roles);
+    expect(m('звони 555 123 456')).not.toMatch(/555/);
+    expect(m('звони +995 555 12 34 56')).not.toMatch(/555/);
+    expect(m('итого 1 500 000 000 ₾ за месяц')).toContain('1 500 000 000');
+    expect(m('итого 15 000 ₽')).toContain('15 000 ₽');
+    expect(m('пиши в t.me/annali')).not.toMatch(/annali/);
+    expect(m('см. https://example.org/a?b=1')).not.toMatch(/example/);
+    expect(m('почта anna.li@mail.ru')).not.toMatch(/anna|mail/);
+    expect(m('передай Анне и Котову, Бориса нет')).toBe('передай A1 и M1, M1 нет');
+  });
+
+  it('--quotes warns that quotes may hold names of third parties; interviews warn that answers are kept as written', () => {
+    const q = opsIntakeChat(shiftChat(), 'result.json', { roles: { text: ROLES, file: 'roles.json' }, quotes: true });
+    expect(q.warnings.map((w) => w.code)).toContain('W_INTAKE_THIRD_PARTY');
+    const noQ = opsIntakeChat(shiftChat(), 'result.json', { roles: { text: ROLES, file: 'roles.json' }, quotes: false });
+    expect(noQ.warnings.map((w) => w.code)).not.toContain('W_INTAKE_THIRD_PARTY');
+    const iv = opsIntakeInterviews('role,person_code,question_id,answer,case_date,evidence_ref\ndesk,A1,Q1,"Звоню Ивану +995 555 12 34 56",,\n', 'a.csv');
+    expect(iv.warnings.map((w) => w.code)).toContain('W_INTAKE_VERBATIM');
+  });
+
+  it('stickers and animations (as Telegram Desktop writes them, with a file field) are not files', () => {
+    const c = chat([
+      msg('Ann', 'user101', '10:00', '', { file: 'stickers/sticker.webp', file_name: 'sticker.webp', file_size: 20480, thumbnail: 'stickers/sticker.webp_thumb.jpg', thumbnail_file_size: 4096, media_type: 'sticker', sticker_emoji: '👍', width: 512, height: 512 }),
+      msg('Ann', 'user101', '10:01', '', { file: '(File not included. Change data exporting settings to download.)', file_size: 30000, media_type: 'sticker', sticker_emoji: '🙂', width: 512, height: 512 }),
+      msg('Ann', 'user101', '10:02', '', { file: 'video_files/gif.mp4', file_name: 'gif.mp4', file_size: 99000, thumbnail: 'video_files/gif.mp4_thumb.jpg', media_type: 'animation', mime_type: 'video/mp4', duration_seconds: 2, width: 320, height: 240 }),
+      msg('Ann', 'user101', '10:03', '', { file: 'files/act.pdf', file_name: 'act.pdf', file_size: 1000, mime_type: 'application/pdf' }),
+    ]);
+    const d = opsIntakeChat(c, 'result.json', { quotes: false }).evidenceDoc!;
+    expect(item(d, 'ch:U1:S_FILES')).toMatchObject({ value: 1, evidenceRef: ['msg:103'] });
+  });
+
+  it('night shift 22-6 on Mon–Fri: hours after midnight belong to the day the shift started', () => {
+    const w = { start: 22, end: 6, days: [1, 2, 3, 4, 5] };
+    const at = (s: string): boolean => isWorkTime(clockOf(s)!, w);
+    expect(at('2026-11-06T23:00:00')).toBe(true); // Friday night
+    expect(at('2026-11-07T02:00:00')).toBe(true); // Saturday 02:00 — the tail of Friday's shift
+    expect(at('2026-11-07T23:00:00')).toBe(false); // Saturday night — no shift
+    expect(at('2026-11-09T02:00:00')).toBe(false); // Monday 02:00 — the tail of Sunday's (non-existent) shift
+    expect(at('2026-11-10T02:00:00')).toBe(true); // Tuesday 02:00 — Monday's shift
+  });
+});

@@ -115,23 +115,27 @@ else does it; how often and how long) and an empty answer form with columns
 `|`), else `case` when `case_date` is a real date (`YYYY-MM-DD` or `DD.MM.YYYY`), else `said`. A `said` claim has
 `decisionGrade: false` and a note: no decision is made on it (warning `E_INTAKE_SAID` with the count). Rows with an
 empty answer count as unanswered; a row without role / person_code / question_id, or with a name instead of a code, is
-skipped (`E_INTAKE_ROW`); an unreadable date is a warning (`E_INTAKE_DATE`) and the claim counts as undated.
+skipped (`E_INTAKE_ROW`); an unreadable date is a warning (`E_INTAKE_DATE`) and the claim counts as undated. The
+answers go into `evidence.json` as written, names and phone numbers included (warning `W_INTAKE_VERBATIM`).
 
 **`chat`**: a Telegram Desktop export of one chat (chat → Export chat history → JSON → `result.json`). Per participant:
 
 | Signal | `value` | Rule |
 |---|---|---|
 | `S_MESSAGES` | messages | every message with a sender (service messages are skipped) |
-| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
-| `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers excluded) |
+| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight, and the hours after midnight belong to the day the shift started) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
+| `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers and animations excluded) |
 | `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges |
 | `S_HUB` | distinct people who reply to them, `share` | at least 2 different people reply to them and those replies are ≥ `--hub-share` (0.4) of all replies |
 | `S_COMMITMENT` / `S_ASSIGNMENT` / `S_MONEY` | matching messages | dictionaries (ru + en): an entry matches at a word start, case-insensitive; an entry without letters (`₽`, `$`) anywhere. `--dict` `{"commitment"?: [...], "assignment"?: [...], "money"?: [...]}` replaces the given lists |
 
 People are codes from `--roles`; participants not in it get `U1`, `U2`, … in order of their first message
 (`E_INTAKE_UNMAPPED`). No names, ids or message text reach the output. `--quotes` adds `quotes[]` (`{ref, text}`, at most
-80 characters) to the commitment / assignment / money signals: participant names are replaced by codes, `@handles` and
-runs of 9+ digits (phones, cards) masked; review them before passing them on.
+80 characters) to the commitment / assignment / money signals: participant names (from `--roles` and the senders, with
+their case forms by a simple stem match) are replaced by codes; `@handles`, e-mails, links (`http(s)://`, `www.`,
+`t.me/…`) and runs of 9+ digits (phones such as `555 123 456`, cards) unless a currency marker stands next to them are
+masked. Names of third parties (clients, people outside the roles and the senders) are not recognised
+(`W_INTAKE_THIRD_PARTY`); review the quotes before passing them on.
 
 **Evidence document** (`--out`; without `--out` it is `result.evidence` of the envelope; the envelope always goes to
 stdout, its `result` has `summary`, `people`, `out`):
