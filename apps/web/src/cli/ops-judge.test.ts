@@ -169,6 +169,24 @@ describe('ops judge: цепочка, отказы, исходы', () => {
     expect(judgeScore([], '2026-12-20')).toMatchObject({ judgments: 0, decided: 0, authors: [], opponents: [] });
   });
 
+  it('score: один автор в разных написаниях (регистр, ё/е, пробелы, невидимые символы) — одна выборка, показано первое написание', async () => {
+    const ZW = String.fromCharCode(0x200b);
+    await add('J1', '0.9', [], { author: 'Дима Ёлкин' });
+    await add('J2', '0.1', [], { author: 'дима  елкин' });
+    await add('J3', '0.8', [], { author: `Дима${ZW} Ёлкин` });
+    await resolve('J1', 'yes'); await resolve('J2', 'no'); await resolve('J3', 'yes');
+    const s = await run(['score', reg, '--today', '2026-12-20']);
+    // (0.01 + 0.01 + 0.04) / 3 = 0.02
+    expect(s.doc.result!['authors']).toEqual([{ author: 'Дима Ёлкин', n: 3, brier: 0.02 }]);
+  });
+
+  it('судья = автор: невидимый символ в имени не делает другого судью', async () => {
+    const ZW = String.fromCharCode(0x200b);
+    const a = await add('J1', '0.8', [], { author: 'Дима', judge: `Ди${ZW}ма` });
+    expect(a.doc.errors[0]!.code).toBe('E_JUDGE_IS_AUTHOR');
+    expect(existsSync(reg)).toBe(false);
+  });
+
   it('anchor: head и sha256 файла, ничего не меняет; --lang en — английский текст, тот же JSON', async () => {
     await add('J1', '0.8');
     const bytes = readFileSync(reg);

@@ -264,11 +264,10 @@ export interface Judgment {
 }
 export interface Resolution { kind: typeof RESOLUTION_KIND; ref: string; outcome: Outcome; basis: string; judge: string; n?: number }
 
-/** the same person: case, surrounding spaces and ё/е do not make a different judge */
-export const samePerson = (a: string, b: string): boolean => {
-  const f = (x: string): string => x.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
-  return f(a) === f(b);
-};
+/** a person's name as compared: invisible format characters (zero-width space / joiner, BOM) dropped, case, ё/е and spaces folded */
+export const personKey = (x: string): string => x.replace(/\p{Cf}/gu, '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+/** the same person: case, surrounding spaces, ё/е and invisible characters do not make a different judge */
+export const samePerson = (a: string, b: string): boolean => personKey(a) === personKey(b);
 export const opponentKey = (o: Pick<Opponent, 'source' | 'name'>): string => (o.name !== undefined ? `${o.source}:${o.name}` : o.source);
 
 export const judgmentsOf = (recs: ReadonlyArray<Record<string, unknown>>): Array<Judgment & { seq: number }> =>
@@ -331,7 +330,8 @@ export function judgeScore(recs: ReadonlyArray<Record<string, unknown>>, today: 
   const js = judgmentsOf(recs);
   const res = new Map<string, Resolution>();
   for (const r of resolutionsOf(recs)) if (!res.has(r.ref)) res.set(r.ref, r);
-  const byAuthor = new Map<string, Array<{ p: number; o: 0 | 1 }>>();
+  // grouped by the same key as the "judge ≠ author" check; shown under the first spelling met
+  const byAuthor = new Map<string, { author: string; xs: Array<{ p: number; o: 0 | 1 }> }>();
   const byOpp = new Map<string, { opp: Array<{ p: number; o: 0 | 1 }>; auth: Array<{ p: number; o: 0 | 1 }> }>();
   let decided = 0; let undecidable = 0; let unresolved = 0;
   const overdue: string[] = [];
@@ -341,7 +341,8 @@ export function judgeScore(recs: ReadonlyArray<Record<string, unknown>>, today: 
     if (r.outcome === 'undecidable') { undecidable++; continue; }
     decided++;
     const o: 0 | 1 = r.outcome === 'yes' ? 1 : 0;
-    const a = byAuthor.get(j.author) ?? []; a.push({ p: j.p, o }); byAuthor.set(j.author, a);
+    const ak = personKey(j.author);
+    const a = byAuthor.get(ak) ?? { author: j.author, xs: [] }; a.xs.push({ p: j.p, o }); byAuthor.set(ak, a);
     for (const op of j.opponents ?? []) {
       const k = opponentKey(op);
       const b = byOpp.get(k) ?? { opp: [], auth: [] };
@@ -350,7 +351,7 @@ export function judgeScore(recs: ReadonlyArray<Record<string, unknown>>, today: 
   }
   return {
     judgments: js.length, decided, undecidable, unresolved, overdue,
-    authors: [...byAuthor.entries()].map(([author, xs]) => ({ author, n: xs.length, brier: brier(xs) })),
+    authors: [...byAuthor.values()].map(({ author, xs }) => ({ author, n: xs.length, brier: brier(xs) })),
     opponents: [...byOpp.entries()].map(([opponent, b]) => {
       const bo = brier(b.opp); const ba = brier(b.auth);
       return { opponent, n: b.opp.length, brier: bo, authorBrier: ba, delta: bo !== null && ba !== null ? r6(bo - ba) : null };
