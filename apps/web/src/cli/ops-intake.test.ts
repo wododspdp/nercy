@@ -419,10 +419,11 @@ describe('ops intake — live-run gaps (01.12): forum topics, tagged posts, rela
     expect(item(d, 'ch:M1:S_TAGGED_POSTS')).toMatchObject({ value: 1, tags: [{ tag: '#чек', n: 1 }] });
     expect(item(d, 'ch:M1:S_MONEY').value).toBe(1); // money is still counted on a tagged post
     expect(item(d, 'ch:M1:S_COMMITMENT')).toMatchObject({ value: 1, evidenceRef: ['msg:103'] });
-    // --tags: only the listed tags make a tagged post; the other hashtag post is an ordinary message again
+    // --tags: only the listed tags make a tagged post; the other hashtag post is still a post-act, so it does not become
+    // a commitment (T2 bug 2: --tags filters S_TAGGED_POSTS only)
     const t = opsIntakeChat(c, 'result.json', { roles: { text: ROLES, file: 'roles.json' }, quotes: false, tags: 'мойка' }).evidenceDoc!;
     expect(item(t, 'ch:A1:S_TAGGED_POSTS')).toMatchObject({ value: 1, tags: [{ tag: '#мойка', n: 1 }], evidenceRef: ['msg:101'] });
-    expect(item(t, 'ch:A1:S_COMMITMENT')).toMatchObject({ value: 1, evidenceRef: ['msg:100'] });
+    expect(t.items.some((i) => i.id === 'ch:A1:S_COMMITMENT')).toBe(false);
     expect(t.params).toMatchObject({ tags: ['#мойка'] });
     // ISO weeks across the year boundary
     expect([isoWeekOf('2026-01-01T10:00:00'), isoWeekOf('2026-12-28T10:00:00'), isoWeekOf('2027-01-01T10:00:00'), isoWeekOf('2025-12-29T10:00:00'), isoWeekOf('x')]).toEqual(['2026-W01', '2026-W53', '2026-W53', '2026-W01', null]);

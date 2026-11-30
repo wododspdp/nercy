@@ -304,6 +304,8 @@ export function hashtagsOf(text: string): string[] {
   for (const m of text.matchAll(/(?<![\p{L}\p{N}_\/#&])#[\p{L}\p{N}_]+/gu)) { const t = m[0].toLowerCase(); if (!out.includes(t)) out.push(t); }
   return out;
 }
+/** A hashtag compared to another: lower case, ё = е («#Приём» = «#прием»). */
+export const foldTag = (t: string): string => t.toLowerCase().replace(/ё/g, 'е');
 export type ChatParseError = { error: 'json' | 'shape' | 'full-export'; detail: string };
 
 /** `text` of a message: a string or an array of strings and `{type, text}` segments. */
@@ -535,6 +537,8 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   let undated = 0; let replyOutside = 0; let replies = 0;
   const textOf = new Map<string, string>();
   const wanted = o.tags ?? null;
+  // --tags: a message tag counts under the listed spelling when the two are equal after folding (case, ё = е)
+  const wantedFold = wanted === null ? null : new Map(wanted.map((t) => [foldTag(t), t] as const));
   const topicStat = new Map<string, { messages: number; people: Set<string> }>();
   const inReplies = new Set<string>();
   for (const m of msgs) {
@@ -546,8 +550,9 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     else if (!isWorkTime(c, o.hours)) a.off.push(m.id);
     if (m.photo) a.photos.push(m.id);
     if (m.file && !m.photo) a.files.push(m.id);
-    // a hashtag post (an act, a report: "#акт машина 12 сдана") — counted on its own, not as a commitment or an assignment
-    const tags = (wanted === null ? m.tags : m.tags.filter((t) => wanted.includes(t))).map((t) => maskQuote(t, nameList));
+    // a hashtag post (an act, a report: "#акт машина 12 сдана") — counted on its own (S_TAGGED_POSTS, filtered by --tags);
+    // ANY hashtag post, listed in --tags or not, is left out of commitments and assignments, so --tags changes nothing else
+    const tags = (wantedFold === null ? m.tags : m.tags.map((t) => wantedFold.get(foldTag(t))).filter((t): t is string => t !== undefined)).map((t) => maskQuote(t, nameList));
     if (tags.length > 0) {
       a.tagged.push(m.id);
       for (const t of new Set(tags)) a.tagN.set(t, (a.tagN.get(t) ?? 0) + 1);
@@ -560,8 +565,9 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
       ts.messages++; ts.people.add(who.code); topicStat.set(m.topic.id, ts);
     }
     if (m.text !== '') {
-      if (tags.length === 0 && isCommit(m.text)) a.commit.push(m.id);
-      if (tags.length === 0 && isAssign(m.text)) a.assign.push(m.id);
+      const postAct = m.tags.length > 0;
+      if (!postAct && isCommit(m.text)) a.commit.push(m.id);
+      if (!postAct && isAssign(m.text)) a.assign.push(m.id);
       if (isMoney(m.text)) a.money.push(m.id);
       if (o.quotes) textOf.set(m.id, m.text);
     }

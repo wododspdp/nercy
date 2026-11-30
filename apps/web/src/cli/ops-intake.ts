@@ -19,7 +19,7 @@ import { emitDoc } from './ops-calibrate-journal.js';
 import { samePath } from './ops-migrate.js';
 import {
   parseRoles, interviewScript, interviewEvidence, parseChatExport, chatEvidence, parseDict, parseHours, parseDays,
-  DEFAULT_DICT, CHAT_DEFAULTS, type EvidenceDoc, type IntakeRole, type ChatDict,
+  DEFAULT_DICT, CHAT_DEFAULTS, foldTag, type EvidenceDoc, type IntakeRole, type ChatDict,
 } from '../logic/intake.js';
 
 export const INTAKE_USAGE = (): string => tr(
@@ -136,7 +136,10 @@ export function opsIntakeChat(text: string, file: string, p: ChatParams): OpsDoc
   if (p.tags !== undefined) {
     const list = p.tags.split(',').map((t) => t.trim().replace(/^#+/, '').toLowerCase());
     if (list.some((t) => !/^[\p{L}\p{N}_]+$/u.test(t))) return argErr(tr(`--tags — хэштеги через запятую (буквы, цифры, _), например акт,мойка; получено «${p.tags}»`, `--tags: hashtags separated by commas (letters, digits, _), e.g. act,wash; got "${p.tags}"`));
-    tags = [...new Set(list.map((t) => `#${t}`))];
+    // one entry per folded spelling (case, ё = е): the first one given is kept
+    const byFold = new Map<string, string>();
+    for (const t of list) if (!byFold.has(foldTag(t))) byFold.set(foldTag(t), `#${t}`);
+    tags = [...byFold.values()];
   }
   let dict: ChatDict = DEFAULT_DICT;
   if (p.dict !== undefined) { const d = parseDict(p.dict); if ('error' in d) return envelope('invalid', meta, [issue('E_INTAKE_DICT', d.error)]); dict = { ...DEFAULT_DICT, ...d.dict }; }
