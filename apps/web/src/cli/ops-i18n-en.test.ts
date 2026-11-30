@@ -8,7 +8,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setLang } from '@ops/core';
+import { setLang, startsWithPair } from '@ops/core';
+import { DEFAULT_ECONOMICS, NO_PRICES_NOTE, trainingPricesNote } from '../logic/economics.js';
 import { opsMain } from './ops-run.js';
 
 const CASES = fileURLToPath(new URL('../../../../docs/cases/', import.meta.url));
@@ -286,4 +287,15 @@ describe('--lang en: ops draft', () => {
     const pkg = (tag: string) => shape(readFileSync(join(dir, tag, 'model-package.json'), 'utf-8'));
     expect(pkg('en')).toEqual(pkg('ru'));
   }, 120_000);
+});
+
+describe('--lang en: texts other code recognises', () => {
+  it('the "no prices set" note is recognised in both languages (onepager hides tutorial money by it)', () => {
+    for (const lang of ['ru', 'en'] as const) {
+      setLang(lang);
+      const note = trainingPricesNote(DEFAULT_ECONOMICS);
+      expect(note !== null && startsWithPair(note, NO_PRICES_NOTE)).toBe(true);
+    }
+    setLang('ru');
+  });
 });

@@ -23,7 +23,8 @@ import { meetingOwner } from './meeting.js';
 import { lostCount, lossMoneyOfRun, lossPricesOf, type EconomicsLossPriceSpec } from './losses.js';
 import { extraParamOf, edgePathOf, PRICE_WORD } from './param-marks.js';
 import type { Robustness } from './robustness.js';
-import type { VoiReport } from './voi.js';
+import { VOI_TOO_CLOSE, type VoiReport } from './voi.js';
+import { startsWithPair } from '@ops/core';
 import type { SingleAssumption } from './single-assumption.js';
 import { namesMatcher, replaceNames, type NameEntry } from './owner-names.js';
 import type { MarkSource } from '../contract/migrate.js';
@@ -770,7 +771,7 @@ export function ownerVoi(v: VoiReport, net: SandboxNet, alias: ReadonlyMap<strin
       assumed: x.rangeBasis === 'default' || x.rangeBasis === 'prior', // the range of an industry prior is not knowledge about this business
       flip: t === null ? null : { side: t.side === 'hi' ? 'больше' : 'меньше', at: p.f !== null ? p.f(t.at) : null, to: nameOf(t.beyond) },
       n: s.n, unit: voiUnitOwner(x.path),
-      nNote: s.n !== null ? null : why.startsWith('нужно больше') || why.startsWith('порог выбора совпал') ? 'too-close' : 'unknown',
+      nNote: s.n !== null ? null : VOI_TOO_CLOSE.some((p) => startsWithPair(why, p)) ? 'too-close' : 'unknown',
     });
   }
   const anySwitch = changing.some((i) => i.switchShare > 0);

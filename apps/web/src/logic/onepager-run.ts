@@ -8,7 +8,8 @@ import type { SandboxRunResult } from '../sandbox-store.js';
 import type { DecisionArtifact } from './decision.js';
 import { paybackText } from './decision.js';
 import { runHeadline } from './run-headline.js';
-import { currencyOf, evaluateEconomics, lossesText, trainingPricesNote, type EconomicsSpec } from './economics.js';
+import { currencyOf, evaluateEconomics, lossesText, trainingPricesNote, NO_PRICES_NOTE, type EconomicsSpec } from './economics.js';
+import { startsWithPair } from '@ops/core';
 import { assumptionsOf } from './assumptions.js';
 import { anonKeep } from './onepager.js';
 import type { OnePagerInput } from './onepager.js';
@@ -34,7 +35,8 @@ export function onePagerFromRun(a: {
   const reps = result?.ctx.reps ?? [];
   // without own prices the report used to print "profit −$11,571" — amounts at the simulator's teaching prices
   // are not shown to a customer at all (the caveat stays in the assumptions)
-  const noPrices = trainingPricesNote(a.economics)?.startsWith('Цены не заданы') === true;
+  const note = trainingPricesNote(a.economics);
+  const noPrices = note !== null && startsWithPair(note, NO_PRICES_NOTE);
   const ev = reps.length > 0 ? evaluateEconomics(net, reps, a.economics, a.run.warmup) : null;
   const e = noPrices ? null : ev;
   // losses — the same line as on the money screen; with the network's own prices they are shown even without money-screen prices

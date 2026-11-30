@@ -22,7 +22,9 @@
  * Everything is deterministic in the seed (engine CRN + mulberry32 for the draws). No LLM computes anything here.
  */
 import { tCritical95 } from '@ops/analytic';
-import { tr } from '@ops/core';
+import { tr, trp, type TextPair } from '@ops/core';
+/** starts of the sample-size refusals «the options are too close» (owner-page recognises them in both languages) */
+export const VOI_TOO_CLOSE: readonly TextPair[] = [['порог выбора совпал', 'the choice threshold equals'], ['нужно больше', 'more than']];
 import { validateSandbox, type SandboxNet } from './sandbox.js';
 import { deadCvProblem, paramValue, rangeProblem, withParam, type ParamTag } from './param-marks.js';
 import { originOf, CV_MIN_N } from './origin.js';
@@ -331,9 +333,9 @@ const tagWord = (net: SandboxNet, path: string): string => {
  */
 export function sampleSizeFor(net: SandboxNet, path: string, value: number, delta: number, at?: number): VoiSampleSize {
   const refuse = (unit: string, why: string, conditions: string[] = []): VoiSampleSize => ({ n: null, unit, conditions, refused: why });
-  if (!(delta > 0) || !Number.isFinite(delta)) return refuse('—', tr('порог выбора совпал с текущим числом: варианты равноценны здесь — замером развилку не снять', 'the choice threshold equals the current number: the options are equal here; a measurement will not settle the choice'));
+  if (!(delta > 0) || !Number.isFinite(delta)) return refuse('—', `${trp(VOI_TOO_CLOSE[0]!)}${tr(' с текущим числом: варианты равноценны здесь — замером развилку не снять', ' the current number: the options are equal here; a measurement will not settle the choice')}`);
   const cap = (n: number, unit: string, formula: string, conditions: string[]): VoiSampleSize => (n > VOI_N_MAX
-    ? refuse(unit, tr(`нужно больше ${VOI_N_MAX} наблюдений (${n}): число у самой границы выбора, варианты почти равноценны — замером развилку не снять, решайте по другим основаниям`, `more than ${VOI_N_MAX} observations are needed (${n}): the number is right at the choice boundary, the options are almost equal; a measurement will not settle it, decide on other grounds`), conditions)
+    ? refuse(unit, `${trp(VOI_TOO_CLOSE[1]!)}${tr(` ${VOI_N_MAX} наблюдений (${n}): число у самой границы выбора, варианты почти равноценны — замером развилку не снять, решайте по другим основаниям`, ` ${VOI_N_MAX} observations are needed (${n}): the number is right at the choice boundary, the options are almost equal; a measurement will not settle it, decide on other grounds`)}`, conditions)
     : { n, unit, formula, conditions });
   // mean of a time: step, own class, route
   const mean = /^(.+)\.serviceMean$/.exec(path) ?? /^(.+)\.meanTime$/.exec(path);
