@@ -117,6 +117,7 @@ export const OPS_USAGE =
   + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n'
   + '       ops twin <net.json> <журнал.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--recal-out <новая.json>] [--forecasts f.jsonl] [--state f]   (U3-П8: живой двойник — журнал окнами против модели, дрейф CUSUM, перекалибровка с diff)\n'
   + '       ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--max n] [--md задание.md] [--form бланк.csv|json] [--out f]  |  ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк> [--net-out f] [--date ГГГГ-ММ-ДД]   (U3-П6: вопросы для поля исполнителю — без модели и чисел; ответы обратно в модель с источником и интервалом)\n'
+  + '       ops intake interview-script --roles <роли.json|csv> [--md f.md] [--form бланк.csv]  |  ops intake interviews <ответы.csv> [--out evidence.json]  |  ops intake chat <result.json> [--roles <роли>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict f.json] [--quotes] [--max-refs n] [--hub-share p]   (сбор доказательств неформальных функций: интервью и рабочий чат Telegram → evidence.json; без LLM)\n'
   + '       ops start <каталог> [--title «…»] [--json]   (рабочая папка основателя: nercy.json, model.json — заготовка, sources.md, journal.md, data/, out/; существующую не перезаписывает)\n'
   + '       ops next <model.json | рабочая-папка> [--json] [--log <журнал.csv>] [--voi] [--exception класс] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]   (где мы: полнота 0–100 по частям, что торчит, чего не хватает, что пока нельзя утверждать, 1–3 следующих задания; docs/agent/next.md)\n'
   + '       ops sweep … = ops run … --sweep;  ops check-history … = ops backtest …\n'
@@ -997,6 +998,8 @@ async function opsMainBody(
   // the founder's picture in the browser — local read-only server over the workspace (ops-view.ts)
   if (argv[0] === 'view') return (await import('./ops-view.js')).opsViewMain(argv, log, stdout);
   // founder's-agent loop: create a workspace / the "where are we" report (docs/agent/INTERFACE.md)
+  // evidence of informal functions from interviews and Telegram chats (ops-intake.ts, logic/intake.ts)
+  if (argv[0] === 'intake') return (await import('./ops-intake.js')).opsIntakeMain(argv, log, stdout);
   if (argv[0] === 'start') return (await import('./ops-start.js')).opsStartMain(argv, log, stdout);
   if (argv[0] === 'next') return (await import('./ops-next.js')).opsNextMain(argv, log, stdout);
   if (argv[0] === 'sweep') argv = ['run', ...argv.slice(1).filter((x) => x !== '--sweep'), '--sweep'];
