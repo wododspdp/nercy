@@ -1,6 +1,6 @@
 # Asobi card
 
-*Template. One card per candidate. Steps 3 and 4 of [the Nercy Method](../README.md). Copy into the founder's workspace (`journal.md` or a file next to it), never into this repository. Write "no data" where nothing is known.*
+*Template. One card per candidate. Its functions also go to the [task card](task-card.md) of the change. Steps 3 and 4 of [the Nercy Method](../README.md). Copy into the founder's workspace (`journal.md` or a file next to it), never into this repository. Write "no data" where nothing is known.*
 
 The carrier knows this card exists and may read it ([people.md](../people.md)). Planned: the same fields in the package schema, checked for completeness by `ops`; not implemented.
 
@@ -18,20 +18,22 @@ The carrier knows this card exists and may read it ([people.md](../people.md)). 
 - Point in the process: <step id from model.json, and the moment>
 - Kuse behind it: <e.g. shame, presence, saturation; catalog no. if known>
 
-### Where the candidate came from (step 3a)
-- Source: deviation in log / absence / channel past the system / rule that failed / different people in one role / case interview / circular question / work-to-instruction question / agent understudy
+### Where the candidate came from (steps 3a–3c)
+- Source: role interview <I-...> / work chat <message date, no names> / document / deviation in log / absence / channel past the system / rule that failed / different people in one role / circular question / work-to-instruction question / agent understudy / premortem reason <#> / outgoing check <O-...>
 - The case, with a date: <"last Tuesday ...">
 
-### Understood from the inside (step 3b)
+### Understood from the inside (step 3d)
 - Case: does not know / knows but judges wrongly / we misread the gain / we do not see the hidden
 - What makes sense from the carrier's side: <one or two sentences>
 
-### Functions
-List every function it performs. A mod gives back one.
-1. <function>
-2. <function>
+### Functions (step 3d)
+List every function it performs. A mod gives back one. Confirmation and weight: [terms.md](../terms.md#function). A function at "from words" gets no decision.
 
-### Confirmation (step 3c)
+| Id | Role or carrier | Step | What it does | Confirmation (trace / case / from words), with the pointer or case | Weight (high / medium / low / unknown), confirmed by |
+|---|---|---|---|---|---|
+| F1 | | | | | |
+
+### Confirmation of the effect (step 3d)
 - Strength: strong / medium / weak
 - Evidence: <data shift, the comparable period, and how reliable the presence data is; or the model variant, its result with interval, and the sensitivity check (which assumption was varied, over what range, did the verdict hold); or "from words">
 - Opening test done: yes / no. Result: <benefit stayed with the other person → knowledge, recorded in the system; or not>
@@ -64,6 +66,7 @@ Result: asobi / habit (3: no effect observed) / untested candidate (3: not measu
 - If mod: kind (rule / restriction / script / agent / physical), performer, what stops when it is switched off
 - Owner: <role>
 - Outcome by which it is checked: <metric and source>
+- Breakage signal: <what shows that it broke, where, who sees it, by when; without someone watching>
 
 ### Forecast (step 5)
 - Forecast record id: <F-001> (see forecast-record.md)
