@@ -35,6 +35,13 @@ not zero; say "recommend" only when the output says so.
 - Relative paths resolve against the server's working directory, or `NERCY_MCP_CWD` when set. Desktop clients start
   servers in an arbitrary directory, so pass absolute paths there.
 
+## Language
+
+The human-readable text inside the envelopes (`result.text`, `errors[].text`, `warnings[].text`, hints) follows the
+CLI language: set `NERCY_LANG=en` (or `ru`, the current default) in the server's environment, e.g.
+`"env": { "NERCY_LANG": "en" }` in a desktop client's config. The CLI it spawns inherits it. Codes, field names and
+numbers do not depend on the language. Not every command is translated yet (see the main README, Status & roadmap).
+
 ## Setup
 
 Clone and install once (Node ≥ 20, pnpm):
