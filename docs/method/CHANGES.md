@@ -2,6 +2,13 @@
 
 *Part of [the Nercy Method](README.md).* Each change to the steps or the terms names the case that forced it. A change with no case is marked "editorial, no case". Rule: [validation.md](validation.md#change-log-rule).
 
+## Sources — 30 Nov 2026
+
+**Editorial, no case.** No step or term changed.
+
+- Citations checked against primary sources: the substitution myth is credited to Dekker & Woods (2002); Merton is cited by the 1968 edition, ch. III; Alter's definition of a workaround is stated and the method's narrower use is marked; details added for Gneiting & Raftery, Alter, Bainbridge and Hollnagel.
+- Positioning: "On whose shoulders" extended with Organ (OCB), Hopp & Spearman (variability buffering), Feigh & Pritchett, coactive design, IAEA knowledge loss risk management, Hyrum's law, Bansal et al. (2019), Ma et al. (2024) and IMPRINT.
+
 ## v3 — 28 Nov 2026
 
 **Forced by a retrospective pilot on a real process (private).** One coder, after the fact; it is not evidence for the method (see [validation.md](validation.md#testing-the-method-itself)). The business is not named.
