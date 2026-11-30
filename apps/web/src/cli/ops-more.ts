@@ -32,7 +32,8 @@ import { assumptionsOf, markablePaths, unreadNumber, unreadPaths, type Assumptio
 import { originOf } from '../logic/origin.js';
 import { COMPARE_MIN_EFFECT_PCT, materialVerdict } from '../logic/materiality.js';
 import type { MaterialVerdict } from '../logic/scenarios.js';
-import { TAG_LABEL, type ParamTag } from '../logic/param-marks.js';
+import { tagLabel, type ParamTag } from '../logic/param-marks.js';
+import { tr } from '@ops/core';
 import { paramValue } from '../logic/param-marks.js';
 import { tagOf } from '../logic/origin.js';
 import { unmigrate, PACKAGE_KIND, type ModelPackage } from '../contract/migrate.js';
@@ -885,20 +886,21 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
     const core = isCore(net, p);
     const measured = o.tag === 'measured';
     return {
-      path: p, value: o.value, tag: o.tag ?? null, tagLabel: o.tag === undefined ? 'без метки' : TAG_LABEL[o.tag],
+      path: p, value: o.value, tag: o.tag ?? null, tagLabel: o.tag === undefined ? tr('без метки', 'no mark') : tagLabel(o.tag),
       confidence: o.confidence, fromLog: o.journal !== undefined, core, ok: !core || measured,
-      ...(o.staleNote !== undefined ? { note: o.staleNote } : unreadNumber(net, p) ? { note: 'при профиле прихода λ — масштаб профиля' } : {}),
+      ...(o.staleNote !== undefined ? { note: o.staleNote } : unreadNumber(net, p) ? { note: tr('при профиле прихода λ — масштаб профиля', 'with an arrival profile λ is the profile scale') } : {}),
     };
   });
   const personName = (id: string): string => (net.resources ?? []).find((r) => r.id === id)?.label?.trim() || id;
   const why = (x: ReadinessParam): string => {
-    const what = x.path === 'source.lambda' ? 'поток на входе'
-      : /^class\..+\.lambda$/.test(x.path) ? `поток класса «${x.path.slice('class.'.length, -'.lambda'.length)}» (профиль по часам)`
-      : x.path.endsWith('.meanTime') ? `время в пути «${((id) => net.transits?.find((t) => t.id === id)?.label?.trim() || id)(x.path.slice(0, -'.meanTime'.length))}»`
-      : x.path.startsWith('class.') ? `своё время класса «${x.path.slice('class.'.length, -'.serviceMean'.length)}»`
-        : x.path.startsWith('person.') ? `присутствие в смене «${personName(x.path.slice('person.'.length, -'.presence'.length))}»`
-        : `время шага «${x.path.slice(0, -'.serviceMean'.length)}»`;
-    return `${what}: ${x.tagLabel}${x.note !== undefined ? ` (${x.note})` : ''} — нужен замер или журнал`;
+    const q = (s: string): string => tr(`«${s}»`, `"${s}"`);
+    const what = x.path === 'source.lambda' ? tr('поток на входе', 'entry flow')
+      : /^class\..+\.lambda$/.test(x.path) ? tr(`поток класса ${q(x.path.slice('class.'.length, -'.lambda'.length))} (профиль по часам)`, `flow of class ${q(x.path.slice('class.'.length, -'.lambda'.length))} (hourly profile)`)
+      : x.path.endsWith('.meanTime') ? tr('время в пути ', 'travel time ') + q(((id) => net.transits?.find((t) => t.id === id)?.label?.trim() || id)(x.path.slice(0, -'.meanTime'.length)))
+      : x.path.startsWith('class.') ? tr('своё время класса ', 'own time of class ') + q(x.path.slice('class.'.length, -'.serviceMean'.length))
+        : x.path.startsWith('person.') ? tr('присутствие в смене ', 'presence on shift of ') + q(personName(x.path.slice('person.'.length, -'.presence'.length)))
+        : tr('время шага ', 'time of step ') + q(x.path.slice(0, -'.serviceMean'.length));
+    return `${what}: ${x.tagLabel}${x.note !== undefined ? ` (${x.note})` : ''}${tr(' — нужен замер или журнал', '; a measurement or a journal is needed')}`;
   };
   const missing = params.filter((x) => !x.ok).map((x) => ({ path: x.path, why: why(x) }));
   const counts = { measured: 0, interview: 0, assumed: 0, gap: 0, none: 0 };
@@ -908,7 +910,7 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
   // Road travel time and class flow by profile are marked numbers and belong to the core of the rule
   const unchecked = [
     // shift hours of pool people — the schedule has no mark; the run names "nobody on shift", the rule does not
-    ...(net.resources ?? []).filter((r) => r.staffing !== undefined).map((r) => ({ path: `/model/resources/${r.id}/staffing`, why: `смены «${personName(r.id)}» (часы по неделе) — метки у расписания нет, правило его не проверяет` })),
+    ...(net.resources ?? []).filter((r) => r.staffing !== undefined).map((r) => ({ path: `/model/resources/${r.id}/staffing`, why: tr(`смены «${personName(r.id)}» (часы по неделе) — метки у расписания нет, правило его не проверяет`, `shifts of "${personName(r.id)}" (hours over the week): the schedule has no mark, the rule does not check it`) })),
   ];
   const res: ReadinessResult = {
     confident: missing.length === 0,
@@ -925,9 +927,9 @@ export function opsReadiness(text: string, file: string): OpsDoc<ReadinessResult
   const unread = unreadPaths(net).map((u) => ({ path: u.path, value: paramValue(net, u.path), why: u.why, tag: tagOf(net, u.path) ?? null }));
   if (unread.length > 0) res.unread = unread;
   const warnings: OpsIssue[] = [
-    ...missing.map((m): OpsIssue => ({ code: 'R001_NOT_CONFIDENT', level: 'warn', path: `/parameters/${m.path}`, paramId: m.path, text: m.why, hint: 'замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод' })),
-    ...unchecked.map((u): OpsIssue => ({ code: 'R002_NOT_CHECKED', level: 'warn', path: u.path, text: u.why, hint: 'сверьте это число с замером вручную' })),
-    ...unread.filter((u) => u.tag !== null).map((u): OpsIssue => ({ code: 'R003_UNREAD_MARKED', level: 'warn', path: `/parameters/${u.path}`, paramId: u.path, text: `число «${u.path}» помечено, но ${u.why}`, hint: 'метка у мёртвого числа ни на что не влияет — снимите её или поменяйте модель так, чтобы число действовало' })),
+    ...missing.map((m): OpsIssue => ({ code: 'R001_NOT_CONFIDENT', level: 'warn', path: `/parameters/${m.path}`, paramId: m.path, text: m.why, hint: tr('замерьте или загрузите журнал (ops log); до тех пор ответ — оценка, а не вывод', 'measure it or load a journal (ops log); until then the answer is an estimate, not a conclusion') })),
+    ...unchecked.map((u): OpsIssue => ({ code: 'R002_NOT_CHECKED', level: 'warn', path: u.path, text: u.why, hint: tr('сверьте это число с замером вручную', 'check this number against a measurement by hand') })),
+    ...unread.filter((u) => u.tag !== null).map((u): OpsIssue => ({ code: 'R003_UNREAD_MARKED', level: 'warn', path: `/parameters/${u.path}`, paramId: u.path, text: tr(`число «${u.path}» помечено, но ${u.why}`, `number "${u.path}" is marked, but ${u.why}`), hint: tr('метка у мёртвого числа ни на что не влияет — снимите её или поменяйте модель так, чтобы число действовало', 'a mark on a dead number affects nothing: remove it, or change the model so the number takes effect') })),
   ];
   return envelope('ok', meta, [], warnings, res);
 }

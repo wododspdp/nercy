@@ -83,6 +83,14 @@
             "ops priors apply",
             "ops twin",
             "ops ask",
+            "ops judge",
+            "ops judge add",
+            "ops judge resolve",
+            "ops judge verify",
+            "ops judge score",
+            "ops judge anchor",
+            "ops control", "ops control pack", "ops control seal", "ops control score", "ops control verdict",
+            "ops intake", "ops intake interview-script", "ops intake interviews", "ops intake chat",
             "ops"
           ]
         },

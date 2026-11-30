@@ -103,7 +103,7 @@ REQUIRED:
 - NTS-6-20. **Calibration.** `nominal` = mean `pred.level` of scored records; `coverage = hitRate`; `below` / `above` = facts under / over the interval. Verdict: `too-few` if n is under the published minimum (reference: 10); `consistent` if `nominal` lies inside `hitCi`; `narrow` if coverage is below nominal (the model is over-confident; `above > below` suggests it under-forecasts); `wide` if coverage is above nominal (hits obtained by caution); `none` if n = 0.
 - NTS-6-21. **Bias.** Mean of (observed − forecast) with a 95 % t-interval, and the mean absolute error.
 - NTS-6-22. **Skill against a naive baseline.** Calibration alone can be met by an honest but useless wide interval. The producer MUST also compare itself with what the reader would have said without the model. Reference method: the *interval score* of a central interval of level 1 − α,
-  `IS = (hi − lo) + (2/α)·max(0, lo − x) + (2/α)·max(0, x − hi)` (lower is better; Gneiting & Raftery, 2007),
+  `IS = (hi − lo) + (2/α)·max(0, lo − x) + (2/α)·max(0, x − hi)` (lower is better; Gneiting & Raftery, 2007, *JASA* 102(477), §6.2, eq. 43; a proper score),
   for the model's `pred` and for a naive "same as before" interval (the metric's historical value before the window, with the sampling noise of a window of the expected size), averaged over the scored windows where a baseline exists. Verdict `better` / `worse`; `not-checked` when fewer than the published minimum of windows have a baseline. `not-checked` is not `better`.
 
 OPTIONAL:

@@ -2,6 +2,24 @@
 
 *Part of [the Nercy Method](README.md).* Each change to the steps or the terms names the case that forced it. A change with no case is marked "editorial, no case". Rule: [validation.md](validation.md#change-log-rule).
 
+## v4 — 30 Nov 2026
+
+**Forced by blind control runs on two private processes** (a rental business and a delivery business; not named). Runs without access to the interviews were compared with an answer key built from them. They show what the steps see and miss; they are not evidence that the method predicts (see [validation.md](validation.md#3-blind-control-runs)).
+
+1. **Informal functions live in heads and chats.** 25 of the 43 functions in the answer key were known only from interviews; no run found them in the documents. Added: collection as an explicit part of step 3 (3a): a short interview per role touched, with a [role interview](templates/role-interview.md) template of eight questions asked for the last concrete case; reading an export of the work chat; documents as the declared work. Consent and minimisation rules for the chat. → README step 3a, [people.md](people.md#the-work-chat-and-the-role-interviews).
+2. **The switched-off container.** Every run saw a webhook receiver as an incoming flow; no run asked what it wrote out by itself (a field in the deals of the CRM, read by others). Added: the mandatory **outgoing check** (3c) for everything switched off, changed or handed over (a service, a container, a person, a bot): what it writes, sends or changes, where, which field, who reads it, who notices if it stops. Added: a declared function still needs a decision when its performer is switched off. Template: [outgoing check](templates/outgoing-check.md). → README step 3c, [terms.md](terms.md#outgoing-check), [decisions.md](decisions.md).
+3. **A three-minute premortem named mechanisms about as well as the method.** Added: the premortem as the first, wide pass (3b); the method is the second phase: each reason is checked for traces and broken into functions (role, step, what it does, confirmation); a reason with no case and no trace is marked "from words" and gets no decision. Added to the validation protocol: the premortem as a baseline. → README step 3b, [terms.md](terms.md#premortem), [validation.md](validation.md#3-blind-control-runs).
+4. **Functions get a confirmation level and a weight.** Confirmation: trace / case / from words. Weight: high / medium / low / unknown, written with what confirms it (an open criticism: the method did not say how much the outcome depends on a function). → README step 3d, [terms.md](terms.md#function), [templates/asobi-card.md](templates/asobi-card.md).
+5. **Forecasts and decisions made checkable by someone else.** Event forecasts carry an event, a date, a probability and a judge who is not the author, and are recorded before anything is decided. Every decision carries a breakage signal. → README steps 4–5, [templates/forecast-record.md](templates/forecast-record.md), [decisions.md](decisions.md).
+6. **The answer to a change question has a fixed form**: the [task card](templates/task-card.md) in seven points (materials, functions, confirmation, what stops, what does not break, decision and breakage signal, what is missing). → README "The order of an analysis".
+
+## Sources — 30 Nov 2026
+
+**Editorial, no case.** No step or term changed.
+
+- Citations checked against primary sources: the substitution myth is credited to Dekker & Woods (2002); Merton is cited by the 1968 edition, ch. III; Alter's definition of a workaround is stated and the method's narrower use is marked; details added for Gneiting & Raftery, Alter, Bainbridge and Hollnagel.
+- Positioning: "On whose shoulders" extended with Organ (OCB), Hopp & Spearman (variability buffering), Feigh & Pritchett, coactive design, IAEA knowledge loss risk management, Hyrum's law, Bansal et al. (2019), Ma et al. (2024) and IMPRINT.
+
 ## v3 — 28 Nov 2026
 
 **Forced by a retrospective pilot on a real process (private).** One coder, after the fact; it is not evidence for the method (see [validation.md](validation.md#testing-the-method-itself)). The business is not named.

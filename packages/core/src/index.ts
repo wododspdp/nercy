@@ -11,3 +11,4 @@ export * from './resources.js';
 export * from './assets.js';
 export * from './builders.js';
 export * from './version.js';
+export * from './i18n.js';

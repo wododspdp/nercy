@@ -6,10 +6,10 @@
  * Heterogeneity of the work time is checked by job type, worker and hour of day (`heterogeneity.ts`).
  */
 import type { LogRecord } from './import-log.js';
-import { fitShapes, qqTable, empiricalPoints, SHAPE_LABEL, type ShapeFit, type ShapeReport } from './fit-dist.js';
-import { serviceSplits, splitLine, fmtP, type SplitTest } from './heterogeneity.js';
+import { fitShapes, qqTable, empiricalPoints, SHAPE_LABEL, shapeLabel, shapeWord, tailWord, type ShapeFit, type ShapeReport } from './fit-dist.js';
+import { byWord, serviceSplits, splitLine, fmtP, type SplitTest } from './heterogeneity.js';
 import type { WeekClock } from './log-profile.js';
-import { quantilePointsMoments } from '@ops/core';
+import { quantilePointsMoments, tr } from '@ops/core';
 import { performerSpeeds, performersLine, type StepPerformers } from './performer-speeds.js';
 
 export interface StepFitRow {
@@ -71,12 +71,12 @@ export function stepFits(records: readonly LogRecord[], unitSec: number, clock?:
 
 /** Console line for a step. */
 export function fitLine(r: StepFitRow): string {
-  if (r.best === undefined) return `форма работы «${r.step}»: не подобрана — ${r.refused ?? ''}`;
+  if (r.best === undefined) return tr(`форма работы «${r.step}»: не подобрана — ${r.refused ?? ''}`, `work shape "${r.step}": not fitted: ${r.refused ?? ''}`);
   const p = Object.entries(r.best.params).map(([k, v]) => `${k}=${+v.toPrecision(3)}`).join(', ');
-  const alt = (r.candidates ?? []).slice(1).map((c) => `${c.label} ΔAIC ${Number.isFinite(c.aic - r.best!.aic) ? (c.aic - r.best!.aic).toFixed(1) : '—'}`).join('; ');
-  const het = (r.splits ?? []).filter((s) => s.heterogeneous === true).map((s) => `${s.by} (p ${fmtP(s.p!)})`);
-  return `форма работы «${r.step}» (n=${r.n}): ${r.best.label} (${p}), KS ${r.best.ks.toFixed(3)}${r.best.fits ? '' : ' — ОТВЕРГАЕТСЯ'}; хвост ${r.tail!.verdict}${alt !== '' ? `; другие: ${alt}` : ''}`
-    + (het.length > 0 ? `; ⚠ НЕОДНОРОДНО: ${het.join(', ')}` : '');
+  const alt = (r.candidates ?? []).slice(1).map((c) => `${shapeWord(c.label)} ΔAIC ${Number.isFinite(c.aic - r.best!.aic) ? (c.aic - r.best!.aic).toFixed(1) : '—'}`).join('; ');
+  const het = (r.splits ?? []).filter((s) => s.heterogeneous === true).map((s) => `${byWord(s.by)} (p ${fmtP(s.p!)})`);
+  return tr(`форма работы «${r.step}» (n=${r.n}): ${r.best.label} (${p}), KS ${r.best.ks.toFixed(3)}${r.best.fits ? '' : ' — ОТВЕРГАЕТСЯ'}; хвост ${r.tail!.verdict}${alt !== '' ? `; другие: ${alt}` : ''}`, `work shape "${r.step}" (n=${r.n}): ${shapeWord(r.best.label)} (${p}), KS ${r.best.ks.toFixed(3)}${r.best.fits ? '' : ', REJECTED'}; tail ${tailWord(r.tail!.verdict)}${alt !== '' ? `; others: ${alt}` : ''}`)
+    + (het.length > 0 ? tr(`; ⚠ НЕОДНОРОДНО: ${het.join(', ')}`, `; ⚠ NOT HOMOGENEOUS: ${het.join(', ')}`) : '');
 }
 
 /** The shape line + warning lines for heterogeneous splits (for the report, where ⚠ marks a warning). */
@@ -120,11 +120,11 @@ export function fitsSvg(fits: Map<string, { xs: number[]; rep: ShapeReport }>, t
     parts.push(
       `<g>`,
       `<rect x="${ox + pad.l}" y="${oy + pad.t}" width="${pw}" height="${ph}" fill="#ffffff" stroke="#d0d5dd"/>`,
-      `<text x="${ox + pad.l}" y="${oy + 20}" font-size="13" fill="#1d2939">${esc(step)}: ${esc(SHAPE_LABEL[rep.best.kind])}, n=${rep.n}, хвост ${esc(rep.tail.verdict)}</text>`,
+      `<text x="${ox + pad.l}" y="${oy + 20}" font-size="13" fill="#1d2939">${esc(step)}: ${esc(shapeLabel(rep.best.kind))}, n=${rep.n}, ${tr('хвост', 'tail')} ${esc(tailWord(rep.tail.verdict))}</text>`,
       `<polyline fill="none" stroke="#344054" stroke-width="1.5" points="${emp.join(' ')}"/>`,
       `<polyline fill="none" stroke="#d92d20" stroke-width="1.5" stroke-dasharray="5 3" points="${fit.join(' ')}"/>`,
       `<text x="${ox + pad.l}" y="${oy + H - 12}" font-size="11" fill="#667085">0</text>`,
-      `<text x="${ox + W - pad.r}" y="${oy + H - 12}" font-size="11" fill="#667085" text-anchor="end">${num(xmax)} ч</text>`,
+      `<text x="${ox + W - pad.r}" y="${oy + H - 12}" font-size="11" fill="#667085" text-anchor="end">${num(xmax)} ${tr('ч', 'h')}</text>`,
       `<text x="${ox + pad.l - 6}" y="${oy + pad.t + 4}" font-size="11" fill="#667085" text-anchor="end">1</text>`,
       `<text x="${ox + pad.l - 6}" y="${oy + pad.t + ph}" font-size="11" fill="#667085" text-anchor="end">0</text>`,
       `</g>`,
@@ -136,7 +136,7 @@ export function fitsSvg(fits: Map<string, { xs: number[]; rep: ShapeReport }>, t
     `<rect width="${w}" height="${h}" fill="#f9fafb"/>`,
     `<text x="12" y="20" font-size="14" fill="#1d2939">${esc(title)}</text>`,
     ...parts,
-    `<text x="12" y="${h - 8}" font-size="11" fill="#667085">сплошная — журнал (эмпирическая функция распределения); пунктир — выбранная форма</text>`,
+    `<text x="12" y="${h - 8}" font-size="11" fill="#667085">${tr('сплошная — журнал (эмпирическая функция распределения); пунктир — выбранная форма', 'solid: the journal (empirical distribution function); dashed: the chosen shape')}</text>`,
     `</svg>`,
   ].join('\n') + '\n';
 }

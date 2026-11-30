@@ -20,7 +20,7 @@ import {
   type NetworkCfg, type NodeCfg, type RateProfile, type Dist, type StationCfg, validateDispatch,
   type TimeWindows, validateTimeRoutes, validateTags,
   appointmentProblem, validateShiftDist, type AppointmentCfg, type ShiftDist,
-  timeDistProblem, quantilePointsProblem, quantilePointsMoments,
+  timeDistProblem, quantilePointsProblem, quantilePointsMoments, getLang,
 } from '@ops/core';
 
 /** Series points per run: ~100 buckets stay readable both on a chart and in a table. */
@@ -449,6 +449,9 @@ export const MEAN_CV_SHAPES: readonly DistShape[] = ['lognormal', 'gamma', 'weib
 export const SHAPE_WORD: Readonly<Record<DistShape, string>> = {
   lognormal: 'логнормаль', gamma: 'гамма', weibull: 'Вейбулл', quantiles: 'по квантилям журнала',
 };
+const SHAPE_WORD_EN: Readonly<Record<DistShape, string>> = { lognormal: 'lognormal', gamma: 'gamma', weibull: 'Weibull', quantiles: 'by journal quantiles' };
+/** SHAPE_WORD in the CLI language (`--lang`) */
+export const distShapeWord = (s: DistShape): string => (getLang() === 'en' ? SHAPE_WORD_EN : SHAPE_WORD)[s];
 /**
  * A distribution by mean and cv in the chosen shape; without a shape it is lognormal (bit-for-bit the previous behaviour).
  * 'quantiles' with points is an empirical shape scaled by `mean`; without points (a broken file) validation rejects

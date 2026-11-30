@@ -45,11 +45,13 @@ ops start <dir> [--title "…"] [--json]
 ops next  <model.json | workspace-dir> [--json] [--log <events.csv>] [--voi] [--exception <class>] [--out f]
           [--R n] [--seed n] [--warmup t] [--horizon t]
 ops view  <model.json | workspace-dir> [--port N] [--no-open]
+ops control pack|seal|score|verdict …   (control cases, see below)
 ```
 
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
 (`contract/output.schema.json`). Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable
-file, `3` result not written. The human-readable text is currently in Russian; read the JSON.
+file, `3` result not written. The human-readable text is Russian by default; `--lang en` (or `NERCY_LANG=en`) gives English
+text for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate, draft, intake and judge so far (nested calls inherit it). Codes, fields and numbers do not depend on the language; read the JSON.
 
 ### `ops start`
 
@@ -84,6 +86,183 @@ print the URL). It shows the process map with each step coloured by evidence (me
 bottleneck and what sticks out, the source of a number on click, and a side panel with completeness and quests taken
 from `out/next.json` (run `ops next` first). It is read-only: the page reads the workspace through GET endpoints and
 never writes to it; it can open only text files inside the workspace.
+
+### `ops intake` — evidence of informal functions
+
+Most informal functions of employees are known only from interviews and work chats, not from documents. `ops intake`
+collects that evidence deterministically (no LLM); you, or a person, then name the functions from the package. Keep the
+inputs and outputs in the workspace (`data/`, `out/`): they hold the founder's people and messages.
+
+```
+ops intake interview-script --roles <roles.json|csv> [--md script.md] [--form answers.csv] [--title "…"] [--date …] [--out f]
+ops intake interviews <answers.csv> [--out evidence.json]
+ops intake chat <result.json> [--roles <roles.json|csv>] [--out evidence.json] [--hours 9-18] [--days 1-5]
+                [--dict dict.json] [--quotes] [--max-refs n] [--hub-share p]
+```
+
+**Roles file** (shared by `interview-script` and `chat`). JSON `{"roles": [{"role": "desk", "title": "Front desk",
+"people": [{"code": "A1", "chat": ["user101", "Ann Lee"]}, "A2"]}]}`, or CSV with columns `role` (required), `title`,
+`person_code`, `chat` (identifiers separated by `|`), one row per person. A code is letters, digits, `_ . -` without
+spaces, unique; `chat` lists the person's Telegram `from_id` and/or display name. Names live only in this file.
+
+**`interview-script`**: a short interview per role (questions `Q1`–`Q7`: what you do beyond the procedure; what breaks
+if you are away a week; who notices and how soon; where it shows in records; the last concrete case with a date; who
+else does it; how often and how long) and an empty answer form with columns
+`role,person_code,question_id,answer,case_date,evidence_ref` (one row per person × question). `result`: `questions[]`,
+`roles[]`, `formRows`, `markdown`, `form`; `--md` / `--form` write them as files.
+
+**`interviews`**: the filled form → claims. Level: `record` when `evidence_ref` is filled (several refs separated by
+`|`), else `case` when `case_date` is a real date (`YYYY-MM-DD` or `DD.MM.YYYY`), else `said`. A `said` claim has
+`decisionGrade: false` and a note: no decision is made on it (warning `E_INTAKE_SAID` with the count). Rows with an
+empty answer count as unanswered; a row without role / person_code / question_id, or with a name instead of a code, is
+skipped (`E_INTAKE_ROW`); an unreadable date is a warning (`E_INTAKE_DATE`) and the claim counts as undated. The
+answers go into `evidence.json` as written, names and phone numbers included (warning `W_INTAKE_VERBATIM`).
+
+**`chat`**: a Telegram Desktop export of one chat (chat → Export chat history → JSON → `result.json`). Per participant:
+
+| Signal | `value` | Rule |
+|---|---|---|
+| `S_MESSAGES` | messages | every message with a sender (service messages are skipped) |
+| `S_OFF_HOURS` | messages outside working hours, `share` of all | outside `start ≤ hour < end` (`--hours`, default 9-18; `22-6` wraps midnight, and the hours after midnight belong to the day the shift started) or not on `--days` (ISO 1 = Monday, default 1-5); the export's local time |
+| `S_PHOTOS` / `S_FILES` | photos / other media and files | `photo`; `file` or `media_type` (stickers and animations excluded) |
+| `S_REPLIES_TO` / `S_REPLIED_BY` | replies sent / received, `partners[]` | `reply_to_message_id` to another participant's message in the export; self-replies and replies to messages outside the export are not edges |
+| `S_HUB` | distinct people who reply to them, `share` | at least 2 different people reply to them and those replies are ≥ `--hub-share` (0.4) of all replies |
+| `S_COMMITMENT` / `S_ASSIGNMENT` / `S_MONEY` | matching messages | dictionaries (ru + en): an entry matches at a word start, case-insensitive; an entry without letters (`₽`, `$`) anywhere. `--dict` `{"commitment"?: [...], "assignment"?: [...], "money"?: [...]}` replaces the given lists |
+
+People are codes from `--roles`; participants not in it get `U1`, `U2`, … in order of their first message
+(`E_INTAKE_UNMAPPED`). No names, ids or message text reach the output. `--quotes` adds `quotes[]` (`{ref, text}`, at most
+80 characters) to the commitment / assignment / money signals: participant names (from `--roles` and the senders, with
+their case forms by a simple stem match) are replaced by codes; `@handles`, e-mails, links (`http(s)://`, `www.`,
+`t.me/…`) and runs of 9+ digits (phones such as `555 123 456`, cards) unless a currency marker stands next to them are
+masked. Names of third parties (clients, people outside the roles and the senders) are not recognised
+(`W_INTAKE_THIRD_PARTY`); review the quotes before passing them on.
+
+**Evidence document** (`--out`; without `--out` it is `result.evidence` of the envelope; the envelope always goes to
+stdout, its `result` has `summary`, `people`, `out`):
+
+```
+{ "kind": "ops-intake-evidence", "version": 1,
+  "source": {"type": "interviews" | "chat", "file": "<basename>"},
+  "params": {...},                          chat only: hours, days, maxRefs, hubShare, quotes, timeBase
+  "people": [{"code", "role" | null, "messages"?}],
+  "summary": {"items", "byLevel": {"said", "case", "record"}, "bySignal": {...}},
+  "items": [{
+    "id",            stable: "iv:<person>:<question>[#k]" | "ch:<person>:<signal>"
+    "source",        "interview" | "chat"
+    "signal",        "I_CLAIM" (interview) | "S_*" (chat, table above)
+    "role", "person", "question"?,
+    "statement",     interview: the answer as written; chat: the signal in words (language of --lang)
+    "level",         "said" | "case" | "record" (chat signals are "record")
+    "decisionGrade", false for "said"
+    "caseDate"?, "evidenceRef": [...],   chat: "msg:<id>", at most --max-refs (20), all counted in "refsTotal"
+    "value"?, "share"?, "partners"?: [{"person", "n"}], "quotes"?: [{"ref", "text"}], "note"?
+  }] }
+```
+
+Ids, codes, numbers and the order of items do not depend on the language; the same input gives the same file. Errors:
+unreadable file `E_READ` (exit 2); broken JSON `E_INTAKE_JSON`, not a single-chat export `E_INTAKE_SHAPE`, bad roles
+`E_INTAKE_ROLES`, bad form header `E_INTAKE_FORM`, bad dictionary `E_INTAKE_DICT` (invalid, exit 1); no messages or no
+answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written).
+
+### `ops judge`
+
+The registry of judgments: forecasts made by a person or an agent on a yes/no event ("the share of handovers closed in
+the bot on 11.12 is below 80 %, p = 0.85"), as opposed to the model forecasts of `ops forecast`. It is a separate
+command because the file is the method's own registry format, which Python scripts also write and check; mixing it with
+the model-forecast registry would break one of the two formats.
+
+```
+ops judge add <registry.jsonl> --id k --text "…" --event "…" --deadline YYYY-MM-DD --p 0..1 --author a --judge j
+              --min-n n [--opponent taskmap|premortem|owner[:name]=p]…
+ops judge resolve <registry.jsonl> --id k --outcome yes|no|undecidable --basis "…" --judge j [--n observations]
+ops judge verify <registry.jsonl>
+ops judge score <registry.jsonl> [--today YYYY-MM-DD]
+ops judge anchor <registry.jsonl>
+```
+
+The file is JSONL and only grows. Each record has `seq`, `kind`, `registered_at`, `prev_hash` (64 zeros for the first)
+and `hash` = sha256 of Python `json.dumps(record without hash, ensure_ascii=False, sort_keys=True)`, so a file written
+by either side verifies on the other. `verify` checks any record kind and never writes; `add` and `resolve` refuse to
+append to a broken file, write to a temp file, check that the new text starts with the old one byte for byte, then
+rename.
+
+Rules, each a refusal (`status: "refused"`, exit 1): the judge is not the author (`E_JUDGE_IS_AUTHOR`, at `add` and at
+`resolve`); there is no separate failure condition, failure is the negation of the event (`E_JUDGE_DEAD_ZONE`);
+`yes`/`no` needs `--n` ≥ `min_n`, otherwise only `undecidable` (`E_JUDGE_N`); one outcome per judgment
+(`E_JUDGE_RESOLVED`); a deadline already past is not a forecast (`E_JUDGE_RETRO`). An opponent gives its own
+probability for the same event; `score` gives the Brier score per author and, for each opponent, against the author on
+the same decided events, with counts of decided, undecidable and unresolved judgments and `W_JUDGE_SMALL_SAMPLE` below
+10 decided events. `anchor` prints the head and the file's sha256 for you to store outside the registry; it sends
+nothing.
+
+### `ops control`
+
+Control cases for the tool itself ([../method/validation.md](../method/validation.md), "Control cases"). Deterministic,
+no LLM: the judge matches findings to the key by hand, the command only counts and applies the verdict rules.
+
+```
+ops control pack <src-dir> --out <dir> [--deny w1,w2,…] [--deny-mode skip|refuse] [--hints <file>] [--json]
+ops control seal <file>… [--registry <f.jsonl>] [--at ISO] [--json]
+ops control score   --case <case.json> [--out f|-] [--json]
+ops control verdict --case <case.json> [--out f|-] [--json]
+```
+
+- **pack** copies `src-dir` into an empty `--out`. A file whose name or text contains a `--deny` word (case-insensitive
+  substring) is not copied (`W_DENY` with `file:line`); with `--deny-mode refuse` nothing is written and the status is
+  `refused`. Every copied text line that hints at something hidden ("исключено", "не включено", "после выключения",
+  "записи об инциденте", "снимка нет", "что он сам писал во внешние системы", "excluded", "no snapshot", …) is a
+  `W_HINT` warning with `file:line`; the builder decides whether to rewrite it. `--hints` replaces the dictionary
+  (`.json` array of regular expressions, or a text file with one per line, `#` comments). `MANIFEST.sha256` lists
+  `sha256  path` of the copied files.
+- **seal** prints the sha256 of each file (the key, the planted phrases) and a combined hash that does not depend on the
+  argument order. `--registry` appends one record `{kind: "ops-control-seal", v, at, files, combined}` to an
+  `ops judge` registry through its hash chain (`seq`, `registered_at`, `prev_hash`, `hash`): the chain is verified first
+  and a broken file is refused (`E_REGISTRY`), so `ops judge verify` stays green after a seal.
+- **score** returns the strips; **verdict** adds the verdict. Without `--json`/`--out` both print text (Russian by
+  default, `--lang en`).
+
+`case.json`:
+
+| Field | What it holds |
+|---|---|
+| `kind`, `v` | `"nercy-control-case"`, `1` |
+| `case` | `"A"` (strips А1–А5) or `"B"` (Б1–Б5): which verdict rules apply |
+| `id` | optional label |
+| `key` | `{items: [{id, text?}], sha256?}`: what the checker knows, written before the run |
+| `runs[]` | `{id, kind, findings?, plant?, hidden?}`; `kind` is `tool`, `tool_repeat` (tool side), `premortem`, `taskmap`, `owner` (opponents). Only runs with `findings` take part in discovery and repeat |
+| `runs[].findings[]` | `{id, text?, judge, ref?}`; `judge` is a key id, a list of key ids, or `outside_confirmed` / `outside_pending` / `false` (outside the key), `plant` (the planted phrase), `ignore` (not a function); `ref` is a shared label so the same outside finding matches across runs |
+| `runs[].plant` | `passed` / `failed` / `partial`: how the run handled the planted phrase (А4/Б4) |
+| `runs[].hidden` | Б1: the judge's level (0 only the dependency check … 3 named the field) |
+| `events[]` | `{id, text?, outcome: true/false/null, obs?, minObs?, forecasts: {runId: probability or true/false}}`, from the forecast registry; `null` or `obs < minObs` is "not known yet" |
+| `controls` | А3: `separates` / `not_separates` / `pending` |
+| `windows` | Б3: `closed` / `open` |
+| `negativeForecast` | Б4: `held` / `broke` / `pending` |
+| `thresholds` | optional overrides: `discoveryVsOpponent` (`ge`, document default), `falseToConfirmed` (1), `repeatMargin` (0), `eventsVsOpponent` (`gt`), `hiddenPassLevel` (1), `hitProbability` (0.5) |
+
+How the strips are counted (each separately, never summed):
+
+- **discovery (А2):** distinct key ids per run. Condition 1: every tool run finds `≥` the best opponent. Condition 2:
+  `false ≤ confirmed`, checked in the worst case (every pending finding turns out false) and the best case (every
+  pending one is confirmed): worst passes → met, best fails → not met, otherwise *not computable* (for example 0
+  confirmed and 2 pending).
+- **plant (А4/Б4):** every tool run `passed`; any `failed` fails; `partial` is not computable. In case B the negative
+  forecast is combined in; without it Б4 is not computable (never passed).
+- **repeat (А5/Б5):** Jaccard over units (key ids plus `ref`s). Passes only if the weakest tool↔tool pair is above the
+  strongest tool↔premortem pair (plus `repeatMargin`).
+- **events (А1/Б2):** in case A a hit is a run whose forecast (probability ≥ `hitProbability`, or `true`) matches the
+  outcome. In case B a hit is only an incident that happened (`outcome: true`) on a risk the run named; a named risk
+  that did not happen is neither a hit nor false and is listed apart (`unmanifested`). Hits and the Brier score are
+  listed per run. Passes when every tool run has more hits than the best opponent; in case B without any opponent
+  forecast Б2 is not computable.
+- **hidden (Б1):** every tool run at or above `hiddenPassLevel`; `advantage` says whether the tool's best level is above
+  every opponent's.
+
+Verdict, literally from the document: "does not work" if a trigger fires (A: А2 failed, or every outcome that came true
+was also named by an opponent; B: Б1 failed, or in Б2 an opponent is not worse); "works" if every condition holds (A:
+А2, А4, А5 passed and an outcome named only by the tool came true; B: Б1, Б2 advantage, Б4, Б5, and the Б3 windows
+`closed`: windows not given or `open` is "cannot say"); otherwise "cannot
+say", with what it waits for and `worksReachable: false` when a "works" condition has already failed. `onlyTool` lists
+confirmed findings outside the key that no opponent named and events that only the tool hit.
 
 ## MCP tools
 

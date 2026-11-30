@@ -20,7 +20,7 @@
 import { leverCard, objectiveWords, type LeverCard } from '../logic/lever-card.js';
 import { renameSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, type AppointmentMetrics } from '@ops/core';
+import { ENGINE_VERSION, hashNetwork, latenessAcrossReps, getLang, setLang, startsWithPair, takeLang, tr, trp, type TextPair, type AppointmentMetrics } from '@ops/core';
 import { useSandboxStore, SANDBOX_DEFAULTS, MIN_OBSERVED_WINDOW, setRepExecutorFactory, type SandboxRunResult } from '../sandbox-store.js';
 import { syncExecutor, type RepExecutor } from '../logic/rep-pool.js';
 import { cliRepExecutor } from '../logic/replicate-hook.js';
@@ -38,7 +38,9 @@ import { applyLeversMarked, optimize, staffingChanges, type OptimizeCtx, type Op
 import { backtest, type BacktestReport } from '../logic/backtest.js';
 import { discoverNet } from '../logic/discover.js';
 import { splitLogByTime, holdoutProblem, cutLabel, HOLDOUT_DEFAULT, HOLDOUT_MIN, HOLDOUT_MAX, type LogSplit } from '../logic/holdout.js';
-import { splitMark, guardSplit } from '../logic/log-split.js';
+import { splitMark, guardSplit, NET_SPLIT_NOTE } from '../logic/log-split.js';
+/** backtest verdict codes (stored, Russian) in English words for the text */
+const BACKTEST_VERDICT_EN: Record<string, string> = { 'похоже': 'similar', 'частично': 'partial', 'не похоже': 'not similar', 'нечего сверять': 'nothing to check' };
 import { stepFits, fitLines, fitsSvg, type StepFitRow } from '../logic/step-fits.js';
 import { arrivalTests, arrivalLine, type ArrivalTest } from '../logic/heterogeneity.js';
 import type { RunResult } from '@ops/core';
@@ -96,6 +98,7 @@ export const OPS_USAGE =
   + '       ops inventory <запасы.json> [--out f] [--seed n] [--R n]   (П7: (s,S)/(R,Q), contract/inventory.schema.json)\n'
   + '       ops project <проекты.json> [--out f] [--seed n] [--R n]   (П7: CPM/PERT/Монте-Карло, contract/project.schema.json)\n'
   + '       вывод всех команд — единый конверт {status, code, meta, errors[], warnings[], result?} (contract/output.schema.json);\n'
+  + '       --lang ru|en (или NERCY_LANG) — язык человекочитаемого текста у любой команды; коды, поля JSON и числа не меняются\n'
   + '       --legacy и --envelope убраны (Б-263): формат всегда конверт; --out - — в stdout у всех команд\n'
   + '       ops calibrate-journal <journal.jsonl|события.csv> --model <net.json> [--map вид=шаг[,…]] [--tz ч] [--with-restored] [--events-out f.csv] [--out f] [--net-out <net.json>] [--write]   (Б-495/У-2: журнал бота «Смена» или общий журнал событий)\n'
   + '       ops agent-fit <модель.json> [--metric leadMean|leadP95] [--config пороги.json] [--exception класс] [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U4-A: каждому шагу — «сначала оформить процесс» / «хватит правила-скрипта» / «кандидат на агента» / «агент не окупится» с причинами и выигрышем всего процесса; перепроизводство у согласующего; пороги — contract/agent-fit.json)\n'
@@ -103,6 +106,8 @@ export const OPS_USAGE =
   + '       ops money <net.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--out f]   (U3-П4: обход — во что обходится и во что обойдётся запрет; ABC классов по выручке/марже/нагрузке; цикл денег)\n'
   + '       ops forecast record <net.json> --metric <wait|response>><порог><m|h|d>@<шаги|approval>|senior-response-30m --horizon-days n --forecasts <f.jsonl> [--step id] [--at ISO]  |  ops forecast check <f.jsonl> <journal.jsonl|события.csv> [--id k]\n'
   + '         forecast — реестр прогнозов (U2-П4): запись с хэшем цепочки, без --at — окно с момента записи, повтор окна — отказ; check → попадание в 80 % интервал, track record, критерий ≥ 10 и ≥ 70 %\n'
+  + '       ops judge add <реестр.jsonl> --id k --text «…» --event «…» --deadline ГГГГ-ММ-ДД --p 0..1 --author имя --judge имя --min-n n [--opponent taskmap|premortem|owner[:имя]=p]  |  ops judge resolve <реестр.jsonl> --id k --outcome yes|no|undecidable --basis «…» --judge имя [--n k]  |  ops judge verify|score|anchor <реестр.jsonl> [--today ГГГГ-ММ-ДД]\n'
+  + '         judge — реестр суждений (прогнозы человека/агента «да/нет к сроку, p»): цепочка sha256 как у Python-реестра метода, только дозапись; судья ≠ автор; провал = отрицание события (ничьей зоны нет); score — Брайер автора и оппонентов на одних событиях; anchor — head и sha256 файла для внешнего якоря\n'
   + '       ops priors build <карточка.json>… [--store f] [--aggregate]  |  ops priors status [--store f] [--industry id]  |  ops priors apply <net.json> --out f (--industry id | --card карточка.json) [--store f] [--allow-synthetic]\n'
   + '         priors — отраслевые приоры (этап 12): вилка неизмеренного числа из ≥ 3 РЕАЛЬНЫХ кейсов отрасли (синтетика не засчитывается); замер/журнал перекрывает приор; хранилище — вне репозитория\n'
   + '       ops funnel <funnel.json> [--out f] [--seed n] [--R n] [--warmup t] [--horizon t] [--no-sim]   (П7: B2B-воронка)\n'
@@ -114,8 +119,11 @@ export const OPS_USAGE =
   + '       ops risks <модель.json> [--R n] [--seed n] [--warmup t] [--horizon t] [--samples k] [--default-rel r] [--cv-factor f] [--no-chaos] [--no-events] [--out f]   (U3-П3: риски узла лучш/сред/худш движком, цена хаоса по узлам, вклад поломок/неявок/пиков)\n'
   + '       ops twin <net.json> <журнал.csv|journal.jsonl> [--window-days 7] [--alpha 0.05] [--since ISO] [--recal-out <новая.json>] [--forecasts f.jsonl] [--state f]   (U3-П8: живой двойник — журнал окнами против модели, дрейф CUSUM, перекалибровка с diff)\n'
   + '       ops field-questions <net.json> [вариант.json…] [--voi <конверт readiness --voi>] [--max n] [--md задание.md] [--form бланк.csv|json] [--out f]  |  ops field-answers <net.json> --questions <конверт field-questions> --answers <бланк> [--net-out f] [--date ГГГГ-ММ-ДД]   (U3-П6: вопросы для поля исполнителю — без модели и чисел; ответы обратно в модель с источником и интервалом)\n'
+  + '       ops intake interview-script --roles <роли.json|csv> [--md f.md] [--form бланк.csv]  |  ops intake interviews <ответы.csv> [--out evidence.json]  |  ops intake chat <result.json> [--roles <роли>] [--out evidence.json] [--hours 9-18] [--days 1-5] [--dict f.json] [--quotes] [--max-refs n] [--hub-share p]   (сбор доказательств неформальных функций: интервью и рабочий чат Telegram → evidence.json; без LLM)\n'
   + '       ops start <каталог> [--title «…»] [--json]   (рабочая папка основателя: nercy.json, model.json — заготовка, sources.md, journal.md, data/, out/; существующую не перезаписывает)\n'
   + '       ops next <model.json | рабочая-папка> [--json] [--log <журнал.csv>] [--voi] [--exception класс] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]   (где мы: полнота 0–100 по частям, что торчит, чего не хватает, что пока нельзя утверждать, 1–3 следующих задания; docs/agent/next.md)\n'
+  + '       ops control pack <каталог> --out <пакет> [--deny слово,…] [--deny-mode skip|refuse] [--hints <словарь>] [--json]  |  ops control seal <файл>… [--registry <f.jsonl>] [--at ISO] [--json]\n'
+  + '       ops control score --case <case.json> [--out f|-] [--json]  |  ops control verdict --case <case.json> [--out f|-] [--json]   (контрольные кейсы: слепой пакет с проверкой намёков и MANIFEST.sha256, печать хэшей, счёт полосок и вердикт «работает / не работает / нельзя сказать» по правилам документа; без LLM)\n'
   + '       ops sweep … = ops run … --sweep;  ops check-history … = ops backtest …\n'
   + '       ops --help | ops --version\n'
   + 'коды выхода: 0 — готово, 1 — вход отклонён (ошибки модели/линтера), 2 — аргументы, 3 — не записан результат';
@@ -793,9 +801,10 @@ export function putOut(out: string, text: string, stdout: (s: string) => void): 
 
 /** The output path is usable: not a directory, the parent directory exists. null — usable. */
 export function outPathError(out: string): string | null {
-  try { if (statSync(out).isDirectory()) return `--out указывает на каталог: ${out}`; } catch { /* no file — fine */ }
-  try { if (!statSync(dirname(resolve(out))).isDirectory()) return `--out: нет каталога ${dirname(resolve(out))}`; } catch {
-    return `--out: нет каталога ${dirname(resolve(out))}`;
+  try { if (statSync(out).isDirectory()) return tr(`--out указывает на каталог: ${out}`, `--out points to a directory: ${out}`); } catch { /* no file — fine */ }
+  const noDir = (): string => tr(`--out: нет каталога ${dirname(resolve(out))}`, `--out: no directory ${dirname(resolve(out))}`);
+  try { if (!statSync(dirname(resolve(out))).isDirectory()) return noDir(); } catch {
+    return noDir();
   }
   return null;
 }
@@ -803,7 +812,7 @@ export function outPathError(out: string): string | null {
 /** "unreadable" — the envelope has the file name and the OS code, no absolute path (as in the agent commands) */
 export function readIssue(file: string, e: unknown): OpsIssue {
   const why = (e as { code?: unknown }).code;
-  return issue('E_READ', `файл «${basename(file)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`);
+  return issue('E_READ', tr(`файл «${basename(file)}» не читается${typeof why === 'string' ? ` (${why})` : ''}`, `file "${basename(file)}" is not readable${typeof why === 'string' ? ` (${why})` : ''}`));
 }
 
 /**
@@ -902,13 +911,36 @@ async function opsValidateMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   return code;
 }
 
-/** Entry point: argv without `node` and the script name. Returns the exit code. */
+/**
+ * Entry point: argv without `node` and the script name. Returns the exit code.
+ * `--lang ru|en` (or `NERCY_LANG`) sets the language of the human text for the duration of the call (`@ops/core` i18n).
+ */
 export async function opsMain(
   argv: readonly string[],
   log: (s: string) => void = (s) => process.stderr.write(s + '\n'),
   stdout: (s: string) => void = (s) => process.stdout.write(s),
   /** threads of the replication pool without the flag and `OPS_WORKERS` (CLI entry — auto; tests — 1) */
   mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean } = {},
+): Promise<number> {
+  if (mainOpts.pooled === true) return opsMainBody(argv, log, stdout, mainOpts);
+  // a nested call (ops draft / ops view run other commands through opsMain) inherits the caller's language unless its
+  // argv says otherwise; only the outermost call reads NERCY_LANG
+  const l = takeLang(argv, langDepth > 0 ? getLang() : process.env['NERCY_LANG']);
+  if ('error' in l) { log(`ops: ${l.error}`); return 2; }
+  const prev = getLang();
+  setLang(l.lang);
+  langDepth++;
+  try { return await opsMainBody(l.argv, log, stdout, mainOpts); } finally { langDepth--; setLang(prev); }
+}
+
+/** how many opsMain calls are in progress: > 0 means the current call is nested and inherits the language */
+let langDepth = 0;
+
+async function opsMainBody(
+  argv: readonly string[],
+  log: (s: string) => void,
+  stdout: (s: string) => void,
+  mainOpts: { defaultWorkers?: number | 'auto'; pooled?: boolean },
 ): Promise<number> {
   // --workers n|auto / OPS_WORKERS — replication pool for the whole call; the numbers do not depend on the thread count
   if (mainOpts.pooled !== true) {
@@ -919,10 +951,10 @@ export async function opsMain(
     if (wk.n > 1) {
       const { useSimPool } = await import('./sim-pool.js');
       // threads start on the first job (`--help`, validate — no pool); logged when started
-      const pool = await useSimPool(wk.n, { onStart: (n, engine) => log(`ops: повторы — ${n} потоков (--workers ${wk.spec}, движок ${engine === 'bundle' ? 'собран' : 'tsx'}; числа те же, что подряд)`) });
+      const pool = await useSimPool(wk.n, { onStart: (n, engine) => log(tr(`ops: повторы — ${n} потоков (--workers ${wk.spec}, движок ${engine === 'bundle' ? 'собран' : 'tsx'}; числа те же, что подряд)`, `ops: replications on ${n} threads (--workers ${wk.spec}, engine ${engine === 'bundle' ? 'bundled' : 'tsx'}; the numbers are the same as sequential)`)) });
       try { return await opsMain(argv, log, stdout, { pooled: true }); } finally {
         // a thread crashed (memory) — its replications were finished here, the numbers are the same; say why it was slower
-        if (pool !== null && pool.fallbacks > 0) log(`ops: ${pool.fallbacks} повтор(ов) досчитано в главном потоке — поток пула упал (нехватка памяти?); числа те же`);
+        if (pool !== null && pool.fallbacks > 0) log(tr(`ops: ${pool.fallbacks} повтор(ов) досчитано в главном потоке — поток пула упал (нехватка памяти?); числа те же`, `ops: ${pool.fallbacks} replication(s) finished in the main thread; a pool thread crashed (out of memory?); the numbers are the same`));
         await useSimPool(1);
       }
     }
@@ -940,6 +972,8 @@ export async function opsMain(
   // shift-bot journal → step times; forward forecast checked against the journal — own argument parsing
   if (argv[0] === 'calibrate-journal') return (await import('./ops-calibrate-journal.js')).opsCalibrateJournalMain(argv, log, stdout);
   if (argv[0] === 'forecast') return (await import('./ops-forecast.js')).opsForecastMain(argv, log, stdout);
+  // judgments (person/agent forecasts on yes/no events) — Python-compatible chain, own argument parsing (ops-judge.ts)
+  if (argv[0] === 'judge') return (await import('./ops-judge.js')).opsJudgeMain(argv, log, stdout);
   // raw client export → generic event journal — own argument parsing
   if (argv[0] === 'import') return (await import('./ops-import.js')).opsImportMain(argv, log, stdout);
   if (argv[0] === 'draft') return (await import('./ops-draft.js')).opsDraftMain(argv, log, stdout); // raw file → draft in one command
@@ -970,8 +1004,12 @@ export async function opsMain(
   // the founder's picture in the browser — local read-only server over the workspace (ops-view.ts)
   if (argv[0] === 'view') return (await import('./ops-view.js')).opsViewMain(argv, log, stdout);
   // founder's-agent loop: create a workspace / the "where are we" report (docs/agent/INTERFACE.md)
+  // evidence of informal functions from interviews and Telegram chats (ops-intake.ts, logic/intake.ts)
+  if (argv[0] === 'intake') return (await import('./ops-intake.js')).opsIntakeMain(argv, log, stdout);
   if (argv[0] === 'start') return (await import('./ops-start.js')).opsStartMain(argv, log, stdout);
   if (argv[0] === 'next') return (await import('./ops-next.js')).opsNextMain(argv, log, stdout);
+  // control cases: blind package, seals, strip scoring and verdict (ops-control.ts, control-score.ts)
+  if (argv[0] === 'control') return (await import('./ops-control.js')).opsControlMain(argv, log, stdout);
   if (argv[0] === 'sweep') argv = ['run', ...argv.slice(1).filter((x) => x !== '--sweep'), '--sweep'];
   else if (argv[0] === 'check-history') argv = ['backtest', ...argv.slice(1)];
   // inventory and project modules — own argument parsing and input (not a network), same envelope
@@ -1102,10 +1140,27 @@ export interface FitsDoc { meta: Record<string, unknown>; steps: StepFitRow[]; /
 
 /* ── hold-out sample — report lines ─────────────────────────────────── */
 
+/**
+ * Prefixes of the discover report lines that `ops draft` sorts into "from data" and "assumptions" (the envelope
+ * carries the report as text lines only). Producer and reader use these pairs, so the sorting works in both languages.
+ */
+export const DISCOVER_LINE = {
+  train: ['числа — по', 'numbers are from'],
+  journal: ['журнал', 'journal'],
+  step: ['шаг «', 'step "'],
+  edge: ['связь ', 'edge '],
+  change: ['✓ ', '✓ '],
+  assumption: ['допущение: ', 'assumption: '],
+} as const satisfies Record<string, TextPair>;
+/** a discover report line that states what came from the data (the draft report's "from data") */
+export const isDiscoverDataLine = (l: string): boolean => (['train', 'journal', 'step', 'edge', 'change'] as const).some((k) => startsWithPair(l, DISCOVER_LINE[k]));
+
 /** What was taken for the model numbers (log / discover). */
 export function trainLine(sp: LogSplit, iso: boolean, originSec: number): string {
-  return `числа — по ОБУЧАЮЩЕЙ части журнала: ${sp.trainCases} заявок, поступивших до ${cutLabel(sp, iso, originSec)}; `
-    + `последние ${(sp.holdout * 100).toFixed(0)}% окна (${sp.testCases} заявок) отложены для ops backtest --holdout ${sp.holdout}`;
+  return tr(`числа — по ОБУЧАЮЩЕЙ части журнала: ${sp.trainCases} заявок, поступивших до ${cutLabel(sp, iso, originSec)}; `
+    + `последние ${(sp.holdout * 100).toFixed(0)}% окна (${sp.testCases} заявок) отложены для ops backtest --holdout ${sp.holdout}`,
+    `numbers are from the TRAINING part of the journal: ${sp.trainCases} items that arrived before ${cutLabel(sp, iso, originSec)}; `
+    + `the last ${(sp.holdout * 100).toFixed(0)}% of the window (${sp.testCases} items) are held out for ops backtest --holdout ${sp.holdout}`);
 }
 
 /** What the check ran on (backtest). */
@@ -1138,9 +1193,12 @@ export function restoredCount(records: readonly LogRecord[]): RestoredCount | un
 }
 
 const RESTORED_WORD: Record<string, string> = { arrival: 'поступление', start: 'взято', end: 'завершено' };
+const RESTORED_WORD_EN: Record<string, string> = { arrival: 'arrival', start: 'taken', end: 'finished' };
 export function restoredLine(c: RestoredCount): string {
-  const steps = Object.entries(c.bySteps).map(([k, v]) => `«${k}» ${v.n} из ${v.of} (${v.fields.map((f) => RESTORED_WORD[f] ?? f).join(', ')})`).join('; ');
-  return `⚠ ${c.n} из ${c.of} визитов с восстановленными временами (плановые или вписанные задним числом, не замер) — черновик построен в том числе по ним, а калибровка (calibrate-journal) их исключает; по шагам: ${steps}`;
+  const W = getLang() === 'en' ? RESTORED_WORD_EN : RESTORED_WORD;
+  const steps = Object.entries(c.bySteps).map(([k, v]) => tr(`«${k}» ${v.n} из ${v.of}`, `"${k}" ${v.n} of ${v.of}`) + ` (${v.fields.map((f) => W[f] ?? f).join(', ')})`).join('; ');
+  return tr(`⚠ ${c.n} из ${c.of} визитов с восстановленными временами (плановые или вписанные задним числом, не замер) — черновик построен в том числе по ним, а калибровка (calibrate-journal) их исключает; по шагам: ${steps}`,
+    `⚠ ${c.n} of ${c.of} visits have restored times (planned or entered after the fact, not measured); the draft is built on them too, while calibration (calibrate-journal) excludes them; by step: ${steps}`);
 }
 
 /** presence of people from journal traces (as in ops log) — only if the journal has a performer */
@@ -1157,10 +1215,10 @@ function fitPresence(records: readonly LogRecord[], clock: { unitSec: number; is
 export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; netText?: string; report: string[]; fits?: { doc: FitsDoc; svg: string }; restored?: RestoredCount } {
   const report: string[] = [];
   let parsed;
-  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`] }; }
-  if (parsed.records.length === 0) return { code: 1, report: ['в журнале нет ни одной распознанной строки — черновик строить не из чего'] };
-  if (parsed.unrecognized.length > 0) report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
-  if (parsed.mapping.unmapped.length > 0) report.push(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`);
+  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, report: [tr(tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`), `journal not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
+  if (parsed.records.length === 0) return { code: 1, report: [tr('в журнале нет ни одной распознанной строки — черновик строить не из чего', 'the journal has no recognized row: nothing to build a draft from')] };
+  if (parsed.unrecognized.length > 0) report.push(tr(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`, `⚠ rows not parsed: ${parsed.unrecognized.length} of ${parsed.totalRows}`));
+  if (parsed.mapping.unmapped.length > 0) report.push(tr(`⚠ колонки не распознаны и не использованы: ${parsed.mapping.unmapped.map((u) => `«${u.title}»`).join(', ')}`, `⚠ columns not recognized and not used: ${parsed.mapping.unmapped.map((u) => `"${u.title}"`).join(', ')}`));
   let records = parsed.records;
   let dSplit: LogSplit | undefined;
   if (a.holdout !== undefined) {
@@ -1176,18 +1234,24 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
     d = discoverNet(records, clock);
   } catch (e) { return { code: 1, report: [...report, `⛔ ${e instanceof Error ? e.message : String(e)}`] }; }
   const r = d.report;
-  report.push(`журнал${a.holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей, ${r.cases} заявок; вход — «${r.entries[0]!.node}»`);
+  report.push(tr(`журнал${a.holdout !== undefined ? ' (обучающая часть)' : ''}: ${records.length} записей, ${r.cases} заявок; вход — «${r.entries[0]!.node}»`,
+    `journal${a.holdout !== undefined ? ' (training part)' : ''}: ${records.length} records, ${r.cases} items; entry: "${r.entries[0]!.node}"`));
   // restored times (planned, entered after the fact) are not measurements; the draft is built on them too — say so
   const restored = restoredCount(records);
   if (restored !== undefined) report.push(restoredLine(restored));
-  for (const s of r.steps) report.push(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—'} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`);
-  for (const e of r.edges) report.push(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`);
-  if (r.rare.length > 0) report.push(`⚠ редкие переходы не в схеме: ${r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ')}${r.rare.length > 6 ? '…' : ''}`);
+  for (const s of r.steps) {
+    const mean = Number.isFinite(s.serviceMean) ? s.serviceMean.toFixed(2) : '—';
+    report.push(tr(`шаг «${s.id}»: ${s.visits} визитов, ${s.between === true ? 'время между отметками (ожидание включено, не чистая работа)' : 'работа'} ${mean} ч (cv ${s.serviceCv.toFixed(2)}), одновременно до ${s.servers}`,
+      `step "${s.id}": ${s.visits} visits, ${s.between === true ? 'time between marks (waiting included, not pure work)' : 'work'} ${mean} h (cv ${s.serviceCv.toFixed(2)}), up to ${s.servers} at once`));
+  }
+  for (const e of r.edges) report.push(tr(`связь ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} переходов)`, `edge ${e.from} → ${e.to}: ${(e.share * 100).toFixed(0)}% (${e.n} transitions)`));
+  const rare = r.rare.slice(0, 6).map((e) => `${e.from}→${e.to} ×${e.n}`).join(', ') + (r.rare.length > 6 ? '…' : '');
+  if (r.rare.length > 0) report.push(tr(`⚠ редкие переходы не в схеме: ${rare}`, `⚠ rare transitions not in the scheme: ${rare}`));
   for (const c of r.changes) report.push(`✓ ${c}`);
   for (const w of r.warnings) report.push(`⚠ ${w}`);
-  for (const x of r.assumptions) report.push(`допущение: ${x}`);
+  for (const x of r.assumptions) report.push(`${trp(DISCOVER_LINE.assumption)}${x}`);
   for (const e of r.errors) report.push(`⛔ ${e}`);
-  if (r.errors.length > 0) report.push('черновик записан, но не проходит проверку схемы — поправьте перечисленное');
+  if (r.errors.length > 0) report.push(tr('черновик записан, но не проходит проверку схемы — поправьте перечисленное', 'the draft is written but does not pass the scheme check: fix what is listed'));
   let fits: { doc: FitsDoc; svg: string } | undefined;
   if (a.fitOut !== undefined || a.plot !== undefined) {
     // the same records as for the draft (with --holdout — the training part only);
@@ -1198,11 +1262,12 @@ export function opsDiscoverApply(csv: string, a: OpsRunArgs): { code: 0 | 1; net
     const arrival = arrivalTests(records, clock);
     const hasProfile = d.net.source.profile !== undefined || hasClassProfile(d.net);
     for (const t of arrival) { const l = arrivalLine(t, hasProfile); if (l !== undefined) report.push(l); }
-    report.push('допущение: в черновике среднее и cv времени работы, форма разброса не меняется; перенести подобранную форму в схему — ops apply-fit <черновик.json> --fits <формы.json> --out <модель.json>');
-    const part = a.holdout !== undefined ? `обучающая часть журнала (последние ${(a.holdout * 100).toFixed(0)}% отложены)` : 'весь журнал';
+    report.push(trp(DISCOVER_LINE.assumption) + tr('в черновике среднее и cv времени работы, форма разброса не меняется; перенести подобранную форму в схему — ops apply-fit <черновик.json> --fits <формы.json> --out <модель.json>',
+      'the draft has the mean and cv of work time, the spread shape is not changed; to move the fitted shape into the scheme: ops apply-fit <draft.json> --fits <shapes.json> --out <model.json>'));
+    const part = a.holdout !== undefined ? tr(`обучающая часть журнала (последние ${(a.holdout * 100).toFixed(0)}% отложены)`, `training part of the journal (the last ${(a.holdout * 100).toFixed(0)}% held out)`) : tr('весь журнал', 'the whole journal');
     fits = {
       doc: { meta: { tool: 'ops discover --fit-out', engine: ENGINE_VERSION, file: basename(a.net), part, ...(a.holdout !== undefined ? { holdout: a.holdout } : {}), unit: 'ч', criterion: 'AIC; KS α = 0.05 — проверка «не отвергается»' }, steps: sf.rows, arrival, ...fitPresence(records, clock) },
-      svg: fitsSvg(sf.fits, `Время работы по шагам: журнал против подобранной формы — ${part}`),
+      svg: fitsSvg(sf.fits, tr(`Время работы по шагам: журнал против подобранной формы — ${part}`, `Work time by step: journal vs the fitted shape, ${part}`)),
     };
   }
   // the split goes into the network; backtest on it checks only the late part
@@ -1235,12 +1300,14 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   if (c !== 0) return c;
   // the shape fit (--fit-out / --plot) must also be written in envelope mode
   try {
-    if (r.fits !== undefined && a.fitOut !== undefined) { writeAtomic(a.fitOut, toJson(r.fits.doc as never)); log(`ops: подбор формы → ${a.fitOut}`); }
-    if (r.fits !== undefined && a.plot !== undefined) { writeAtomic(a.plot, r.fits.svg); log(`ops: график «журнал против формы» → ${a.plot}`); }
-  } catch (e) { log(`ops: подбор формы не записан: ${e instanceof Error ? e.message : String(e)}`); return 3; }
+    if (r.fits !== undefined && a.fitOut !== undefined) { writeAtomic(a.fitOut, toJson(r.fits.doc as never)); log(tr(`ops: подбор формы → ${a.fitOut}`, `ops: shape fit → ${a.fitOut}`)); }
+    if (r.fits !== undefined && a.plot !== undefined) { writeAtomic(a.plot, r.fits.svg); log(tr(`ops: график «журнал против формы» → ${a.plot}`, `ops: plot "journal vs shape" → ${a.plot}`)); }
+  } catch (e) { log(tr(`ops: подбор формы не записан: ${e instanceof Error ? e.message : String(e)}`, `ops: the shape fit is not written: ${e instanceof Error ? e.message : String(e)}`)); return 3; }
   log(a.holdout !== undefined
-    ? `ops: черновик схемы → ${a.out} (проверьте и поправьте; затем ops backtest --holdout ${a.holdout} на том же журнале — сверка на отложенной части)`
-    : `ops: черновик схемы → ${a.out} (проверьте и поправьте; черновик построен по ВСЕМУ журналу — сверка на нём же ничего не докажет: ops discover --holdout, затем ops backtest --holdout)`);
+    ? tr(`ops: черновик схемы → ${a.out} (проверьте и поправьте; затем ops backtest --holdout ${a.holdout} на том же журнале — сверка на отложенной части)`,
+      `ops: scheme draft → ${a.out} (check and fix it; then ops backtest --holdout ${a.holdout} on the same journal checks the held-out part)`)
+    : tr(`ops: черновик схемы → ${a.out} (проверьте и поправьте; черновик построен по ВСЕМУ журналу — сверка на нём же ничего не докажет: ops discover --holdout, затем ops backtest --holdout)`,
+      `ops: scheme draft → ${a.out} (check and fix it; the draft is built on the WHOLE journal, a check on the same journal proves nothing: ops discover --holdout, then ops backtest --holdout)`));
   return r.code;
 }
 
@@ -1256,11 +1323,11 @@ async function opsDiscoverMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
 export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs): Promise<{ code: 0 | 1; report?: BacktestReport; error?: string; split?: LogSplit & { iso: boolean; originSec: number }; windowShort?: { hours: number; need: number } }> {
   let imp: ReturnType<typeof importSandbox>;
   const t = packageAsSandboxText(netText);
-  if ('error' in t) return { code: 1, error: `пакет модели не годен: ${t.error}` };
+  if ('error' in t) return { code: 1, error: tr(`пакет модели не годен: ${t.error}`, `the model package is not usable: ${t.error}`) };
   try { imp = importSandbox(t.text); } catch (e) { return { code: 1, error: `сеть не загружена: ${e instanceof Error ? e.message : String(e)}` }; }
   let parsed;
-  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: `журнал не разобран: ${e instanceof Error ? e.message : String(e)}` }; }
-  if (parsed.records.length === 0) return { code: 1, error: 'в журнале нет ни одной распознанной строки — сверять не с чем' };
+  try { parsed = parseLog(csv, a.unit !== undefined ? { timeUnit: a.unit } : {}); } catch (e) { return { code: 1, error: tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`) }; }
+  if (parsed.records.length === 0) return { code: 1, error: tr('в журнале нет ни одной распознанной строки — сверять не с чем', 'the journal has no recognised row: nothing to check against') };
   let records = parsed.records;
   let sp: LogSplit | undefined;
   if (a.holdout !== undefined) {
@@ -1271,7 +1338,7 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   const guard = guardSplit(imp.net.logSplit, parsed.records, records, { iso: parsed.timeMode === 'iso', originSec: parsed.originSec, ...(a.holdout !== undefined ? { holdout: a.holdout } : {}), ...(a.unit !== undefined ? { unit: a.unit } : {}) });
   if (guard.kind === 'leak' || guard.kind === 'unit') return { code: 1, error: guard.error };
   if (guard.kind === 'net-cut') {
-    if (guard.records.length === 0) return { code: 1, error: `в журнале нет заявок не раньше среза, записанного в сети (${imp.net.logSplit!.label}): все они — обучающая часть схемы, сверять не с чем` };
+    if (guard.records.length === 0) return { code: 1, error: tr(`в журнале нет заявок не раньше среза, записанного в сети (${imp.net.logSplit!.label}): все они — обучающая часть схемы, сверять не с чем`, `the journal has no items not before the split recorded in the network (${imp.net.logSplit!.label}): all of them are the training part of the scheme, nothing to check against`) };
     records = guard.records;
   }
   const guardNote = guard.kind === 'net-cut' || guard.kind === 'ok' || guard.kind === 'mismatch' ? guard.note : undefined;
@@ -1280,7 +1347,7 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
   const to = Math.max(...records.map((r) => r.end ?? r.arrival));
   // the store accepts an integer horizon — the window is rounded to a whole model unit (hour)
   const windowLen = Math.round((to - from) / unitSec);
-  if (!((to - from) / unitSec >= 24)) return { code: 1, error: `${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}` };
+  if (!((to - from) / unitSec >= 24)) return { code: 1, error: tr(`${sp !== undefined ? 'отложенная часть журнала' : 'журнал'} покрывает ${windowLen.toFixed(2)} ч — для сверки нужен хотя бы день; если время числами — проверьте --unit${sp !== undefined ? ', или увеличьте --holdout' : ''}`, `${sp !== undefined ? 'the held-out part of the journal' : 'the journal'} covers ${windowLen.toFixed(2)} h; a check needs at least a day; if time is numeric, check --unit${sp !== undefined ? ', or raise --holdout' : ''}`) };
   if (windowLen < MIN_OBSERVED_WINDOW) {
     // the run window must be at least MIN_OBSERVED_WINDOW model hours; a shorter check part cannot be run at its own
     // length. Suggest the smallest hold-out share whose check part (by the same time split) reaches that window.
@@ -1295,19 +1362,19 @@ export async function opsBacktestRun(netText: string, csv: string, a: OpsRunArgs
         if (Math.round((hi - lo) / unitSec) >= MIN_OBSERVED_WINDOW) share = k / 100;
       }
     }
-    const part = split ? 'проверяемая (отложенная) часть журнала' : 'журнал';
+    const part = split ? tr('проверяемая (отложенная) часть журнала', 'the checked (held-out) part of the journal') : tr('журнал', 'the journal');
     const hint = split
-      ? (share !== null ? `; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее` : `; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`)
-      : '; нужен журнал длиннее';
-    return { code: 1, error: `${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
+      ? (share !== null ? tr(`; доля отложенной части, дающая окно ≥ ${MIN_OBSERVED_WINDOW} ч на этом журнале, — ${share} (--holdout ${share} у discover / draft), или журнал длиннее`, `; the held-out share giving a window ≥ ${MIN_OBSERVED_WINDOW} h on this journal is ${share} (--holdout ${share} for discover / draft), or a longer journal`) : tr(`; даже доля ${HOLDOUT_MAX} не даёт такого окна — нужен журнал длиннее`, `; even share ${HOLDOUT_MAX} does not give such a window: a longer journal is needed`))
+      : tr('; нужен журнал длиннее', '; a longer journal is needed');
+    return { code: 1, error: tr(`${part} покрывает ${windowLen} ч, а окно прогона модели — не короче ${MIN_OBSERVED_WINDOW} ч (минимум наблюдения движка): сверка на таком отрезке не ставится${hint}`, `${part} covers ${windowLen} h, while the model run window is at least ${MIN_OBSERVED_WINDOW} h (the engine observation minimum): no check on such a stretch${hint}`), windowShort: { hours: windowLen, need: MIN_OBSERVED_WINDOW } };
   }
   const warmup = a.warmup ?? SANDBOX_DEFAULTS.warmup;
   const { code, doc } = await opsRunScene(exportSandbox(imp.net, imp.positions), 'backtest.json', { ...a, full: true, warmup, horizon: warmup + windowLen });
-  if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: `прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}` };
+  if (code !== 0 || doc.result?.reps === undefined) return { code: 1, error: tr(`прогон модели отклонён: ${(doc.errors ?? []).join(' | ')}`, `the model run is refused: ${(doc.errors ?? []).join(' | ')}`) };
   const report = backtest(imp.net, records, doc.result.reps, { unitSec, windowLen });
   // a journal in minutes without --unit would be read as seconds and quietly pass the "≥ a day" threshold
-  if (parsed.timeMode === 'number' && a.unit === undefined) report.notes.unshift('числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit');
-  if (parsed.unrecognized.length > 0) report.notes.unshift(`в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`);
+  if (parsed.timeMode === 'number' && a.unit === undefined) report.notes.unshift(tr('числовые метки времени прочитаны как СЕКУНДЫ — если журнал в минутах или часах, укажите --unit', 'numeric timestamps are read as SECONDS; if the journal is in minutes or hours, give --unit'));
+  if (parsed.unrecognized.length > 0) report.notes.unshift(tr(`в журнале не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows}`, `journal rows not parsed: ${parsed.unrecognized.length} of ${parsed.totalRows}`));
   if (guardNote !== undefined) report.notes.unshift(guardNote);
   if (sp !== undefined) {
     const iso = parsed.timeMode === 'iso';
@@ -1333,8 +1400,10 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
     ...(sp !== undefined ? { split: { part: 'holdout', holdout: sp.holdout, cut: cutLabel(sp, sp.iso, sp.originSec), trainCases: sp.trainCases, testCases: sp.testCases, testRecords: sp.test.length, straddling: sp.straddling } } : {}),
   };
   // check summary in words — the first log line and `result.summary` (first field of the report)
+  const heldOut = sp !== undefined || (r.report?.notes.some((n) => startsWithPair(n, NET_SPLIT_NOTE)) ?? false); // split from the network
   const summary = r.report === undefined ? undefined
-    : `модель против прошлого${sp !== undefined || r.report.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети')) /* split from the network */ ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`;
+    : tr(`модель против прошлого${heldOut ? ' (отложенная часть журнала)' : ''} — ${r.report.verdict.toUpperCase()}: совпало ${r.report.matched} из ${r.report.total} (допуск ${r.report.tolPct}% или ½ ДИ модели)`,
+      `model against the past${heldOut ? ' (held-out part of the journal)' : ''}: ${BACKTEST_VERDICT_EN[r.report.verdict].toUpperCase()}: ${r.report.matched} of ${r.report.total} matched (tolerance ${r.report.tolPct}% or ½ model CI)`);
   // any backtest refusal is about the input (network, journal, window, model run): invalid
   const doc = r.report !== undefined
     ? envelope('ok', opsMeta('backtest', meta), [], r.report.notes.map((n) => warnIssue('E_BACKTEST', n)), { summary, ...r.report })
@@ -1343,8 +1412,8 @@ async function opsBacktestMain(a: OpsRunArgs, log: (s: string) => void, stdout: 
   if (c === 3 || r.report === undefined) return c;
   const rep = r.report;
   const f = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : '—');
-  if (sp === undefined && !rep.notes.some((n) => n.startsWith('сверка — по срезу, записанному в сети'))) log('ops: ⚠ сверка на ВСЁМ журнале: если схема построена по этому же журналу (ops log / discover), совпадение ничего не доказывает — постройте по ранней части и сверьте с поздней: --holdout у обеих команд');
-  for (const row of rep.rows) log(`ops:   ${row.match ? '✓' : '✗'} ${row.label}: журнал ${f(row.log)} (n=${row.n}), модель ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`);
+  if (sp === undefined && !rep.notes.some((n) => startsWithPair(n, NET_SPLIT_NOTE))) log(tr('ops: ⚠ сверка на ВСЁМ журнале: если схема построена по этому же журналу (ops log / discover), совпадение ничего не доказывает — постройте по ранней части и сверьте с поздней: --holdout у обеих команд', 'ops: ⚠ check on the WHOLE journal: if the scheme was built on this same journal (ops log / discover), a match proves nothing; build on the early part and check against the late one: --holdout for both commands'));
+  for (const row of rep.rows) log(tr(`ops:   ${row.match ? '✓' : '✗'} ${row.label}: журнал ${f(row.log)} (n=${row.n}), модель ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`, `ops:   ${row.match ? '✓' : '✗'} ${row.label}: journal ${f(row.log)} (n=${row.n}), model ${f(row.model)} [${f(row.lo)}; ${f(row.hi)}] (${row.diffPct >= 0 ? '+' : ''}${Number.isFinite(row.diffPct) ? row.diffPct.toFixed(0) : '—'}%)`));
   for (const n of rep.notes) log(`ops:   ⚠ ${n}`);
   return 0;
 }
@@ -1603,7 +1672,7 @@ async function opsCalibrateMain(a: OpsRunArgs, log: (s: string) => void, stdout:
 export function opsLogApply(csv: string, tplText: string, tz: number, unit?: OpsRunArgs['unit'], holdout?: number): { code: 0 | 1; netText?: string; report: string[] } {
   const report: string[] = [];
   let parsed;
-  try { parsed = parseLog(csv, unit !== undefined ? { timeUnit: unit } : {}); } catch (e) { return { code: 1, report: [`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`] }; }
+  try { parsed = parseLog(csv, unit !== undefined ? { timeUnit: unit } : {}); } catch (e) { return { code: 1, report: [tr(`журнал не разобран: ${e instanceof Error ? e.message : String(e)}`, `the journal is not parsed: ${e instanceof Error ? e.message : String(e)}`)] }; }
   if (parsed.records.length === 0) return { code: 1, report: [`в журнале нет ни одной распознанной строки (не разобрано ${parsed.unrecognized.length}) — схема не тронута`] };
   if (parsed.unrecognized.length > 0) {
     report.push(`⚠ не разобрано строк: ${parsed.unrecognized.length} из ${parsed.totalRows} (первые: ${parsed.unrecognized.slice(0, 3).map((u) => `стр. ${u.line} — ${u.reason}`).join('; ')})`);

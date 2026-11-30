@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes may happen in minor versions).
 
+## [0.2.0-alpha] - 2026-12-01
+
+### Method v4
+- Step order: collect (role interviews, the work chat, documents) → premortem → outgoing check → functions with a confirmation level and a weight → event forecasts in a registry (judge ≠ author) → decisions with a breakage signal. Forced by blind control runs on two private processes (see docs/method/CHANGES.md); those runs are not validation, and on one of the two processes the method was not better than a plain task map.
+- New templates: role interview, outgoing check, task card.
+
+### Tools
+- `ops intake`: interview script per role; interview answers and a Telegram Desktop chat export → `evidence.json` (people as codes, quotes only on request and masked; each claim as said / case / record).
+- `ops judge`: registry of judgment forecasts (`add`, `resolve`, `verify`, `score`, `anchor`); an append-only hash chain compatible with Python `json.dumps(sort_keys=True, ensure_ascii=False)`; the judge may not be the author; Brier score against opponents on the same events.
+- `ops control`: blind control cases for the tool itself (`pack` with a hint detector, `seal` into the judge registry, `score`, `verdict`: works / does not work / cannot say).
+- `--lang en` (or `NERCY_LANG`) for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate, draft, intake, judge, control; default Russian unchanged.
+
 ## [0.1.1-alpha] - 2026-11-28
 
 ### Method v3

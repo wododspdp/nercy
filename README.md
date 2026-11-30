@@ -72,7 +72,7 @@ pnpm ops variant docs/cases/clinic/model.json --levers hire_ther --out out/varia
 pnpm ops compare docs/cases/clinic/model.json out/variant-hire_ther.json --metric leadP95 --out out/compare.json --R 3 --seed 1 --warmup 200 --horizon 2000
 ```
 
-Real stderr from step 3. The output path is shortened; **CLI text is currently in Russian**, see [Status](#status--roadmap):
+Real stderr from step 3. The output path is shortened; **CLI text defaults to Russian** (`--lang en` covers only part of the commands so far), see [Status](#status--roadmap):
 
 ```text
 ops: model.json · R=3 seed=1 · p50=1.822468699448791 p95=51.15050925893643 → out/run.json
@@ -163,7 +163,7 @@ Nercy builds on ideas from these projects and sits next to them:
 
 Known rough edges, stated plainly:
 
-- **CLI output text is in Russian.** The JSON field names and codes are English-like and stable, but human-readable lines and warnings are Russian. English output is the nearest roadmap item and is being translated now.
+- **CLI output text is Russian by default; English is partial.** `--lang en` (or `NERCY_LANG=en`, also through the MCP server) gives English text for the founder's path so far: `ops start`, `ops next`, `ops view`, `ops import`, `ops discover`, `ops apply-fit`, `ops backtest`, `ops readiness --voi`, `ops migrate` and `ops draft` (its stage lines and report; the `validate` stage text is still Russian), plus shared argument errors. Nested commands inherit the language. Other commands (`report --onepager`, `run`, `validate`, `explain`, `compare`, `agent-fit`, forecast, calibrate, …), metric names and the general usage text are still Russian under `--lang en`. Some stored codes inside files stay Russian on purpose (backtest verdicts, shape labels in the fit file, weekday bins). The JSON field names, codes and numbers are stable and do not depend on the language.
 - Code comments are partly in Russian. A readability pass is in progress: English comments, and splitting large modules (the simulator core is one large file).
 - Synthetic cases use Russian identifiers for some classes and tags.
 - The provenance guard checks that an interval *exists*, not that it is *correct*, and it does not parse numbers inside free text. Known gaps are listed explicitly in its whitelist.
@@ -171,7 +171,7 @@ Known rough edges, stated plainly:
 
 Roadmap (no dates promised):
 
-- English CLI output (ru/en).
+- English CLI output (ru/en): started; `--lang en` covers start / next / view / import / discover / apply-fit / backtest / readiness --voi / migrate / draft. Next: validate, report --onepager, the usage text, then the rest. The default stays Russian until decided otherwise.
 - Readability: module split, English comments.
 - Plugins and industry packs (templates, adapters, priors cards).
 - Live cases and a public forecast registry, so the track record can be checked by anyone.

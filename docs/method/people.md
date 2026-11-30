@@ -12,6 +12,16 @@ The method asks people what they do outside the instruction. That question can b
 4. **The carrier knows what is recorded about them.** Before the interview the person is told what the method is for, what will be written, who will read it, and that rule 2 holds. They may read their asobi cards and correct them. A correction is recorded next to the original, not over it.
 5. **"The place is replaceable, not the person" is a commitment.** When the method finds that a place has no asobi, or that its asobi can move, the person is re-placed where their kuse works. It is a commitment to re-placement, not a licence to dismiss. The founder agrees to it before the method starts.
 
+## The work chat and the role interviews
+
+Step 3a reads an export of the work chat and interviews every role the change touches. Both collect what people do beyond the instruction, so both are covered by the rules above, and three more:
+
+- **Consent before the export.** The people in the chat know that it will be read, for what, by whom, and that rule 2 holds. A chat exported without that is not read.
+- **Take only what the method needs.** Read for the work (requests past the system, reminders, corrections, unanswered questions), not for the people. Point to a message by its date, not its author; quote the minimum. Private messages and personal matters stay out.
+- **The export stays in the workspace** and is deleted when the analysis no longer needs it (hard rule 8 of [AGENTS.md](../../AGENTS.md)).
+
+A premortem asks for reasons things could go wrong, not for people who could fail. A reason that names a person is rewritten as a function of a role before it is recorded.
+
 ## In practice
 
 - **Name roles, not people,** in the founder summary and the role sheets, unless the person agreed to be named.
