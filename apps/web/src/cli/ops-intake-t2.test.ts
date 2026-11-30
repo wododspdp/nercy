@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { opsMain } from './ops-run.js';
 import { opsIntakeChat } from './ops-intake.js';
-import { type EvidenceDoc, type EvidenceItem } from '../logic/intake.js';
+import { botName, type EvidenceDoc, type EvidenceItem } from '../logic/intake.js';
 
 let nextId = 100;
 /** a message from person `who` (from_id `user<who>`); Monday 2026-11-02 10:00 unless a date is given */
@@ -163,6 +163,59 @@ describe('T2 item 4: money and assignment — count and share of the person\'s m
     const r = await run(['intake', 'chat', f, '--min-msgs', '1']);
     expect(r.code).toBe(0);
     expect((JSON.parse(r.out) as { result: { evidence: EvidenceDoc } }).result.evidence.params).toMatchObject({ minMsgs: 1 });
+  });
+});
+
+describe('T2 item 6: bots and shared accounts', () => {
+  it('a bot (name ends in "bot", or most messages via_bot) keeps its counts, is warned about and is left out of every ranking', () => {
+    const bot = (text: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ ...msg('77', text, extra), from: 'CRM Bot' });
+    const c = chat([
+      bot('Штраф 50 GEL'), bot('Штраф 60 GEL'),
+      msg('1', 'оплата 10', { reply_to_message_id: 100 }), msg('2', 'ок', { reply_to_message_id: 101 }),
+      msg('2', 'принял', { reply_to_message_id: 102 }), msg('1', 'ок', { reply_to_message_id: 103 }),
+      msg('5', 'gif', { via_bot: '@gif' }), msg('5', 'gif', { via_bot: '@gif' }),
+    ]);
+    const r = opsIntakeChat(c, 'result.json', { quotes: false, minMsgs: '1' });
+    const d = r.evidenceDoc!;
+    expect(d.people.map((p) => [p.code, p.bot ?? false])).toEqual([['U1', true], ['U2', false], ['U3', false], ['U4', true]]);
+    expect(r.warnings.find((w) => w.code === 'W_INTAKE_BOT')?.text).toMatch(/U1.*U4/);
+    // counts stay
+    expect(item(d, 'ch:U1:S_MONEY')).toMatchObject({ value: 2, share: 1, ranked: false, bot: true });
+    expect(item(d, 'ch:U1:S_REPLIED_BY').value).toBe(2);
+    // no ranking: two people answer the bot, yet it is no hub; the people are ranked among themselves
+    expect(d.items.some((i) => i.signal === 'S_HUB' && i.person === 'U1')).toBe(false);
+    expect(item(d, 'ch:U1:S_MONEY').rank).toBeUndefined();
+    expect(item(d, 'ch:U2:S_MONEY')).toMatchObject({ value: 1, rank: 1, rankTotal: 2 });
+    expect(item(d, 'ch:U1:S_ADDRESSED')).toMatchObject({ value: 2, ranked: false });
+    expect(item(d, 'ch:U1:S_ADDRESSED').rank).toBeUndefined();
+    expect(item(d, 'ch:U2:S_ADDRESSED')).toMatchObject({ value: 1, rank: 1 });
+    expect(item(d, 'ch:U3:S_ADDRESSED')).toMatchObject({ value: 1, rank: 1 });
+    // a bot that answers two people is not an expert
+    nextId = 100;
+    const c2 = chat([msg('1', 'q'), msg('2', 'q'), { ...msg('9', 'a', { reply_to_message_id: 100 }), from: 'helper_bot' }, { ...msg('9', 'a', { reply_to_message_id: 101 }), from: 'helper_bot' }]);
+    const d2 = opsIntakeChat(c2, 'result.json', { quotes: false }).evidenceDoc!;
+    expect(d2.items.some((i) => i.signal === 'S_EXPERT')).toBe(false);
+    expect(item(d2, 'ch:U3:S_ANSWERS_OTHERS')).toMatchObject({ value: 2, ranked: false });
+  });
+
+  it('bot names: own word or CamelCase, not inside an ordinary name', () => {
+    expect(['CRM Bot', 'helper_bot', 'FleetDeskBot', 'Бот CRM уведомления бот', 'BOT'].map(botName)).toEqual([true, true, true, true, true]);
+    expect(['Talbot', 'Abbot', 'Robot Ivanov', 'Боталов'].map(botName)).toEqual([false, false, false, false]);
+  });
+
+  it('one sender with more than half of the messages → W_INTAKE_SHARED_ACCOUNT (people[].shared); a bot does not count', () => {
+    const ms = [msg('1', 'a'), msg('1', 'b'), msg('1', 'c'), msg('2', 'd'), msg('1', 'e'), msg('3', 'f'), msg('1', 'g'), msg('1', 'h')];
+    const r = opsIntakeChat(chat(ms), 'result.json', { quotes: false });
+    expect(r.warnings.find((w) => w.code === 'W_INTAKE_SHARED_ACCOUNT')?.text).toMatch(/U1.*75/);
+    expect(r.evidenceDoc!.people.find((p) => p.code === 'U1')!.shared).toBe(true);
+    // exactly half is not more than half
+    const half = opsIntakeChat(chat([msg('1', 'a'), msg('1', 'b'), msg('2', 'c'), msg('3', 'd')]), 'result.json', { quotes: false });
+    expect(half.warnings.some((w) => w.code === 'W_INTAKE_SHARED_ACCOUNT')).toBe(false);
+    const botChat = opsIntakeChat(chat(ms.map((m) => (m['from_id'] === 'user1' ? { ...m, from: 'Notify Bot' } : m))), 'result.json', { quotes: false });
+    expect(botChat.warnings.some((w) => w.code === 'W_INTAKE_SHARED_ACCOUNT')).toBe(false);
+    // one sender only (a chat of receipts) — 100 %
+    const one = opsIntakeChat(chat([msg('1', 'чек 1'), msg('1', 'чек 2')]), 'result.json', { quotes: false });
+    expect(one.warnings.find((w) => w.code === 'W_INTAKE_SHARED_ACCOUNT')?.text).toContain('100');
   });
 });
 

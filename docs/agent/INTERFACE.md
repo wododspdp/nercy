@@ -141,6 +141,14 @@ answers go into `evidence.json` as written, names and phone numbers included (wa
 | `S_MENTIONS` | times the person is @-mentioned, `share` of all mentions, `partners[]` (who mentions) | `text_entities` (or the segments of `text`): `mention` (`@handle`) is matched to a person through the roles file (`"chat": ["@handle"]`), `mention_name` (`user_id`) through `from_id`; self-mentions are not counted; a handle found nowhere is counted in `W_INTAKE_MENTION_UNMAPPED` |
 | `S_TOPICS` | forum topics they wrote in, `topics[]` (`{id, n}`) | forum groups only: a message belongs to the topic it was posted in (its `reply_to_message_id` is the `topic_created` service message) or to the topic of the message it replies to |
 
+**Bots and shared accounts.** A participant whose display name ends in "bot" / "бот" as its own word or in CamelCase
+("CRM Bot", "helper_bot", "FleetDeskBot"; not "Talbot"), or more than half of whose messages were sent `via_bot`, is a
+bot: `people[].bot: true`, every item of theirs has `bot: true`, warning `W_INTAKE_BOT` names the codes. Their counts
+stay, but they are left out of every ranking: no `S_HUB` or `S_EXPERT`, no `rank` on `S_ADDRESSED`, `S_ANSWERS_OTHERS`,
+`S_MONEY`, `S_ASSIGNMENT` (`ranked: false` there), and other people's places are counted without them. A sender who is
+not a bot and writes more than half of the chat's messages may be a shared account with several people behind it:
+`people[].shared: true` and `W_INTAKE_SHARED_ACCOUNT` with the share; its signals are not one person's.
+
 **Forum groups.** Telegram Desktop writes the start of a topic as a service message `{"type": "service", "action":
 "topic_created", "title": …}`; a message posted in the topic carries `reply_to_message_id` = that service message's
 id. Such a message is not a reply: it is not an edge of the reply network and not a "reply outside the export". The

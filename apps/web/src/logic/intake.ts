@@ -197,8 +197,10 @@ export interface EvidenceItem {
   sent?: number;
   /** S_MONEY / S_ASSIGNMENT: people ranked by share (≥ minMsgs messages); S_HUB / S_EXPERT ranks have no total */
   rankTotal?: number;
-  /** S_MONEY / S_ASSIGNMENT: false — fewer than minMsgs messages, the share is not ranked (no rank) */
+  /** false — not ranked (no rank): S_MONEY / S_ASSIGNMENT with fewer than minMsgs messages; any ranked signal of a bot */
   ranked?: boolean;
+  /** every item of a participant who looks like a bot */
+  bot?: boolean;
   /** S_TAGGED_POSTS: top hashtags and posts per ISO week */
   tags?: Array<{ tag: string; n: number }>;
   weeks?: Array<{ week: string; n: number }>;
@@ -211,7 +213,8 @@ export interface EvidenceDoc {
   version: typeof EVIDENCE_VERSION;
   source: { type: 'interviews' | 'chat'; file: string };
   params?: Record<string, unknown>;
-  people: Array<{ code: string; role: string | null; messages?: number }>;
+  /** chat: `bot` — looks like a bot (left out of every ranking); `shared` — more than half of the chat's messages (a shared account?) */
+  people: Array<{ code: string; role: string | null; messages?: number; bot?: boolean; shared?: boolean }>;
   /** chat, forum groups only: topics in order of creation (title masked like a quote), messages and distinct people */
   topics?: Array<{ id: string; title: string; messages: number; people: number }>;
   summary: { items: number; byLevel: Record<EvidenceLevel, number>; bySignal: Partial<Record<SignalCode, number>> };
@@ -310,6 +313,17 @@ export interface ChatMsg {
   id: string; from: string | null; fromName: string | null; date: string; text: string; photo: boolean; file: boolean; replyTo: string | null; topic: { id: string; title: string } | null; tags: string[];
   /** @-mentions: `mention` → `@handle` (lower case), `mention_name` → `user<user_id>`; each once per message */
   mentions?: string[];
+  /** sent through an inline bot (`via_bot`) */
+  viaBot?: boolean;
+}
+
+/**
+ * A bot by its display name: ends in "bot" / "бот" as its own word or after `_`/`-`/a lower-case letter in CamelCase
+ * ("CRM Bot", "helper_bot", "FleetDeskBot"), not inside an ordinary word ("Talbot").
+ */
+export function botName(name: string): boolean {
+  const n = name.trim();
+  return /(?:^|[^\p{L}])(?:bot|бот)$/iu.test(n) || /\p{Ll}(?:Bot|Бот)$/u.test(n);
 }
 
 /**
@@ -394,6 +408,7 @@ export function parseChatExport(text: string): { name: string | null; messages: 
       replyTo: toTopic !== undefined ? null : rawReply,
       topic,
       tags: hashtagsOf(body),
+      ...(typeof m['via_bot'] === 'string' && m['via_bot'].trim() !== '' ? { viaBot: true } : {}),
     });
   }
   return { name: typeof o.name === 'string' ? o.name : null, messages, service, topics: [...topics.values()] };
@@ -510,7 +525,7 @@ export function isoWeekOf(date: string): string | null {
   return `${y}-W${String(week).padStart(2, '0')}`;
 }
 
-export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number }
+export interface ChatImport { doc: EvidenceDoc; unmapped: number; undated: number; service: number; replyOutside: number; noSender: number; mentionsUnmapped: number; bots: string[]; shared: Array<{ code: string; share: number }> }
 
 const escRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -654,19 +669,36 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
   // could pass a fixed share; plus the top-k by replies received, so that a large chat has a hub too
   const hubTop = o.hubTop ?? CHAT_DEFAULTS.hubTop;
   const hubThreshold = inReplies.size > 0 ? Math.max(o.hubShare, 2 / inReplies.size) : o.hubShare;
-  const rankOf = (a: Acc): number => 1 + people.filter((x) => x.in.length > a.in.length).length;
+  // bots (by display name, or most of their messages via an inline bot) keep their counts but are left out of every
+  // ranking: a CRM bot posting fines must not become the "hub" or the "finance person"
+  const botCodes = new Set<string>();
+  {
+    const via = new Map<string, number>();
+    for (const m of msgs) {
+      const code = codeOf.get(m.from!)!.code;
+      if (m.fromName !== null && botName(m.fromName)) botCodes.add(code);
+      if (m.viaBot === true) via.set(code, (via.get(code) ?? 0) + 1);
+    }
+    for (const [code, k] of via) if (k * 2 > (acc.get(code)?.msgs.length ?? 0)) botCodes.add(code);
+  }
+  const isBot = (a: Acc): boolean => botCodes.has(a.code);
+  const humans = people.filter((x) => !isBot(x));
+  const rankOf = (a: Acc): number => 1 + humans.filter((x) => x.in.length > a.in.length).length;
   const topicOrder = (parsed.topics ?? []).map((t) => t.id);
   const mentionedOf = (a: Acc): number => [...a.mentionedBy.values()].reduce((s, x) => s + x, 0);
   const addressedOf = (a: Acc): number => a.in.length + mentionedOf(a);
   const sentOf = (a: Acc): number => a.out.length;
   const addressTotal = replies + mentions;
-  /** place by a measure: 1 + people with strictly more (ties share a place) */
-  const rankBy = (f: (a: Acc) => number, a: Acc): number => 1 + people.filter((x) => f(x) > f(a)).length;
-  const experts = people.filter((x) => x.outTo.size >= 2);
+  /** place by a measure among people who are not bots: 1 + people with strictly more (ties share a place); a bot has none */
+  const rankBy = (f: (a: Acc) => number, a: Acc): number | null => (isBot(a) ? null : 1 + humans.filter((x) => f(x) > f(a)).length);
+  const placeRu = (p: number | null): string => (p === null ? 'бот — без места' : `место ${p}`);
+  const placeEn = (p: number | null): string => (p === null ? 'a bot — no place' : `place ${p}`);
+  const placeFields = (p: number | null): Partial<EvidenceItem> => (p === null ? { ranked: false } : { rank: p });
+  const experts = humans.filter((x) => x.outTo.size >= 2);
   // money / assignment: the share of the person's own messages, ranked among people with enough messages — an absolute
   // count favours whoever writes most
   const minMsgs = o.minMsgs ?? CHAT_DEFAULTS.minMsgs;
-  const rankable = people.filter((x) => x.msgs.length >= minMsgs);
+  const rankable = humans.filter((x) => x.msgs.length >= minMsgs);
   const shareOf = (ids: (x: Acc) => string[], x: Acc): number => (x.msgs.length > 0 ? ids(x).length / x.msgs.length : 0);
   const shareRank = (ids: (x: Acc) => string[], a: Acc): Partial<EvidenceItem> => {
     const share = r3(shareOf(ids, a));
@@ -675,7 +707,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     return { share, rank: 1 + rankable.filter((x) => shareOf(ids, x) > mine).length, rankTotal: rankable.length };
   };
   for (const a of people) {
-    const base = { source: 'chat' as const, role: a.role, person: a.code, level: 'record' as const, decisionGrade: true };
+    const base = { source: 'chat' as const, role: a.role, person: a.code, level: 'record' as const, decisionGrade: true, ...(isBot(a) ? { bot: true } : {}) };
     const n = a.msgs.length;
     const push = (signal: SignalCode, statement: string, extra: Partial<EvidenceItem>): void => { items.push({ id: `ch:${a.code}:${signal}`, signal, ...base, statement, evidenceRef: [], ...extra }); };
     if (n > 0) push('S_MESSAGES', tr(`сообщений: ${n}`, `messages: ${n}`), { value: n, ...refs(a.msgs) });
@@ -689,7 +721,7 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     const inShare = replies > 0 ? a.in.length / replies : 0;
     const rank = rankOf(a);
     const by: Array<'share' | 'top'> = [...(inShare >= hubThreshold ? ['share' as const] : []), ...(a.in.length > 0 && rank <= hubTop ? ['top' as const] : [])];
-    if (a.inFrom.size >= 2 && by.length > 0) {
+    if (a.inFrom.size >= 2 && by.length > 0 && !isBot(a)) {
       push('S_HUB', tr(`узел: ему отвечают ${a.inFrom.size} человек(а), ${Math.round(inShare * 100)} % всех ответов (${a.in.length} из ${replies}), место ${rank} по полученным ответам`, `hub: ${a.inFrom.size} people reply to them, ${Math.round(inShare * 100)} % of all replies (${a.in.length} of ${replies}), place ${rank} by replies received`), { value: a.inFrom.size, share: r3(inShare), received: a.in.length, repliesTotal: replies, rank, by, partners: partners(a.inFrom), ...refs(a.in) });
     }
     // two measures of a node (T2): "addressed" — replies received + @-mentions received; "answers others" — replies sent
@@ -698,17 +730,19 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     if (addressed > 0) {
       const from = new Set([...a.inFrom.keys(), ...a.mentionedBy.keys()]);
       const sh = addressTotal > 0 ? addressed / addressTotal : 0;
-      push('S_ADDRESSED', tr(`к нему обращаются: ${addressed} из ${addressTotal} (${Math.round(sh * 100)} %): ответов ${a.in.length}, упоминаний ${mentionedOf(a)}, от ${from.size} человек(а); место ${rankBy(addressedOf, a)}`, `addressed: ${addressed} of ${addressTotal} (${Math.round(sh * 100)} %): ${a.in.length} replies, ${mentionedOf(a)} mentions, from ${from.size} people; place ${rankBy(addressedOf, a)}`),
-        { value: addressed, share: r3(sh), received: a.in.length, mentioned: mentionedOf(a), distinct: from.size, rank: rankBy(addressedOf, a), ...refs([...new Set([...a.in, ...a.mentioned])].sort((x, y) => Number(x) - Number(y) || cmp(x, y))) });
+      const p = rankBy(addressedOf, a);
+      push('S_ADDRESSED', tr(`к нему обращаются: ${addressed} из ${addressTotal} (${Math.round(sh * 100)} %): ответов ${a.in.length}, упоминаний ${mentionedOf(a)}, от ${from.size} человек(а); ${placeRu(p)}`, `addressed: ${addressed} of ${addressTotal} (${Math.round(sh * 100)} %): ${a.in.length} replies, ${mentionedOf(a)} mentions, from ${from.size} people; ${placeEn(p)}`),
+        { value: addressed, share: r3(sh), received: a.in.length, mentioned: mentionedOf(a), distinct: from.size, ...placeFields(p), ...refs([...new Set([...a.in, ...a.mentioned])].sort((x, y) => Number(x) - Number(y) || cmp(x, y))) });
     }
     if (a.out.length > 0) {
       const sh = replies > 0 ? a.out.length / replies : 0;
-      push('S_ANSWERS_OTHERS', tr(`отвечает другим: ${a.out.length} из ${replies} ответов (${Math.round(sh * 100)} %), ${a.outTo.size} человек(ам); место ${rankBy(sentOf, a)}`, `answers others: ${a.out.length} of ${replies} replies (${Math.round(sh * 100)} %), to ${a.outTo.size} people; place ${rankBy(sentOf, a)}`),
-        { value: a.out.length, share: r3(sh), distinct: a.outTo.size, repliesTotal: replies, rank: rankBy(sentOf, a), partners: partners(a.outTo), ...refs(a.out) });
+      const p = rankBy(sentOf, a);
+      push('S_ANSWERS_OTHERS', tr(`отвечает другим: ${a.out.length} из ${replies} ответов (${Math.round(sh * 100)} %), ${a.outTo.size} человек(ам); ${placeRu(p)}`, `answers others: ${a.out.length} of ${replies} replies (${Math.round(sh * 100)} %), to ${a.outTo.size} people; ${placeEn(p)}`),
+        { value: a.out.length, share: r3(sh), distinct: a.outTo.size, repliesTotal: replies, ...placeFields(p), partners: partners(a.outTo), ...refs(a.out) });
     }
     // expert node: answers at least two different people, and is in the top-k by replies sent among such people OR
     // those replies are ≥ the hub threshold share of all replies
-    if (a.outTo.size >= 2) {
+    if (a.outTo.size >= 2 && !isBot(a)) {
       const sh = replies > 0 ? a.out.length / replies : 0;
       const er = 1 + experts.filter((x) => x.out.length > a.out.length).length;
       const eby: Array<'share' | 'top'> = [...(sh >= hubThreshold ? ['share' as const] : []), ...(er <= hubTop ? ['top' as const] : [])];
@@ -734,14 +768,17 @@ export function chatEvidence(parsed: { messages: ChatMsg[]; service: number; top
     const mentionedN = [...a.mentionedBy.values()].reduce((s, x) => s + x, 0);
     if (mentionedN > 0) push('S_MENTIONS', tr(`его упоминают (@): ${mentionedN} из ${mentions} упоминаний, ${a.mentionedBy.size} человек(а)`, `mentioned (@): ${mentionedN} of ${mentions} mentions, by ${a.mentionedBy.size} people`), { value: mentionedN, share: r3(mentionedN / mentions), partners: partners(a.mentionedBy), ...refs(a.mentioned) });
   }
+  // a shared account: one sender (not a bot) with more than half of the chat's messages — several people may stand behind it
+  const total = people.reduce((s, x) => s + x.msgs.length, 0);
+  const shared = humans.filter((x) => x.msgs.length * 2 > total).map((x) => ({ code: x.code, share: r3(x.msgs.length / total) }));
   const doc: EvidenceDoc = {
     kind: EVIDENCE_KIND, version: EVIDENCE_VERSION, source: { type: 'chat', file },
     params: { hours: `${o.hours.start}-${o.hours.end}`, days: o.hours.days, maxRefs: o.maxRefs, hubShare: o.hubShare, quotes: o.quotes, timeBase: 'export-local', hubTop, hubThreshold: r3(hubThreshold), ...(wanted !== null ? { tags: wanted } : {}), ...(o.moneyWords !== undefined ? { moneyWords: o.moneyWords.length } : {}), minMsgs },
-    people: people.map((a) => ({ code: a.code, role: a.role, messages: a.msgs.length })),
+    people: people.map((a) => ({ code: a.code, role: a.role, messages: a.msgs.length, ...(isBot(a) ? { bot: true } : {}), ...(shared.some((s) => s.code === a.code) ? { shared: true } : {}) })),
     ...(topicOrder.length > 0 ? { topics: (parsed.topics ?? []).map((t) => ({ id: t.id, title: maskQuote(t.title, nameList), messages: topicStat.get(t.id)?.messages ?? 0, people: topicStat.get(t.id)?.people.size ?? 0 })) } : {}),
     summary: summarize(items), items,
   };
-  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped };
+  return { doc, unmapped, undated, service: parsed.service, replyOutside, noSender, mentionsUnmapped, bots: [...botCodes].sort(cmp), shared };
 }
 
 /* ── small helpers ──────────────────────────────────────────────────── */
