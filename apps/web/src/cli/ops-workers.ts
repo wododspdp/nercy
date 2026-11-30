@@ -3,6 +3,7 @@
  * it is taken off argv BEFORE command parsing (`opsMain`), so it also works for commands with their own argument
  * parsing. The numbers do not depend on the thread count (`sim-pool.ts`); 1 — no pool.
  */
+import { tr } from '@ops/core';
 import { resolveWorkers } from './sim-pool.js';
 
 export type WorkersSpec = number | 'auto';
@@ -10,7 +11,7 @@ export type WorkersSpec = number | 'auto';
 function parseSpec(v: string, from: string): WorkersSpec | string {
   if (v === 'auto') return 'auto';
   const n = Number(v);
-  if (v.trim() === '' || !Number.isInteger(n) || n < 1 || n > 64) return `${from}: целое 1…64 или auto, получено «${v}»`;
+  if (v.trim() === '' || !Number.isInteger(n) || n < 1 || n > 64) return tr(`${from}: целое 1…64 или auto, получено «${v}»`, `${from}: an integer 1…64 or auto, got "${v}"`);
   return n;
 }
 
@@ -28,7 +29,7 @@ export function takeWorkers(
     const a = argv[i]!;
     if (a === '--workers' || a.startsWith('--workers=')) {
       const v = a === '--workers' ? argv[++i] : a.slice('--workers='.length);
-      if (v === undefined || v.startsWith('--')) return 'у флага --workers нет значения (число потоков или auto)';
+      if (v === undefined || v.startsWith('--')) return tr('у флага --workers нет значения (число потоков или auto)', 'the --workers flag has no value (a thread count or auto)');
       const s = parseSpec(v, '--workers');
       if (typeof s === 'string' && s !== 'auto') return s;
       spec = s;

@@ -17,6 +17,7 @@ import { visitLogRep } from './org-view.js';
 import { effectiveLambda, type SandboxNet, type SandboxStation } from './sandbox.js';
 import type { StepPerformers } from './performer-speeds.js';
 import { personKey } from './performer-speeds.js';
+import { tr } from '@ops/core';
 
 export const DISPATCH_TVD_OK = 0.1;
 export const DISPATCH_GAP = 0.03;
@@ -43,20 +44,20 @@ const r3 = (x: number): string => String(+x.toFixed(3));
  */
 export function checkDispatch(net: SandboxNet, step: string, pf: StepPerformers, nameOf: (journalId: string) => string | undefined, seed = 1): DispatchCheck {
   const st = net.stations.find((s) => s.id === step);
-  if (st === undefined || st.staffedBy !== 'pool') return { step, verdict: 'refused', why: 'шаг не из пула людей — правила выбора нет' };
+  if (st === undefined || st.staffedBy !== 'pool') return { step, verdict: 'refused', why: tr('шаг не из пула людей — правила выбора нет', 'the step is not from a people pool: there is no free-person rule') };
   const people = pf.people ?? [];
   const n = pf.base?.n ?? 0;
   const journal: Record<string, number> = {};
   for (const p of people) {
     const id = nameOf(p.id);
-    if (id === undefined) return { step, verdict: 'refused', why: `«${p.id}» из журнала нет в модели — доли не сравнить` };
+    if (id === undefined) return { step, verdict: 'refused', why: tr(`«${p.id}» из журнала нет в модели — доли не сравнить`, `"${p.id}" from the journal is not in the model: the shares cannot be compared`) };
     journal[id] = (journal[id] ?? 0) + p.share;
   }
   if ((pf.small ?? []).length > 0 || (pf.multitask ?? []).length > 0) {
-    return { step, verdict: 'refused', why: 'часть людей шага в оценку не вошла (мало работ или несколько дел в руках) — доли журнала неполные, сверять не по чему' };
+    return { step, verdict: 'refused', why: tr('часть людей шага в оценку не вошла (мало работ или несколько дел в руках) — доли журнала неполные, сверять не по чему', 'some step people are not in the estimate (few works or several jobs at once): the journal shares are incomplete, nothing to check against') };
   }
   const lam = effectiveLambda(net)[step] ?? 0;
-  if (!(lam > 0)) return { step, verdict: 'refused', why: 'на шаг в модели не приходит поток — доли не набрать' };
+  if (!(lam > 0)) return { step, verdict: 'refused', why: tr('на шаг в модели не приходит поток — доли не набрать', 'no flow reaches the step in the model: the shares cannot be gathered') };
   const warmup = Math.min(200, 50 / lam);
   const horizon = warmup + Math.min(200_000, SIM_VISITS / lam);
   const rules: NonNullable<DispatchCheck['rules']> = [];
@@ -79,15 +80,15 @@ export function checkDispatch(net: SandboxNet, step: string, pf: StepPerformers,
   }
   const [a, b] = [...rules].sort((x, y) => x.tvd - y.tvd);
   const gap = DISPATCH_GAP + 1 / Math.sqrt(Math.max(1, n));
-  const word = (r: DispatchRule): string => (r === 'any' ? 'быстрые первыми (any)' : 'дольше всех без работы (idle)');
-  const nums = rules.map((r) => `${word(r.rule)} — расхождение долей ${r3(r.tvd)}`).join('; ');
+  const word = (r: DispatchRule): string => (r === 'any' ? tr('быстрые первыми (any)', 'the fastest first (any)') : tr('дольше всех без работы (idle)', 'idle longest (idle)'));
+  const nums = rules.map((r) => `${word(r.rule)}${tr(' — расхождение долей ', ': share distance ')}${r3(r.tvd)}`).join('; ');
   if (a!.tvd > DISPATCH_TVD_OK) {
-    return { step, verdict: 'none', why: `ни одно правило не повторяет доли журнала (${nums}; годится ≤ ${DISPATCH_TVD_OK}) — раздача, вероятно, руками или по весам: подогнать вес — ops calibrate --fit-weight (Б-502)`, rules, journal };
+    return { step, verdict: 'none', why: tr(`ни одно правило не повторяет доли журнала (${nums}; годится ≤ ${DISPATCH_TVD_OK}) — раздача, вероятно, руками или по весам: подогнать вес — ops calibrate --fit-weight (Б-502)`, `no rule reproduces the journal shares (${nums}; fit is ≤ ${DISPATCH_TVD_OK}); the work is probably handed out by hand or by weights: to fit a weight, ops calibrate --fit-weight (Б-502)`), rules, journal };
   }
   if (b!.tvd - a!.tvd <= gap) {
-    return { step, verdict: 'indistinct', why: `журнал правила не различает (${nums}; различимы при разнице > ${r3(gap)} = ${DISPATCH_GAP} + 1/√${n}) — правило остаётся допущением модели`, rules, journal };
+    return { step, verdict: 'indistinct', why: tr(`журнал правила не различает (${nums}; различимы при разнице > ${r3(gap)} = ${DISPATCH_GAP} + 1/√${n}) — правило остаётся допущением модели`, `the journal does not tell the rules apart (${nums}; distinguishable at a difference > ${r3(gap)} = ${DISPATCH_GAP} + 1/√${n}); the rule stays a model assumption`), rules, journal };
   }
-  return { step, verdict: 'fits', best: a!.rule, why: `доли журнала повторяет «${word(a!.rule)}» (${nums}; порог различения ${r3(gap)})`, rules, journal };
+  return { step, verdict: 'fits', best: a!.rule, why: tr(`доли журнала повторяет «${word(a!.rule)}» (${nums}; порог различения ${r3(gap)})`, `the journal shares are reproduced by "${word(a!.rule)}" (${nums}; distinction threshold ${r3(gap)})`), rules, journal };
 }
 
 /** model person id by log name (id or label, ignoring case and spaces) */

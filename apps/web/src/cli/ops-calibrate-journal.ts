@@ -13,6 +13,7 @@
  * The model itself is not changed: without `--write` there is only a proposal (diff in the envelope, `--net-out` —
  * the proposed network).
  */
+import { tr } from '@ops/core';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -144,23 +145,23 @@ export function verifyBotJournal(text: string): ChainResult {
     try { r = parseRaw(line); } catch {
       if (line.trim() !== '' && bad === null) { bad = no; torn++; continue; }
       if (line.trim() === '') continue;
-      return { ok: false, line: no, why: 'строка не разбирается (вторая подряд оборванная)' };
+      return { ok: false, line: no, why: tr('строка не разбирается (вторая подряд оборванная)', 'the line does not parse (a second torn line in a row)') };
     }
     const rec = r.v as Record<string, unknown>;
-    if (rec === null || typeof rec !== 'object' || Array.isArray(rec)) return { ok: false, line: no, why: 'строка — не объект' };
-    if (bad !== null && rec['ev'] !== 'journal_tail_repaired') return { ok: false, line: bad, why: 'оборванная строка без записи journal_tail_repaired за ней' };
+    if (rec === null || typeof rec !== 'object' || Array.isArray(rec)) return { ok: false, line: no, why: tr('строка — не объект', 'the line is not an object') };
+    if (bad !== null && rec['ev'] !== 'journal_tail_repaired') return { ok: false, line: bad, why: tr('оборванная строка без записи journal_tail_repaired за ней', 'a torn line without a journal_tail_repaired record after it') };
     bad = null;
     const h = rec['hash'];
     const { hash: _h, ...rest } = rec;
     const body = canonWithout(r, 'hash');
     const got = createHash('sha256').update(body, 'utf8').digest('hex');
-    if (rest['prev'] !== prev) return { ok: false, line: no, why: `prev не равен отпечатку предыдущей записи (запись n=${String(rest['n'])})` };
-    if (rest['n'] !== n + 1) return { ok: false, line: no, why: `номер записи ${String(rest['n'])}, ожидался ${n + 1} (удалена или вставлена запись)` };
-    if (got !== h) return { ok: false, line: no, why: `отпечаток не сходится (запись n=${n + 1} изменена)` };
+    if (rest['prev'] !== prev) return { ok: false, line: no, why: tr(`prev не равен отпечатку предыдущей записи (запись n=${String(rest['n'])})`, `prev does not equal the hash of the previous record (record n=${String(rest['n'])})`) };
+    if (rest['n'] !== n + 1) return { ok: false, line: no, why: tr(`номер записи ${String(rest['n'])}, ожидался ${n + 1} (удалена или вставлена запись)`, `record number ${String(rest['n'])}, expected ${n + 1} (a record was removed or inserted)`) };
+    if (got !== h) return { ok: false, line: no, why: tr(`отпечаток не сходится (запись n=${n + 1} изменена)`, `the hash does not match (record n=${n + 1} was changed)`) };
     prev = h as string; n++;
     records.push(rest as unknown as BotRec);
   }
-  if (bad !== null) return { ok: false, line: bad, why: 'последняя строка оборвана' };
+  if (bad !== null) return { ok: false, line: bad, why: tr('последняя строка оборвана', 'the last line is torn') };
   return { ok: true, records, torn };
 }
 

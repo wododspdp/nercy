@@ -18,11 +18,22 @@
  */
 import { normInv } from '@ops/analytic';
 import { ksCritical } from './log-map.js';
+import { getLang, tr } from '@ops/core';
 
 export type ShapeKind = 'deterministic' | 'exponential' | 'gamma' | 'lognormal' | 'weibull';
 export const SHAPE_LABEL: Record<ShapeKind, string> = {
   deterministic: 'константа', exponential: 'экспонента', gamma: 'гамма', lognormal: 'логнормаль', weibull: 'Вейбулл',
 };
+export const SHAPE_LABEL_EN: Record<ShapeKind, string> = {
+  deterministic: 'constant', exponential: 'exponential', gamma: 'gamma', lognormal: 'lognormal', weibull: 'Weibull',
+};
+/** the shape name in the CLI language (the `label` stored in files stays SHAPE_LABEL) */
+export const shapeLabel = (k: ShapeKind): string => (getLang() === 'en' ? SHAPE_LABEL_EN : SHAPE_LABEL)[k];
+/** a stored shape label (SHAPE_LABEL value) → the name in the CLI language */
+export const shapeWord = (label: string): string => { const k = (Object.keys(SHAPE_LABEL) as ShapeKind[]).find((x) => SHAPE_LABEL[x] === label); return k === undefined ? label : shapeLabel(k); };
+const TAIL_WORD_EN: Record<string, string> = { 'лёгкий': 'light', 'как у экспоненты': 'like the exponential', 'тяжёлый': 'heavy' };
+/** the tail verdict (a stored code) in the CLI language */
+export const tailWord = (v: string): string => (getLang() === 'en' ? TAIL_WORD_EN[v] ?? v : v);
 export const FIT_MIN_N = 20;
 /** thresholds of the "heavy" / "light" tail verdict — ratio to the exponential with the same mean */
 export const TAIL_HEAVY = 1.25;
@@ -190,8 +201,8 @@ export function weibullShapeMle(ys: readonly number[]): number {
 
 export function fitShapes(xs: readonly number[]): ShapeReport {
   const v = xs.filter((x) => Number.isFinite(x));
-  if (v.some((x) => x < 0)) throw new Error('подбор формы: отрицательное время в выборке');
-  if (v.length < FIT_MIN_N) throw new Error(`подбор формы: ${v.length} наблюдений — нужно ≥ ${FIT_MIN_N}`);
+  if (v.some((x) => x < 0)) throw new Error(tr('подбор формы: отрицательное время в выборке', 'shape fit: a negative time in the sample'));
+  if (v.length < FIT_MIN_N) throw new Error(tr(`подбор формы: ${v.length} наблюдений — нужно ≥ ${FIT_MIN_N}`, `shape fit: ${v.length} observations, ≥ ${FIT_MIN_N} needed`));
   const n = v.length;
   const sorted = [...v].sort((a, b) => a - b);
   const mean = v.reduce((a, b) => a + b, 0) / n;
@@ -212,14 +223,14 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
   if (allSame) {
     const c = sorted[0]!;
     const det: ShapeFit = { kind: 'deterministic', params: { value: mean }, mean, cv: 0, nParams: 1, logLik: Infinity, aic: -Infinity, ks: 0, fits: true, cdf: (x) => (x < c ? 0 : 1), quantile: () => c };
-    notes.push('все значения одинаковы — константа; непрерывные формы не подбираются');
+    notes.push(tr('все значения одинаковы — константа; непрерывные формы не подбираются', 'all values are equal: a constant; continuous shapes are not fitted'));
     return { n, zeros: 0, best: det, candidates: [det], tail: tailOf(det), notes };
   }
 
   const pos = v.filter((x) => x > 0);
   const zeros = n - pos.length;
-  if (zeros > 0) notes.push(`${zeros} нулевых длительностей не вошли в подбор непрерывных форм (у них плотность в нуле не определена)`);
-  if (pos.length < FIT_MIN_N) throw new Error(`подбор формы: положительных значений ${pos.length} — нужно ≥ ${FIT_MIN_N}`);
+  if (zeros > 0) notes.push(tr(`${zeros} нулевых длительностей не вошли в подбор непрерывных форм (у них плотность в нуле не определена)`, `${zeros} zero durations are left out of the continuous shape fit (their density at zero is undefined)`));
+  if (pos.length < FIT_MIN_N) throw new Error(tr(`подбор формы: положительных значений ${pos.length} — нужно ≥ ${FIT_MIN_N}`, `shape fit: ${pos.length} positive values, ≥ ${FIT_MIN_N} needed`));
   const m = pos.length;
   const ps = [...pos].sort((a, b) => a - b);
   const pmean = pos.reduce((a, b) => a + b, 0) / m;
@@ -270,16 +281,16 @@ export function fitShapes(xs: readonly number[]): ShapeReport {
 
   out.sort((a, b) => (a.aic - b.aic) || (a.ks - b.ks));
   const best = out[0]!;
-  if (!best.fits) notes.push(`лучшая по AIC форма «${SHAPE_LABEL[best.kind]}» всё же отвергается KS (${best.ks.toFixed(3)} ≥ ${crit.toFixed(3)}) — ни одна форма из набора не описывает выборку; смотрите график и таблицу квантилей`);
-  if (best.kind === 'weibull' && best.params['k']! < 1) notes.push(`Вейбулл с формой k = ${best.params['k']!.toFixed(2)} < 1 — хвост тяжелее экспоненты`);
+  if (!best.fits) notes.push(tr(`лучшая по AIC форма «${SHAPE_LABEL[best.kind]}» всё же отвергается KS (${best.ks.toFixed(3)} ≥ ${crit.toFixed(3)}) — ни одна форма из набора не описывает выборку; смотрите график и таблицу квантилей`, `the best shape by AIC, "${SHAPE_LABEL_EN[best.kind]}", is still rejected by KS (${best.ks.toFixed(3)} ≥ ${crit.toFixed(3)}): no shape of the set describes the sample; see the plot and the quantile table`));
+  if (best.kind === 'weibull' && best.params['k']! < 1) notes.push(tr(`Вейбулл с формой k = ${best.params['k']!.toFixed(2)} < 1 — хвост тяжелее экспоненты`, `Weibull with shape k = ${best.params['k']!.toFixed(2)} < 1: the tail is heavier than the exponential`));
   // the engine supports the Weibull (shape: weibull by mean and cv) — the shape is transferred to the model by `ops apply-fit`
-  if (best.kind === 'weibull') notes.push('Вейбулл переносится в схему: ops apply-fit (shape: weibull, среднее и cv шага)');
+  if (best.kind === 'weibull') notes.push(tr('Вейбулл переносится в схему: ops apply-fit (shape: weibull, среднее и cv шага)', 'Weibull is moved into the scheme by ops apply-fit (shape: weibull, the step mean and cv)'));
   const tail = tailOf(best);
-  if (tail.verdict === 'тяжёлый') notes.push(`тяжёлый хвост: ${tail.by} журнала в ${(tail.ratio).toFixed(2)} раза дальше от среднего, чем у экспоненты — среднее и p95 модели чувствительны к редким долгим случаям`);
-  if (tail.underestimates) notes.push(`выбранная форма занижает хвост: p99 формы ${+tail.fittedP99.toPrecision(3)} против ${+tail.empP99.toPrecision(3)} в журнале (${tail.p99GapPct.toFixed(0)}%)`);
+  if (tail.verdict === 'тяжёлый') notes.push(tr(`тяжёлый хвост: ${tail.by} журнала в ${(tail.ratio).toFixed(2)} раза дальше от среднего, чем у экспоненты — среднее и p95 модели чувствительны к редким долгим случаям`, `heavy tail: the journal ${tail.by} is ${(tail.ratio).toFixed(2)} times further from the mean than the exponential; the model mean and p95 are sensitive to rare long cases`));
+  if (tail.underestimates) notes.push(tr(`выбранная форма занижает хвост: p99 формы ${+tail.fittedP99.toPrecision(3)} против ${+tail.empP99.toPrecision(3)} в журнале (${tail.p99GapPct.toFixed(0)}%)`, `the chosen shape understates the tail: p99 of the shape ${+tail.fittedP99.toPrecision(3)} vs ${+tail.empP99.toPrecision(3)} in the journal (${tail.p99GapPct.toFixed(0)}%)`));
   // when the parametric shapes miss the tail or are rejected, a shape built from the log's quantiles is available
-  if ((tail.underestimates || !best.fits) && n >= EMP_MIN_N) notes.push('форма по квантилям журнала сохраняет хвост как в данных: ops apply-fit --shape quantiles');
-  if (n < TAIL_P99_MIN_N) notes.push(`наблюдений ${n} < ${TAIL_P99_MIN_N}: хвост оценён по p95, p99 по выборке ненадёжен`);
+  if ((tail.underestimates || !best.fits) && n >= EMP_MIN_N) notes.push(tr('форма по квантилям журнала сохраняет хвост как в данных: ops apply-fit --shape quantiles', 'a shape by the journal quantiles keeps the tail as in the data: ops apply-fit --shape quantiles'));
+  if (n < TAIL_P99_MIN_N) notes.push(tr(`наблюдений ${n} < ${TAIL_P99_MIN_N}: хвост оценён по p95, p99 по выборке ненадёжен`, `${n} observations < ${TAIL_P99_MIN_N}: the tail is judged by p95, the sample p99 is unreliable`));
   return { n, zeros, best, candidates: out, tail, notes };
 }
 
@@ -298,10 +309,10 @@ export const EMP_GRID_TAIL_N = 1000;
  */
 export function empiricalPoints(xs: readonly number[]): { points: Array<[number, number]> } | { refused: string } {
   const v = xs.filter((x) => Number.isFinite(x));
-  if (v.some((x) => x < 0)) return { refused: 'отрицательное время в выборке' };
-  if (v.length < EMP_MIN_N) return { refused: `${v.length} наблюдений — для формы по квантилям нужно ≥ ${EMP_MIN_N} (иначе хвост — случайный максимум)` };
+  if (v.some((x) => x < 0)) return { refused: tr('отрицательное время в выборке', 'a negative time in the sample') };
+  if (v.length < EMP_MIN_N) return { refused: tr(`${v.length} наблюдений — для формы по квантилям нужно ≥ ${EMP_MIN_N} (иначе хвост — случайный максимум)`, `${v.length} observations; a quantile shape needs ≥ ${EMP_MIN_N} (otherwise the tail is a random maximum)`) };
   const sorted = [...v].sort((a, b) => a - b);
-  if (sorted[sorted.length - 1]! - sorted[0]! <= 1e-9 * Math.max(1, Math.abs(sorted[0]!))) return { refused: 'все значения одинаковы — это константа, а не форма' };
+  if (sorted[sorted.length - 1]! - sorted[0]! <= 1e-9 * Math.max(1, Math.abs(sorted[0]!))) return { refused: tr('все значения одинаковы — это константа, а не форма', 'all values are equal: a constant, not a shape') };
   const grid: number[] = [...EMP_GRID];
   if (v.length >= EMP_GRID_TAIL_N) grid.splice(grid.indexOf(0.99) + 1, 0, 0.995, 0.999);
   const points: Array<[number, number]> = [];

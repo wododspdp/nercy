@@ -38,7 +38,7 @@ function `buildNextReport` (`apps/web/src/logic/next-report.ts`, reused by the U
 A refusal of any of them is not a crash: it is listed in `result.inputs` and as a `W_NEXT_INPUT` warning, and the
 parts that need it score 0 with the reason.
 
-Output: without `--json` — a short human summary (Russian, like the rest of the CLI) ending with the quests; with
+Output: without `--json` — a short human summary (Russian by default; English with `--lang en` or `NERCY_LANG=en`) ending with the quests; with
 `--json` — the envelope, command `ops next` (schema: `contract/output.schema.json` `$defs/next`). In a workspace the
 envelope is also written to `<dir>/out/next.json`.
 
