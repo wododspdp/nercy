@@ -163,7 +163,7 @@ Nercy builds on ideas from these projects and sits next to them:
 
 Known rough edges, stated plainly:
 
-- **CLI output text is Russian by default; English is partial.** `--lang en` (or `NERCY_LANG=en`, also through the MCP server) gives English text for the founder's path so far: `ops start`, `ops next`, `ops view`, `ops import`, plus shared argument errors. Other commands (`draft`, `report --onepager`, `run`, `validate`, `explain`, `compare`, `agent-fit`, backtest, forecast, …) and the usage text are still Russian under `--lang en`. The JSON field names, codes and numbers are stable and do not depend on the language.
+- **CLI output text is Russian by default; English is partial.** `--lang en` (or `NERCY_LANG=en`, also through the MCP server) gives English text for the founder's path so far: `ops start`, `ops next`, `ops view`, `ops import`, `ops discover`, `ops apply-fit`, `ops backtest`, `ops readiness --voi`, `ops migrate` and `ops draft` (its stage lines and report; the `validate` stage text is still Russian), plus shared argument errors. Nested commands inherit the language. Other commands (`report --onepager`, `run`, `validate`, `explain`, `compare`, `agent-fit`, forecast, calibrate, …), metric names and the general usage text are still Russian under `--lang en`. Some stored codes inside files stay Russian on purpose (backtest verdicts, shape labels in the fit file, weekday bins). The JSON field names, codes and numbers are stable and do not depend on the language.
 - Code comments are partly in Russian. A readability pass is in progress: English comments, and splitting large modules (the simulator core is one large file).
 - Synthetic cases use Russian identifiers for some classes and tags.
 - The provenance guard checks that an interval *exists*, not that it is *correct*, and it does not parse numbers inside free text. Known gaps are listed explicitly in its whitelist.
@@ -171,7 +171,7 @@ Known rough edges, stated plainly:
 
 Roadmap (no dates promised):
 
-- English CLI output (ru/en): started; `--lang en` covers start / next / view / import. Next: draft, report --onepager, then the rest. The default stays Russian until decided otherwise.
+- English CLI output (ru/en): started; `--lang en` covers start / next / view / import / discover / apply-fit / backtest / readiness --voi / migrate / draft. Next: validate, report --onepager, the usage text, then the rest. The default stays Russian until decided otherwise.
 - Readability: module split, English comments.
 - Plugins and industry packs (templates, adapters, priors cards).
 - Live cases and a public forecast registry, so the track record can be checked by anyone.

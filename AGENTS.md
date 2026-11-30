@@ -24,7 +24,7 @@ pnpm install
 pnpm ops validate contract/examples/valid/minimal.json   # smoke test: exit code 0, status "ok"
 ```
 
-Every command prints one JSON envelope `{status, code, meta, errors[], warnings[], result}` (`contract/output.schema.json`); `--out -` sends it to stdout (`ops validate` without `--out` does too), `--json` where a command offers it. Use `pnpm -s ops …` (silent) when you read that JSON from stdout, so pnpm's own banner does not get mixed in; the `ops:` progress lines go to stderr. Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable file, `3` result not written. The human-readable CLI text is Russian by default; `--lang en` / `NERCY_LANG=en` makes it English for start, next, view and import (other commands are not translated yet). Read the JSON, and speak to the founder in the founder's language.
+Every command prints one JSON envelope `{status, code, meta, errors[], warnings[], result}` (`contract/output.schema.json`); `--out -` sends it to stdout (`ops validate` without `--out` does too), `--json` where a command offers it. Use `pnpm -s ops …` (silent) when you read that JSON from stdout, so pnpm's own banner does not get mixed in; the `ops:` progress lines go to stderr. Exit codes: `0` ok, `1` input rejected or refused, `2` bad arguments or unreadable file, `3` result not written. The human-readable CLI text is Russian by default; `--lang en` / `NERCY_LANG=en` makes it English for start, next, view, import, discover, apply-fit, backtest, readiness --voi, migrate and draft (other commands are not translated yet; nested calls inherit the language). Read the JSON, and speak to the founder in the founder's language.
 
 ### Using it over MCP
 
