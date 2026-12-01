@@ -73,6 +73,17 @@ describe('amocrm (repository example)', () => {
     const t = JSON.stringify(out());
     for (const x of ['Ann', 'example.test/in', 'sig=demo', 'ann@', 'Welcome flow', '501']) expect(t).not.toContain(x);
   });
+  it('the feed repeats an event at a page boundary: kept once, the repeats counted in the manifest', () => {
+    const files = filesOf(join(ROOT, 'amocrm', 'fixtures')).map((f) => {
+      if (f.path !== 'events_sample.json') return f;
+      const d = JSON.parse(f.text) as { events: unknown[] };
+      return { ...f, text: JSON.stringify({ ...d, events: [...d.events, d.events[1], d.events[1]] }) };
+    });
+    const r = ok('amocrm', { id: 'crm', files });
+    expect(r.schema.events.map((e) => e.id)).toEqual(['ev:e1', 'ev:e2', 'ev:e3', 'ev:e4']);
+    expect(r.manifest.read.find((x) => x.ref === 'events_sample.json')).toMatchObject({ count: 4 });
+    expect(r.manifest.not_read.map((n) => n.what)).toContain('repeated events in the feed: 2 (kept once)');
+  });
   it('not an amoCRM dump → an error, not an empty schema', () => {
     expect(ADAPTERS['amocrm']!.run({ id: 'x', files: [{ path: 'a.json', text: '{}' }], options: {} })).toHaveProperty('error');
   });

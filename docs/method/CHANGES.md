@@ -25,6 +25,10 @@ v4 won in one test (T9, business A) and lost in the other three. **Why.** (1) Th
 6. **Knowledge out of heads** is written as a [knowledge card](templates/knowledge-card.md) and verified by a second person doing the work by it.
 7. **The agent protocol** is rewritten around this cycle (modes A and B); the v4 steps stay as the [model loop](../agent/model-loop.md). → [AGENTS.md](../../AGENTS.md).
 
+8. **One common schema, adapters outside the core** (stage 2). The signs read one schema of five entities — automation, performer, account, recipient of a signal, event — and an adapter manifest that says what was read and what was **not** read; the unread is a blind zone. `ops connect` checks every adapter's output before it reaches the signs. Editorial, from the project decision of 01.12.2026; no new case.
+9. **Severity is derived, not assigned.** From the volume through the point as a share of the whole flow, a precedent and money without a rule; unknown when the volume is unknown, and then the card asks for it. → [signals.md](signals.md#the-severity-rule). Thresholds proposed in the project and frozen in the parameters before any run.
+10. **Questions are ranked by the number of cards an answer closes.** → [AGENTS.md](../../AGENTS.md).
+
 These tests are not evidence that v5 works. The proof is planned on a third business that the author does not know from the inside, with an answer key made by someone else; the rules are frozen before that run.
 
 ## v4 — 30 Nov 2026
