@@ -70,10 +70,18 @@ export const amocrm: Adapter = {
     let eventsRaw: unknown = null;
     const evf = byName.get('events_sample.json');
     if (evf !== undefined) { try { eventsRaw = json(evf.text); } catch { eventsRaw = null; } }
-    const evList = listOf(eventsRaw, 'events');
+    // the feed loses and repeats events of one second at a page boundary: an id is kept once, the repeats are counted
+    const seenEv = new Set<string>(); let repeated = 0;
+    const evList = listOf(eventsRaw, 'events').filter((e) => {
+      if (e['id'] === undefined) return true;
+      const k = String(e['id']);
+      if (seenEv.has(k)) { repeated += 1; return false; }
+      seenEv.add(k); return true;
+    });
     const windows = isObj(eventsRaw) && Array.isArray(eventsRaw['windows']) ? (eventsRaw['windows'] as unknown[]).filter(isObj) : [];
     if (evf !== undefined) read.push({ what: 'events (sample)', ref: 'events_sample.json', count: evList.length });
     else notRead.push({ what: 'events_sample.json', why: 'no such file in the input' });
+    if (repeated > 0) notRead.push({ what: `repeated events in the feed: ${repeated} (kept once)`, why: 'the API repeats (and may lose) events of one second at a page boundary' });
     const truncated = windows.filter((w) => w['truncated_at_300'] === true).length;
 
     const performers: Performer[] = [];
