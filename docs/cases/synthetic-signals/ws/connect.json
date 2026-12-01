@@ -1,0 +1,9 @@
+{
+  "kind": "connect",
+  "version": 2,
+  "sources": [
+    { "id": "crm", "adapter": "files", "out": "adapters/crm", "note": "written by the workshop's own adapter; connect only checks it" },
+    { "id": "chat", "adapter": "telegram_json", "input": "inputs/telegram.json", "repeat": true, "note": "the ops chat export (Telegram Desktop → JSON)" },
+    { "id": "till", "adapter": "none", "note": "a paper cash book: no adapter" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "widgets": [
+    {
+     "id": 1,
+     "code": "demo_sms",
+     "is_active_in_account": true
+    },
+    {
+     "id": 2,
+     "code": "demo_off",
+     "is_active_in_account": false
+    }
+   ]
+  }
+ ]
+}

@@ -92,6 +92,7 @@
             "ops judge anchor",
             "ops control", "ops control pack", "ops control seal", "ops control score", "ops control verdict",
             "ops intake", "ops intake interview-script", "ops intake interviews", "ops intake chat",
+            "ops connect", "ops scan", "ops signals", "ops rescan", "ops answers",
             "ops"
           ]
         },

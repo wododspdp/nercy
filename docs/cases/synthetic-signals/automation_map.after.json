@@ -1,0 +1,50 @@
+{
+  "kind": "automation_map",
+  "version": 1,
+  "business": "synthetic-workshop",
+  "collected_at": "2026-12-09",
+  "sources": [
+    { "id": "crm", "type": "crm", "note": "robots and webhooks of a made-up CRM" },
+    { "id": "server", "type": "server", "note": "crontab and bot processes of a made-up server" }
+  ],
+  "automations": [
+    {
+      "id": "pay-watch", "title": "Payment watch: unpaid order after 3 days", "kind": "watch", "system": "crm",
+      "trigger": "order unpaid 3 days", "action": "sends an alert",
+      "writes": [], "notifies": [{ "kind": "chat", "id": "CH-ops" }, { "kind": "person", "id": "OWN", "via": "messenger" }], "account": "OWN",
+      "evidence": [{ "source": "crm", "ref": "robot:pay-watch", "fact": "the work chat added as a recipient" }]
+    },
+    {
+      "id": "lead-intake", "title": "Lead form to CRM", "kind": "webhook", "system": "crm",
+      "trigger": "site form sent", "action": "creates a lead",
+      "writes": [{ "system": "crm", "field": "lead" }],
+      "notifies": [{ "kind": "chat", "id": "CH-sales" }, { "kind": "person", "id": "M1" }], "account": "service",
+      "evidence": [{ "source": "crm", "ref": "webhook:lead-intake", "fact": "webhook settings" }]
+    },
+    {
+      "id": "stock-sync", "title": "Stock sheet sync", "kind": "integration", "system": "sheet",
+      "trigger": "every hour", "action": "copies stock to the CRM",
+      "writes": [{ "system": "crm", "field": "stock" }],
+      "notifies": [{ "kind": "chat", "id": "CH-ops" }], "account": "OWN",
+      "evidence": [{ "source": "crm", "ref": "integration:stock-sync", "fact": "connected under the owner's login" }]
+    },
+    {
+      "id": "nightly-backup", "title": "Nightly export", "kind": "cron", "host": "server",
+      "trigger": "03:00 daily", "action": "dumps the orders table", "schedule": "0 3 * * *",
+      "writes": [{ "system": "disk" }], "notifies": [], "account": "unknown",
+      "evidence": [{ "source": "server", "ref": "crontab:line 4", "fact": "no MAILTO, no log" }]
+    },
+    {
+      "id": "reminder-bot", "title": "Client reminder bot", "kind": "bot", "host": "server",
+      "trigger": "a day before pickup", "action": "texts the client",
+      "writes": [], "notifies": [{ "kind": "person", "id": "M2" }], "account": "service",
+      "evidence": [{ "source": "server", "ref": "process:reminder-bot", "fact": "token moved to the service account; errors still go to the manager" }]
+    },
+    {
+      "id": "old-robot", "title": "Old discount robot", "kind": "robot", "system": "crm", "status": "disabled",
+      "trigger": "deal won", "action": "sets a discount",
+      "writes": [], "notifies": [{ "kind": "person", "id": "OWN" }], "account": "OWN",
+      "evidence": [{ "source": "crm", "ref": "robot:old-robot", "fact": "switched off" }]
+    }
+  ]
+}

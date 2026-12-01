@@ -1,0 +1,66 @@
+{
+  "kind": "nercy_schema",
+  "version": 2,
+  "source": "crm",
+  "automations": [
+    {
+      "id": "pay-watch", "title": "Payment watch: unpaid order after 3 days", "kind": "watch", "system": "crm",
+      "trigger": "order unpaid 3 days", "action": "messages the owner", "writes": [],
+      "notifies": [{ "kind": "person", "id": "OWN", "via": "messenger" }], "account": "acc-own",
+      "volume": { "unit": "deals", "value": 40, "period": { "from": "2026-11-01", "to": "2026-11-30" }, "source": { "system": "crm", "ref": "orders with a payment check, November" } },
+      "evidence": [{ "source": "crm", "ref": "robots/pay-watch", "fact": "robot settings: one recipient" }]
+    },
+    {
+      "id": "lead-intake", "title": "Lead form to CRM", "kind": "webhook", "system": "crm",
+      "trigger": "site form sent", "action": "creates a deal", "writes": [{ "system": "crm", "field": "deal" }],
+      "notifies": [{ "kind": "chat", "id": "CH-sales" }, { "kind": "person", "id": "M1" }], "account": "acc-svc",
+      "volume": { "unit": "deals", "value": 120, "period": { "from": "2026-11-01", "to": "2026-11-30" }, "source": { "system": "crm", "ref": "deals created by the form, November" } },
+      "evidence": [{ "source": "crm", "ref": "webhooks/lead-intake", "fact": "webhook settings" }]
+    },
+    {
+      "id": "stock-sync", "title": "Stock sheet sync", "kind": "integration", "system": "crm",
+      "trigger": "every hour", "action": "copies stock into the sheet", "writes": [{ "system": "sheet", "field": "stock" }],
+      "notifies": [{ "kind": "chat", "id": "CH-ops" }], "account": "acc-own",
+      "volume": { "unit": "deals", "value": 25, "period": { "from": "2026-11-01", "to": "2026-11-30" }, "source": { "system": "crm", "ref": "deals with stock items, November" } },
+      "evidence": [{ "source": "crm", "ref": "integrations/stock-sync", "fact": "integration runs under the owner's login" }]
+    },
+    {
+      "id": "nightly-backup", "title": "Nightly export", "kind": "cron", "system": "server",
+      "trigger": "cron 0 2 * * *", "action": "exports orders to a file", "writes": [{ "system": "server", "field": "orders.csv" }],
+      "notifies": [], "account": "unknown", "volume": null,
+      "precedent": { "date": "2026-10-12", "detected_after_days": 4, "ref": "owner's note: export silent for 4 days in October" },
+      "evidence": [{ "source": "server", "ref": "crontab:3", "fact": "cron line, no MAILTO" }]
+    },
+    {
+      "id": "reminder-bot", "title": "Client reminder bot", "kind": "bot", "system": "server",
+      "trigger": "daily 10:00", "action": "reminds clients of pickup", "writes": [],
+      "notifies": [{ "kind": "person", "id": "M2" }], "account": "acc-m2",
+      "volume": { "unit": "deals", "value": 9, "period": { "from": "2026-11-01", "to": "2026-11-30" }, "source": { "system": "crm", "ref": "deals with a pickup reminder, November" } },
+      "evidence": [{ "source": "server", "ref": "bots/reminder-bot", "fact": "bot token in the manager's account" }]
+    },
+    {
+      "id": "old-robot", "title": "Old discount robot", "kind": "robot", "system": "crm", "status": "disabled",
+      "trigger": "deal won", "action": "sets a discount", "writes": [{ "system": "crm", "field": "discount" }],
+      "notifies": [{ "kind": "person", "id": "OWN" }], "account": "acc-own", "volume": null,
+      "evidence": [{ "source": "crm", "ref": "robots/old-robot", "fact": "robot switched off" }]
+    }
+  ],
+  "performers": [
+    { "code": "OWN", "kind": "person", "role": "owner", "evidence": [{ "source": "crm", "ref": "users/1", "fact": "a CRM user" }] },
+    { "code": "M1", "kind": "person", "role": "manager", "evidence": [{ "source": "crm", "ref": "users/2", "fact": "a CRM user" }] },
+    { "code": "M2", "kind": "person", "role": "manager", "evidence": [{ "source": "crm", "ref": "users/3", "fact": "a CRM user" }] }
+  ],
+  "accounts": [
+    { "code": "acc-own", "kind": "personal", "holder": "OWN", "evidence": [{ "source": "crm", "ref": "integrations/stock-sync", "fact": "authorised by OWN" }] },
+    { "code": "acc-m2", "kind": "personal", "holder": "M2", "evidence": [{ "source": "server", "ref": "bots/reminder-bot", "fact": "token issued to M2" }] },
+    { "code": "acc-svc", "kind": "service", "evidence": [{ "source": "crm", "ref": "webhooks/lead-intake", "fact": "service integration" }] }
+  ],
+  "recipients": [
+    { "kind": "chat", "code": "CH-sales", "evidence": [{ "source": "crm", "ref": "webhooks/lead-intake", "fact": "notification target" }] },
+    { "kind": "chat", "code": "CH-ops", "evidence": [{ "source": "crm", "ref": "integrations/stock-sync", "fact": "notification target" }] },
+    { "kind": "person", "code": "OWN", "evidence": [{ "source": "crm", "ref": "robots/pay-watch", "fact": "notification target" }] },
+    { "kind": "person", "code": "M1", "evidence": [{ "source": "crm", "ref": "webhooks/lead-intake", "fact": "notification target" }] },
+    { "kind": "person", "code": "M2", "evidence": [{ "source": "server", "ref": "bots/reminder-bot", "fact": "notification target" }] }
+  ],
+  "events": []
+}

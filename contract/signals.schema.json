@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nercy.local/contract/signals.v2.schema.json",
+  "title": "signals v2: the output of ops signals (signals.json), the input of ops rescan and ops answers",
+  "type": "object",
+  "required": ["kind", "version", "lang", "date", "inputs", "blind", "params", "coverage", "cards", "questions"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "const": "signals" },
+    "version": { "const": 2 },
+    "lang": { "enum": ["ru", "en"] },
+    "date": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "the run date (--date, else the latest end of the input periods); dates.opened of new cards" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scan": { "type": "object", "required": ["files", "automations"], "additionalProperties": false, "properties": { "files": { "type": "array", "items": { "type": "string" } }, "automations": { "type": "integer", "minimum": 0 } } },
+        "trace": { "type": "object", "required": ["file", "entries"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "entries": { "type": "integer", "minimum": 0 } } },
+        "intake": { "type": "array", "items": { "type": "object", "required": ["file", "people", "items"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "people": { "type": "integer", "minimum": 0 }, "items": { "type": "integer", "minimum": 0 } } } },
+        "events": { "type": "object", "required": ["files", "events", "signals"], "additionalProperties": false, "properties": { "files": { "type": "array", "items": { "type": "string" } }, "events": { "type": "integer", "minimum": 0 }, "signals": { "type": "integer", "minimum": 0 } } },
+        "sources": {
+          "type": "array",
+          "description": "ops signals --ws: every source of connect.json with its connect status; only connected ones were read",
+          "items": { "type": "object", "required": ["id", "status"], "additionalProperties": false, "properties": { "id": { "type": "string" }, "status": { "enum": ["connected", "missing", "invalid", "unchecked"] }, "adapter": { "type": "string" } } }
+        },
+        "flow": {
+          "type": "array",
+          "items": { "type": "object", "required": ["source", "unit", "value"], "additionalProperties": false, "properties": { "source": { "type": "string" }, "unit": { "enum": ["deals", "money"] }, "value": { "type": "number" }, "currency": { "type": ["string", "null"] }, "sample": { "type": "boolean" } } }
+        }
+      }
+    },
+    "blind": {
+      "type": "array",
+      "description": "what was not looked at: sources not connected or refused, what the adapters did not read, signals not checked",
+      "items": { "type": "object", "required": ["kind", "what", "why"], "additionalProperties": false, "properties": { "kind": { "enum": ["source", "not_read", "signal", "data"] }, "source": { "type": "string" }, "what": { "type": "string" }, "why": { "type": "string" } } }
+    },
+    "params": { "type": "object", "additionalProperties": { "type": "object" } },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["signal", "status", "needs", "cards"],
+        "additionalProperties": false,
+        "properties": {
+          "signal": { "enum": ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12"] },
+          "status": { "enum": ["ran", "no_data", "skeleton"], "description": "ran: the rule was applied; no_data: an input it needs is missing (E_SIGNAL_NO_DATA); skeleton: the data is there, the rule comes in a later stage" },
+          "needs": { "type": "array", "items": { "$ref": "#/$defs/data" } },
+          "missing": { "type": "array", "items": { "$ref": "#/$defs/data" } },
+          "cards": { "type": "integer", "minimum": 0 },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "cards": { "type": "array", "items": { "$ref": "https://nercy.local/contract/signal-card.v2.schema.json" } },
+    "questions": {
+      "type": "array",
+      "description": "questions to people ranked by how many cards one answer closes (protocol step 4); a question exists only if its answer can change a card's status",
+      "items": {
+        "type": "object",
+        "required": ["id", "key", "who", "question", "closes"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^Q\\d+$" },
+          "key": { "type": "string", "minLength": 1 },
+          "who": { "type": "string", "minLength": 1 },
+          "question": { "type": "string", "minLength": 1 },
+          "closes": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "data": { "enum": ["scan", "trace", "chat", "intake", "cash", "exports"] }
+  }
+}

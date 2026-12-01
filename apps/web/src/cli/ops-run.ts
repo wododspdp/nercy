@@ -124,6 +124,10 @@ export const OPS_USAGE =
   + '       ops next <model.json | рабочая-папка> [--json] [--log <журнал.csv>] [--voi] [--exception класс] [--out f] [--R n] [--seed n] [--warmup t] [--horizon t]   (где мы: полнота 0–100 по частям, что торчит, чего не хватает, что пока нельзя утверждать, 1–3 следующих задания; docs/agent/next.md)\n'
   + '       ops control pack <каталог> --out <пакет> [--deny слово,…] [--deny-mode skip|refuse] [--hints <словарь>] [--json]  |  ops control seal <файл>… [--registry <f.jsonl>] [--at ISO] [--json]\n'
   + '       ops control score --case <case.json> [--out f|-] [--json]  |  ops control verdict --case <case.json> [--out f|-] [--json]   (контрольные кейсы: слепой пакет с проверкой намёков и MANIFEST.sha256, печать хэшей, счёт полосок и вердикт «работает / не работает / нельзя сказать» по правилам документа; без LLM)\n'
+  + '       ops scan --in <automation_map.json|папка> [--out карта.json] [--json]  |  ops signals [--ws <рабочая-папка>] [--scan <схема|карта|папка>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params пороги.json] [--date ГГГГ-ММ-ДД] [--top 20] [--out <папка>] [--json]  |  ops rescan --before <signals.json> --after <signals.json> [--out f] [--json]\n'
+  + '         v5: scan — карта «что работает само» (кому сигналит, на чьей учётке); signals — косвенные признаки поломки P1–P12 → signals.json + cards.md; rescan — какие признаки исчезли/появились (docs/method/signals.md)\n'
+  + '       ops connect <рабочая-папка> [--repeat] [--json]  |  ops answers --signals <signals.json> --form <ответы.csv|json> [--rescan <rescan.json>] [--out <папка>] [--json]\n'
+  + '         v5: connect — адаптеры источников из connect.json → общая схема + манифест, проверки (схема, манифест, доказательства, ключи, имена в кодах, повторяемость) → sources.md; не прошёл — в signals не идёт; answers — ответы людей меняют статусы карточек (только с причиной; fixed — только по rescan; accepted_risk — кто/почему/когда пересмотреть)\n'
   + '       ops sweep … = ops run … --sweep;  ops check-history … = ops backtest …\n'
   + '       ops --help | ops --version\n'
   + 'коды выхода: 0 — готово, 1 — вход отклонён (ошибки модели/линтера), 2 — аргументы, 3 — не записан результат';
@@ -966,6 +970,9 @@ async function opsMainBody(
   // `ops sweep --help` prints help; `--sweep` is not duplicated for the alias
   // `ops judge --help` / `ops judge <sub> --help` — the judge usage, not the general one (ops-judge.ts)
   if (argv[0] === 'judge') return (await import('./ops-judge.js')).opsJudgeMain(argv, log, stdout);
+  // v5 diagnostics: what works by itself, signs of breakage, rescan — own usage and argument parsing (ops-signals.ts)
+  if (argv[0] === 'scan' || argv[0] === 'signals' || argv[0] === 'rescan' || argv[0] === 'answers') return (await import('./ops-signals.js')).opsSignalsMain(argv, log, stdout);
+  if (argv[0] === 'connect') return (await import('./ops-connect.js')).opsConnectMain(argv, log, stdout);
   if (argv.length === 2 && (argv[1] === '--help' || argv[1] === '-h')) { stdout(OPS_USAGE + '\n'); return 0; }
   // funnel and staff modules — own argument parsing in ops-funnel.ts
   if (argv[0] === 'funnel' || argv[0] === 'staff-dynamics') return (await import('./ops-funnel.js')).opsModulesMain(argv, log, stdout);

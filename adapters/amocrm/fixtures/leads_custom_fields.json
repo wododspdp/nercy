@@ -1,0 +1,9 @@
+{
+ "custom_fields": [
+  {
+   "id": 77,
+   "name": "Pickup date",
+   "type": "date"
+  }
+ ]
+}

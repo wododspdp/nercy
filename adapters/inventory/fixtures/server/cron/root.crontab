@@ -1,0 +1,2 @@
+MAILTO=ops@example.test
+0 4 * * * /usr/sbin/logrotate /etc/logrotate.conf

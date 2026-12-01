@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nercy.local/contract/manual-map.v1.schema.json",
+  "title": "manual_map v1: what people do by hand (output of ops trace, input of ops signals --trace)",
+  "description": "One entry per manual action: person → action → field → time → after a robot? People are codes. A chat can be turned into entries too (source chat, action message, field the topic).",
+  "type": "object",
+  "required": ["kind", "version", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "const": "manual_map" },
+    "version": { "const": 1 },
+    "business": { "$ref": "#/$defs/code" },
+    "period": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["person", "action", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "person": { "$ref": "#/$defs/code" },
+          "action": { "type": "string", "minLength": 1, "description": "what was done: edit, create, move-stage, message, …" },
+          "field": { "type": "string", "description": "the field, the stage or the topic it touched" },
+          "system": { "type": "string" },
+          "at": { "$ref": "#/$defs/date" },
+          "after_robot": { "type": ["boolean", "null"], "description": "true: the same field was set by an automation shortly before; null: not known" },
+          "robot": { "$ref": "#/$defs/code", "description": "the automation id whose value was changed" },
+          "source": { "type": "string", "description": "crm-events, edit-history, chat, …" },
+          "ref": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "code": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9_.:\\-]+$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$" }
+  }
+}

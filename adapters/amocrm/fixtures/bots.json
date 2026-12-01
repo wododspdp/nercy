@@ -1,0 +1,20 @@
+{
+ "bots": [
+  {
+   "id": 11,
+   "name": "Welcome flow for new clients",
+   "type_functionality": "regular",
+   "settings": {
+    "active": true
+   }
+  },
+  {
+   "id": 12,
+   "name": "Old survey",
+   "type_functionality": "nps",
+   "settings": {
+    "active": false
+   }
+  }
+ ]
+}

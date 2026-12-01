@@ -1,0 +1,46 @@
+{
+ "note": "synthetic sample: created_by 0 is a robot",
+ "windows": [
+  {
+   "from_utc": 1793491200,
+   "to_utc": 1794009600,
+   "events": 4,
+   "truncated_at_300": false
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "type": "lead_status_changed",
+   "entity_type": "lead",
+   "entity_id": 1,
+   "created_at": 1793613600,
+   "created_by": 0
+  },
+  {
+   "id": "e2",
+   "type": "custom_field_77_value_changed",
+   "entity_type": "lead",
+   "entity_id": 2,
+   "created_at": 1793700000,
+   "created_by": 501,
+   "field_id": 77
+  },
+  {
+   "id": "e3",
+   "type": "lead_added",
+   "entity_type": "lead",
+   "entity_id": 3,
+   "created_at": 1793786400,
+   "created_by": 502
+  },
+  {
+   "id": "e4",
+   "type": "entity_responsible_changed",
+   "entity_type": "lead",
+   "entity_id": 1,
+   "created_at": 1793872800,
+   "created_by": 501
+  }
+ ]
+}

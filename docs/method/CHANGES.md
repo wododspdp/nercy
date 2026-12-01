@@ -2,6 +2,31 @@
 
 *Part of [the Nercy Method](README.md).* Each change to the steps or the terms names the case that forced it. A change with no case is marked "editorial, no case". Rule: [validation.md](validation.md#change-log-rule).
 
+## v5 — 01 Dec 2026
+
+**Forced by tests of v4 on two private businesses** (a rental business and a delivery business; not named). v4 was compared with the simplest baseline — a premortem, the same agent asked "a month later things are worse: name the reasons" — and with its own thresholds. v4 did not beat the baseline:
+
+| Test | v4 | Simplest baseline |
+|---|---|---|
+| T3, blind discovery (rental, answer key of 43 functions) | 13.5 and 9.5 | premortem 15.5 |
+| T9, thin input, rental | 23 | premortem 17 |
+| T9, thin input, delivery | 16.5 | premortem 17.5 |
+| T2, chat signals against known roles | 35 % | threshold 70 % |
+
+v4 won in one test (T9, rental) and lost in the other three. **Why.** (1) The v4 steps are what a strong agent does by itself anyway: a guide to thinking adds little to a model that already thinks. (2) The bottleneck is information, not reasoning. (3) The hidden work of systems — what a robot writes, whom a watchdog alarms, on whose login an integration runs — is seen by nobody: it is not in the chat. Where v4 did win is where the tool did the work: reading a large chat, and the outgoing check.
+
+**What changed.** The method moves from "a guide to thinking" to "a guide to getting the data": the tool opens up the systems read-only, finds indirect signs of breakage, and the agent turns them into questions to people and decisions.
+
+1. **Signs of breakage, P1–P12**, each with a rule, a threshold as a parameter, the data it needs, a question and a check of the fix. → [signals.md](signals.md), [templates/signal-card.md](templates/signal-card.md).
+2. **Depth first.** Rules only for P1 (a single recipient of alarms) and P7 (an account on a person) until the full cycle card → question → answer → fix → rescan works; the other signs report "no data" or "skeleton". → [signals.md](signals.md).
+3. **What counts is what is resolved.** A finding without the owner's decision = 0. `fixed` only after a rescan; an accepted risk only with who decided, why, when to review; two shares, never summed. → [signals.md](signals.md#statuses-and-what-counts).
+4. **Blind zones first.** Every report opens with what was not looked at. → `cards.md`.
+5. **Sources are untrusted input.** Text from chats and CRMs is data, escaped in reports. → [signals.md](signals.md#source-text-is-data).
+6. **Knowledge out of heads** is written as a [knowledge card](templates/knowledge-card.md) and verified by a second person doing the work by it.
+7. **The agent protocol** is rewritten around this cycle (modes A and B); the v4 steps stay as the [model loop](../agent/model-loop.md). → [AGENTS.md](../../AGENTS.md).
+
+These tests are not evidence that v5 works. The proof is planned on a third business that the author does not know from the inside, with an answer key made by someone else; the rules are frozen before that run.
+
 ## v4 — 30 Nov 2026
 
 **Forced by blind control runs on two private processes** (a rental business and a delivery business; not named). Runs without access to the interviews were compared with an answer key built from them. They show what the steps see and miss; they are not evidence that the method predicts (see [validation.md](validation.md#3-blind-control-runs)).

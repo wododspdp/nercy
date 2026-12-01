@@ -1,0 +1,258 @@
+{
+ "name": "Workshop ops",
+ "type": "private_group",
+ "id": 4242,
+ "messages": [
+  {
+   "id": 1,
+   "type": "service",
+   "date": "2026-11-01T08:00:00",
+   "actor": "Olga Owner",
+   "actor_id": "user1001",
+   "action": "create_group",
+   "text": ""
+  },
+  {
+   "id": 2,
+   "type": "message",
+   "date": "2026-11-01T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 3,
+   "type": "message",
+   "date": "2026-11-01T12:00:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "text": "lunch order?"
+  },
+  {
+   "id": 4,
+   "type": "message",
+   "date": "2026-11-03T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 5,
+   "type": "message",
+   "date": "2026-11-03T09:20:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "reply_to_message_id": 4,
+   "text": "ordered"
+  },
+  {
+   "id": 6,
+   "type": "message",
+   "date": "2026-11-03T12:00:00",
+   "from": "Olga Owner",
+   "from_id": "user1001",
+   "text": "lunch order?"
+  },
+  {
+   "id": 7,
+   "type": "message",
+   "date": "2026-11-05T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 8,
+   "type": "message",
+   "date": "2026-11-05T12:00:00",
+   "from": "Maya Manager",
+   "from_id": "user1003",
+   "text": "lunch order?"
+  },
+  {
+   "id": 9,
+   "type": "message",
+   "date": "2026-11-07T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 10,
+   "type": "message",
+   "date": "2026-11-07T12:00:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "text": "lunch order?"
+  },
+  {
+   "id": 11,
+   "type": "message",
+   "date": "2026-11-09T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 12,
+   "type": "message",
+   "date": "2026-11-09T12:00:00",
+   "from": "Olga Owner",
+   "from_id": "user1001",
+   "text": "lunch order?"
+  },
+  {
+   "id": 13,
+   "type": "message",
+   "date": "2026-11-11T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 14,
+   "type": "message",
+   "date": "2026-11-11T12:00:00",
+   "from": "Maya Manager",
+   "from_id": "user1003",
+   "text": "lunch order?"
+  },
+  {
+   "id": 15,
+   "type": "message",
+   "date": "2026-11-13T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 16,
+   "type": "message",
+   "date": "2026-11-13T12:00:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "text": "lunch order?"
+  },
+  {
+   "id": 17,
+   "type": "message",
+   "date": "2026-11-15T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 18,
+   "type": "message",
+   "date": "2026-11-15T09:20:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "reply_to_message_id": 17,
+   "text": "ordered"
+  },
+  {
+   "id": 19,
+   "type": "message",
+   "date": "2026-11-15T12:00:00",
+   "from": "Olga Owner",
+   "from_id": "user1001",
+   "text": "lunch order?"
+  },
+  {
+   "id": 20,
+   "type": "message",
+   "date": "2026-11-17T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 21,
+   "type": "message",
+   "date": "2026-11-17T12:00:00",
+   "from": "Maya Manager",
+   "from_id": "user1003",
+   "text": "lunch order?"
+  },
+  {
+   "id": 22,
+   "type": "message",
+   "date": "2026-11-19T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 23,
+   "type": "message",
+   "date": "2026-11-19T12:00:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "text": "lunch order?"
+  },
+  {
+   "id": 24,
+   "type": "message",
+   "date": "2026-11-21T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 25,
+   "type": "message",
+   "date": "2026-11-21T12:00:00",
+   "from": "Olga Owner",
+   "from_id": "user1001",
+   "text": "lunch order?"
+  },
+  {
+   "id": 26,
+   "type": "message",
+   "date": "2026-11-23T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 27,
+   "type": "message",
+   "date": "2026-11-23T12:00:00",
+   "from": "Maya Manager",
+   "from_id": "user1003",
+   "text": "lunch order?"
+  },
+  {
+   "id": 28,
+   "type": "message",
+   "date": "2026-11-25T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 29,
+   "type": "message",
+   "date": "2026-11-25T12:00:00",
+   "from": "Mark Manager",
+   "from_id": "user1002",
+   "text": "lunch order?"
+  },
+  {
+   "id": 30,
+   "type": "message",
+   "date": "2026-11-27T09:00:00",
+   "from": "Stock Alert Bot",
+   "from_id": "user9001",
+   "text": "stock below minimum: item group A"
+  },
+  {
+   "id": 31,
+   "type": "message",
+   "date": "2026-11-27T12:00:00",
+   "from": "Olga Owner",
+   "from_id": "user1001",
+   "text": "lunch order?"
+  }
+ ]
+}

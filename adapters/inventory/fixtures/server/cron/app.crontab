@@ -1,0 +1,4 @@
+# synthetic crontab of the app user
+*/5 * * * * /srv/app/bin/check.sh >> /var/log/check.log 2>&1
+0 3 * * * BACKUP_PASS=demo-pass /srv/app/bin/backup.sh
+@reboot /srv/app/missing.py  # not in the inventory

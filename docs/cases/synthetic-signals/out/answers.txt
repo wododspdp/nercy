@@ -1,0 +1,9 @@
+Применено: 4, отклонено: 2; карточек 6 (не удаляются)
+Исправлено: 2 (33 %); риск принят: 1 (17 %) — отдельно, не сумма
+  P1:pay-watch: open → fixed
+  P7:M2: open → fixed
+  P1:nightly-backup: open → accepted_risk
+  P7:OWN: open → confirmed
+  x строка 4 P1:reminder-bot: E_ANSWERS_FIXED
+  x строка 7 P7:unknown: E_ANSWERS_REASON
+Записано: signals.json, cards.md

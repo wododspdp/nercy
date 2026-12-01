@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nercy.local/contract/automation-map.v1.schema.json",
+  "title": "automation_map v1: what works by itself (input and output of ops scan)",
+  "description": "One record per automation: a CRM robot, a webhook, a cron job, a bot, a watcher, an integration. Who it signals, on whose account it runs, what it writes. People are codes, never names; keys and tokens are never values here, only the fact 'on account X'. Meaning (a recipient that is a chat, an account that is a person) is read by ops signals; the schema checks the shape.",
+  "type": "object",
+  "required": ["kind", "version", "automations"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "const": "automation_map" },
+    "version": { "const": 1, "description": "schema version; a change of shape is a new version" },
+    "business": { "$ref": "#/$defs/code", "description": "a code of the business, not its name" },
+    "collected_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}" },
+    "period": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } }
+    },
+    "sources": {
+      "type": "array",
+      "description": "what was read to build the map (a CRM API, a read-only server script, a list of accounts)",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/code" },
+          "type": { "enum": ["crm", "server", "sheet", "bot", "accounts", "other"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "automations": { "type": "array", "items": { "$ref": "#/$defs/automation" } }
+  },
+  "$defs": {
+    "code": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9_.:\\-]+$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$" },
+    "evidence": {
+      "type": "object",
+      "required": ["source", "ref", "fact"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "description": "scan | crm | server | sheet | chat | trace | interview | other" },
+        "ref": { "type": "string", "minLength": 1, "description": "where to look: file:line, robot id, msg:<id>, url" },
+        "fact": { "type": "string", "minLength": 1, "description": "what is seen there, in one line, no secrets" }
+      }
+    },
+    "automation": {
+      "type": "object",
+      "required": ["id", "trigger", "action", "writes", "notifies", "account", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/code" },
+        "title": { "type": "string", "description": "a short label (no personal names)" },
+        "kind": { "enum": ["robot", "webhook", "cron", "bot", "watch", "integration", "script", "other"], "description": "watch = a watcher whose only job is to raise an alarm" },
+        "system": { "type": "string", "description": "where it lives: crm, server, sheet, …" },
+        "trigger": { "type": "string", "minLength": 1, "description": "what starts it: an event, a schedule, an incoming webhook" },
+        "action": { "type": "string", "minLength": 1, "description": "what it does, in one line" },
+        "writes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["system"],
+            "additionalProperties": false,
+            "properties": {
+              "system": { "type": "string", "minLength": 1 },
+              "field": { "type": "string" },
+              "channel": { "type": "string" }
+            }
+          }
+        },
+        "notifies": {
+          "type": "array",
+          "description": "who gets its signals (alerts, messages): a person code, a chat code, or unknown",
+          "items": {
+            "type": "object",
+            "required": ["kind", "id"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["person", "chat", "unknown"] },
+              "id": { "$ref": "#/$defs/code" },
+              "via": { "type": "string", "description": "telegram, email, sms, crm-task, …" }
+            }
+          }
+        },
+        "account": { "$ref": "#/$defs/code", "description": "whose account it runs on: a person code, or the words service / unknown" },
+        "host": { "type": "string", "description": "where it runs (a server label, a cloud service)" },
+        "schedule": { "type": "string", "description": "cron expression or words" },
+        "noticed_by": { "type": "array", "items": { "$ref": "#/$defs/code" }, "description": "who would notice if it stops (codes), when known" },
+        "status": { "enum": ["active", "disabled", "unknown"] },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } }
+      }
+    }
+  }
+}

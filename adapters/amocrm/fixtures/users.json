@@ -1,0 +1,24 @@
+{
+ "_embedded": {
+  "users": [
+   {
+    "id": 501,
+    "name": "Ann Example",
+    "email": "ann@example.test",
+    "rights": {
+     "is_admin": true,
+     "is_active": true
+    }
+   },
+   {
+    "id": 502,
+    "name": "Bob Example",
+    "email": "bob@example.test",
+    "rights": {
+     "is_admin": false,
+     "is_active": false
+    }
+   }
+  ]
+ }
+}
