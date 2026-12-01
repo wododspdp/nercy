@@ -23,7 +23,7 @@ Two parts. **Method versions** — what the method finds and how, what was close
 
 **Removed signals.** None in 1.0.0. A sign that loses to an agent without the tool on the same data is removed, with the reason recorded here.
 
-**Not proven yet.** The tests above are not evidence that v5 works. The stop-test on a second business is in progress; the proof is planned on a third business the author does not know from the inside, with an answer key made by someone else and the catalog frozen before the run. Published results: [evidence/SUMMARY.md](evidence/SUMMARY.md).
+**Not proven yet.** The tests above are not evidence that v5 works. The stop-test on one real business did not pass: judged blind against a key of 39 points, top 20 findings each, the agent alone scored 9.2 on average over three runs, the agent asked for a premortem 10.7, the tool 0.5 (the criterion was the tool ahead of the agent alone by at least 2). By the criterion the plan is reviewed before anything else is built; the proof is planned on a third business the author does not know from the inside, with an answer key made by someone else and the catalog frozen before the run. Published results: [evidence/SUMMARY.md](evidence/SUMMARY.md).
 
 ## Method v4 — 2026-11-30
 Outgoing check for anything switched off, changed or handed over; the premortem as the first wide pass; confirmation levels and weights on functions; forecasts with a judge who is not the author. Forced by blind control runs on two private processes. Superseded by v5.

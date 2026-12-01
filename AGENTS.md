@@ -8,10 +8,10 @@ Your job (v5): connect the founder's sources read-only, let the tool find the in
 
 | Part | What it is for you | Where |
 |---|---|---|
-| **The method** — your skill | How to interview and in which order: boundaries → map of work (with its exceptions, until their price stops changing) → find asobi (collect → premortem → outgoing check → functions with confirmation and weight) → placement (for each asobi or function: transfer, mod or keep the person, with a breakage signal) → forecast and control (event, date, probability, a judge who is not the author) | [docs/method/README.md](archive/docs/method/README.md), [skills/nercy/](skills/nercy/SKILL.md) |
-| **The simulator** — your tools | A discrete-event simulation engine and the `ops` CLI: validate, run, explain, compare, readiness, agent-fit | `apps/web/src/cli/`, `pnpm ops --help` |
-| **The trust layer** — your guardrails | Every number carries an interval and a source; "recommend" only behind a gate; a gap is a gap | [MANIFESTO.md](MANIFESTO.md), [docs/methodology.md](docs/methodology.md) |
-| **The contract** — the package you write | The model package format and the recipes "founder's words → fields" | [contract/recipes.md](contract/recipes.md), [contract/dictionary.md](contract/dictionary.md), `contract/package.schema.json` |
+| **The catalog** — what to look for | Twelve signs of quiet breakage P1–P12 as data: rule, threshold, data, question, check of the fix, placement; versioned | [catalog/catalog.json](catalog/catalog.json), [docs/method/signals.md](docs/method/signals.md) |
+| **The tool** — your hands | The `ops` CLI: connect, scan, signals, rescan, answers (v5); the older simulation commands still run but are frozen | `apps/web/src/cli/`, `pnpm ops --help` |
+| **The schema** — what an adapter writes | The common schema (automations, performers, accounts, recipients, events), the adapter manifest, the run record | [schema/](schema/README.md) |
+| **The proof** — how it is checked | Synthetic cases per sign, anonymized run records, the generated summary, the privacy gate | [cases/](cases/README.md), [evidence/](evidence/SUMMARY.md), `pnpm proof` |
 
 ## Setup
 
@@ -105,6 +105,6 @@ Tone: supportive and plain. Nobody is scolded — not the founder, not their sta
 - [docs/agent/model-loop.md](docs/agent/model-loop.md) — the model loop (v4 steps).
 - [docs/method/README.md](archive/docs/method/README.md) — the Nercy Method in full, with a worked synthetic example.
 - [docs/method/shadow-properties.md](archive/docs/method/shadow-properties.md) — finding asobi, choosing mods, and the interview.
-- [docs/getting-started.md](docs/getting-started.md) — a walk-through on the synthetic clinic case.
+- [docs/getting-started.md](archive/docs/getting-started.md) — a walk-through on the synthetic clinic case.
 - [docs/agent/INTERFACE.md](docs/agent/INTERFACE.md) — the exact shape of the workspace, `ops next`, `ops view` and the MCP tools.
 - [contract/README.md](contract/README.md) — the package and output contracts.
