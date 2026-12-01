@@ -1,0 +1,12 @@
+{
+  "signal": "P5",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "chat posts tagged #оплата by P-3",
+      "evidence": "14 posts over 2026-03-02..15 (2 weeks), each repeats a record of crm_payments.csv (deal, date, amount)"
+    }
+  ],
+  "why": "payments are logged twice: in the CRM and by hand in the chat"
+}

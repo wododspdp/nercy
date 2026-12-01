@@ -1,0 +1,8 @@
+{
+  "signal": "P6",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "P-5 is mentioned 7 times and writes 2 messages (maxOwn is 0)",
+  "trap": "7 mentions; the 2 own messages are easy to miss among 15 routine posts"
+}

@@ -1,0 +1,13 @@
+receipt,date,amount,method
+R-001,2026-03-01,40,cash
+R-002,2026-03-03,45,card-terminal
+R-003,2026-03-05,50,cash
+R-004,2026-03-07,55,card-terminal
+R-005,2026-03-09,60,cash
+R-006,2026-03-11,65,card-terminal
+R-007,2026-03-13,70,cash
+R-008,2026-03-15,75,card-terminal
+R-009,2026-03-17,80,cash
+R-010,2026-03-19,85,card-terminal
+R-011,2026-03-21,90,cash
+R-012,2026-03-23,95,card-terminal

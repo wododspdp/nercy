@@ -1,0 +1,8 @@
+{
+  "signal": "P4",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "6 of 40 changed within 24 h (15 % < 20 %); 4 more changes come after 3 days and are outside the window",
+  "trap": "10 manual changes in total, 25 % if the window is ignored"
+}

@@ -1,0 +1,8 @@
+{
+  "signal": "P12",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "P-6 does 8 of 20 actions after hours, but P-7 does after-hours work as well: it is not one person",
+  "trap": "P-6 alone passes the share threshold; the condition \"nobody else\" fails"
+}

@@ -1,0 +1,8 @@
+{
+  "signal": "P8",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "4 payment mentions, all through the till: each names a receipt that is in till.csv",
+  "trap": "\"картой\" and \"наличными\" appear 4 times; the payments are inside the system"
+}

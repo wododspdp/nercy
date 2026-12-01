@@ -1,0 +1,12 @@
+{
+  "signal": "P3",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "field invoice_sent, set by robot:invoice",
+      "evidence": "last set 2026-03-17; deals are created every day up to 2026-03-31 (14 days of silence >= 7)"
+    }
+  ],
+  "why": "the robot stopped while its input (new deals) went on"
+}

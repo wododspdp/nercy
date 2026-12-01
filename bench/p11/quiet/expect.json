@@ -1,0 +1,8 @@
+{
+  "signal": "P11",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "P-3 goes silent after 2026-03-10, but P-4 sets supplier_confirmed from 2026-03-12: the field has an heir",
+  "trap": "P-3 is silent for 21 days with 10 actions before; the field is not orphaned"
+}

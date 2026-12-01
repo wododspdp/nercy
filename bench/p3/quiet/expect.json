@@ -1,0 +1,8 @@
+{
+  "signal": "P3",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "the field is silent 2026-03-18..28, but no deals were created then either: no flow, no silence",
+  "trap": "an 11-day gap in invoice_sent looks like silence unless the input flow is checked"
+}

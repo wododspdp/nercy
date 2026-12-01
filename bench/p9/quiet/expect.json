@@ -1,0 +1,8 @@
+{
+  "signal": "P9",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "4 of 30 deals stuck in approval (13 % < 20 %)",
+  "trap": "four long-stuck deals stand out, the share does not reach the threshold"
+}

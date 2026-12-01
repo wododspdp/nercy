@@ -1,0 +1,8 @@
+{
+  "signal": "P5",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "9 tagged posts (< 10), although each repeats a CRM record",
+  "trap": "the posts do duplicate the CRM; the threshold is not reached"
+}

@@ -1,0 +1,12 @@
+{
+  "signal": "P8",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "payments of D-031, D-034, D-040 and a purchase from own money",
+      "evidence": "4 chat mentions of money on a personal card, unrecorded cash or own money; none of these amounts is in till.csv"
+    }
+  ],
+  "why": "money moves past the till"
+}

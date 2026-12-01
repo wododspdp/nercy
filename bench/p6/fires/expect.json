@@ -1,0 +1,12 @@
+{
+  "signal": "P6",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "participant P-5",
+      "evidence": "mentioned 7 times by others, 0 own messages in the period"
+    }
+  ],
+  "why": "the work depends on someone who is not in the conversation"
+}

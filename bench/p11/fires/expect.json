@@ -1,0 +1,12 @@
+{
+  "signal": "P11",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "person P-3, field supplier_confirmed",
+      "evidence": "P-3 set supplier_confirmed on 10 deals up to 2026-03-10, then nothing for 21 days while P-1 and P-2 go on; nobody else sets supplier_confirmed"
+    }
+  ],
+  "why": "a step done by one person stopped when that person went silent"
+}

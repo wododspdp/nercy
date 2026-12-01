@@ -1,0 +1,12 @@
+{
+  "signal": "P10",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "order D-007",
+      "evidence": "crm_orders.csv amount 190, accounting.csv sum 280.00"
+    }
+  ],
+  "why": "the two systems hold different amounts for one order"
+}

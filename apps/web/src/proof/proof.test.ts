@@ -97,6 +97,32 @@ describe('synthetic cases', () => {
   });
 });
 
+describe('bench (synthetic cases for the signs without a rule, independent of the ops code)', () => {
+  const skeleton = catalog.signals.filter((s) => s.state === 'skeleton');
+  it('every skeleton sign has a case where it must fire and one where it must not', () => {
+    for (const s of skeleton) {
+      for (const v of ['fires', 'quiet'] as const) {
+        const f = join(REPO, 'bench', s.code.toLowerCase(), v, 'expect.json');
+        expect(existsSync(f), rel(f)).toBe(true);
+        const e = readJson<{ signal: string; fires: boolean; catalog_version: string; points: unknown[]; why: string }>(f);
+        expect(e.signal, rel(f)).toBe(s.code);
+        expect(e.fires, rel(f)).toBe(v === 'fires');
+        expect(e.catalog_version, rel(f)).toBe(catalog.version);
+        expect(e.points.length > 0, `${rel(f)}: points only when it fires`).toBe(e.fires);
+        expect(e.why.length > 0, rel(f)).toBe(true);
+      }
+    }
+  });
+  it('bench inputs are invented and do not give the answer away', () => {
+    const inputs = listFiles(join(REPO, 'bench')).filter((f) => /[\\/]input[\\/]/.test(f));
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const f of inputs) {
+      const t = readFileSync(f, 'utf8');
+      expect(t, rel(f)).not.toMatch(/https?:\/\/|@[A-Za-z]|\bP(?:[1-9]|1[0-2])\b|fires|quiet|expect/);
+    }
+  });
+});
+
 describe('run records and summary', () => {
   const runs = runFiles(join(REPO, 'evidence/runs'));
   const good: RunRecord = {

@@ -1,0 +1,5 @@
+code,role,shift_start,shift_end,days
+P-1,sales,09:00,18:00,Mon-Fri
+P-2,warehouse,09:00,18:00,Mon-Fri
+P-3,purchasing,09:00,18:00,Mon-Fri
+P-4,purchasing,09:00,18:00,Mon-Fri

@@ -1,0 +1,12 @@
+{
+  "signal": "P4",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "field delivery_price, set by robot:price, changed by P-2",
+      "evidence": "12 of 40 robot values changed by P-2 within 3 hours (30 % >= 20 %)"
+    }
+  ],
+  "why": "a person routinely corrects what the robot sets"
+}

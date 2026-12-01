@@ -1,0 +1,8 @@
+{
+  "signal": "P10",
+  "fires": false,
+  "catalog_version": "1.0.0",
+  "points": [],
+  "why": "all 15 orders agree once formats are normalised (100 = 100.00, 2026-03-01 = 01.03.2026, paid = оплачен)",
+  "trap": "every row differs as text; none differs as a value"
+}

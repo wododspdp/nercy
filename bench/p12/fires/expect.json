@@ -1,0 +1,12 @@
+{
+  "signal": "P12",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "person P-6",
+      "evidence": "8 of 20 actions at 22:15, outside the 09:00-18:00 shift (40 % >= 30 %); nobody else acts outside the shift"
+    }
+  ],
+  "why": "one person carries work that happens after hours"
+}

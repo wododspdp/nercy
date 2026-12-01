@@ -1,0 +1,12 @@
+{
+  "signal": "P9",
+  "fires": true,
+  "catalog_version": "1.0.0",
+  "points": [
+    {
+      "where": "stage approval",
+      "evidence": "9 of 30 deals have been in approval for more than 7 days at 2026-03-31 (30 % >= 20 %); the rest leave in 2-5 days"
+    }
+  ],
+  "why": "deals pile up at one stage"
+}
