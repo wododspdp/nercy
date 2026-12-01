@@ -1,0 +1,7 @@
+card,status,reason,by,date,decided_by,why,review_by,ref
+P1:pay-watch,fixed,work chat CH-ops added to the robot,OWN,2026-12-09,,,,
+P7:M2,fixed,bot token moved to the service account,OWN,2026-12-09,,,,
+P1:reminder-bot,fixed,we think it is fine now,M2,2026-12-09,,,,
+P1:nightly-backup,accepted_risk,export is a spare copy,OWN,2026-12-03,OWN,orders also live in the CRM; losing one night costs nothing,2027-03-01,
+P7:OWN,confirmed,owner: yes the sync runs under my login,OWN,2026-12-03,,,,
+P7:unknown,asked,,OWN,2026-12-03,,,,

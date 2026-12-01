@@ -77,11 +77,19 @@ export interface SignalCard {
   breaks: string;
   ask: { who: string; question: string };
   verify_fix: string;
-  status: 'open' | 'asked' | 'confirmed' | 'false' | 'fixed';
+  status: CardStatus;
   level: 'trace' | 'case' | 'said';
   metrics?: Record<string, number>;
   note?: string;
+  /** every status change, oldest first (ops answers); a card is never deleted */
+  history?: StatusChange[];
+  /** accepted_risk only: who decided, why, when to look again */
+  decision?: { decided_by: string; why: string; review_by: string };
 }
+
+export const CARD_STATUSES = ['open', 'asked', 'confirmed', 'false', 'fixed', 'accepted_risk'] as const;
+export type CardStatus = (typeof CARD_STATUSES)[number];
+export interface StatusChange { at: string; from: CardStatus; to: CardStatus; reason: string; by?: string; ref?: string }
 
 /** A detector's card before numbering: everything but `id` and `key`. */
 export type CardDraft = Omit<SignalCard, 'id' | 'key'>;

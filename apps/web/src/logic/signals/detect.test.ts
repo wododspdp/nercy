@@ -1,13 +1,13 @@
 /**
  * Signal detectors P1–P12 (v5 Э1): pure functions over automation_map / manual_map / intake evidence.
- * P1, P2, P5, P6, P7, P11 are implemented; the rest answer "no data" (E_SIGNAL_NO_DATA) or "skeleton".
+ * P1 and P7 are implemented (Э1, "depth first"); the rest answer "no data" (E_SIGNAL_NO_DATA) or "skeleton".
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLang } from '@ops/core';
-import { detectP1, detectP2, detectP5, detectP6, detectP7, detectP11, DETECTORS } from './detect.js';
+import { detectP1, detectP7, DETECTORS } from './detect.js';
 import { DEFAULT_PARAMS, mergeParams } from './params.js';
-import type { Automation, AutomationMap, ManualEntry, ManualMap, CardDraft } from './types.js';
-import { intakeOf, rolesOf, type Msg } from './__fixtures__/chat.js';
+import type { Automation, AutomationMap, CardDraft } from './types.js';
+import { intakeOf, rolesOf } from './__fixtures__/chat.js';
 
 afterEach(() => setLang('ru'));
 
@@ -79,114 +79,28 @@ describe('P7 — an account on a person', () => {
   });
 });
 
-const ROLES = rolesOf({
-  OWN: { role: 'owner', chat: ['Olga Owner'] },
-  M1: { role: 'master', chat: ['Mark One'] },
-  M2: { role: 'master', chat: ['Mila Two'] },
-  ACC: { role: 'accounting', chat: ['@acc_synth'] },
-});
+const ROLES = rolesOf({ OWN: { role: 'owner', chat: ['Olga Owner'] } });
 
-describe('P2 — a signal without an answer (bot messages, replies received)', () => {
-  const botMsgs = (n: number, replies: number): Msg[] => {
-    const out: Msg[] = [];
-    for (let i = 1; i <= n; i++) out.push({ id: i, from: 'OrderBot', text: `order ${i} overdue` });
-    for (let i = 1; i <= replies; i++) out.push({ id: 100 + i, from: 'Mark One', text: 'done', reply: i });
-    return out;
-  };
-  it('12 bot signals, 1 reply → card with the share', () => {
-    const doc = intakeOf(botMsgs(12, 1), ROLES);
-    const bot = doc.people.find((p) => p.bot === true)!;
-    const cards = ran(detectP2({ intake: [{ file: 'chat.json', doc }] }, P.P2));
-    expect(cards).toHaveLength(1);
-    expect(cards[0]!.subject).toBe(`chat.json#${bot.code}`); // U-codes are per export
-    expect(cards[0]!.metrics).toMatchObject({ signals: 12, replies: 1 });
-    expect(cards[0]!.evidence[0]!.ref).toMatch(/^chat\.json#msg:/);
-  });
-  it('replies above the share → no card; too few signals → no card', () => {
-    expect(ran(detectP2({ intake: [{ file: 'c', doc: intakeOf(botMsgs(12, 4), ROLES) }] }, P.P2))).toEqual([]);
-    expect(ran(detectP2({ intake: [{ file: 'c', doc: intakeOf(botMsgs(5, 0), ROLES) }] }, P.P2))).toEqual([]);
-  });
-  it('a person (not a bot) is not a signal source unless listed in sources', () => {
-    const msgs: Msg[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, from: 'Mila Two', text: 'status' }));
-    const doc = intakeOf(msgs, ROLES);
-    expect(ran(detectP2({ intake: [{ file: 'c', doc }] }, P.P2))).toEqual([]);
-    expect(ran(detectP2({ intake: [{ file: 'c', doc }] }, { ...P.P2, sources: ['M2'] }))).toHaveLength(1);
-  });
-  it('no intake → no data', () => { expect(detectP2({}, P.P2)).toEqual({ status: 'no_data', missing: ['intake'] }); });
-});
-
-describe('P5 — a parallel journal (hashtag posts)', () => {
-  const posts = (n: number, weeks: number, tag = '#accept'): Msg[] => Array.from({ length: n }, (_, i) => ({
-    id: i + 1, from: i % 2 === 0 ? 'Mark One' : 'Mila Two', text: `${tag} chair ${i} received`,
-    date: `2026-11-${String(2 + (i % weeks) * 7).padStart(2, '0')}T11:00:00`,
-  }));
-  it('12 posts over 2 weeks by 2 authors → card per tag', () => {
-    const cards = ran(detectP5({ intake: [{ file: 'c', doc: intakeOf(posts(12, 2), ROLES) }] }, P.P5));
-    expect(cards.map((c) => c.subject)).toEqual(['#accept']);
-    expect(cards[0]!.metrics).toMatchObject({ posts: 12, authors: 2, weeks: 2 });
-    expect(cards[0]!.ask.question).toContain('#accept');
-  });
-  it('one week only, or too few posts → no card', () => {
-    expect(ran(detectP5({ intake: [{ file: 'c', doc: intakeOf(posts(12, 1), ROLES) }] }, P.P5))).toEqual([]);
-    expect(ran(detectP5({ intake: [{ file: 'c', doc: intakeOf(posts(6, 2), ROLES) }] }, P.P5))).toEqual([]);
-  });
-});
-
-describe('P6 — mentioned but silent', () => {
-  const mentions = (n: number, authors: string[]): Msg[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, from: authors[i % authors.length]!, text: 'ask', mention: '@acc_synth' }));
-  it('6 mentions by 3 people, 0 own messages → high card', () => {
-    const cards = ran(detectP6({ intake: [{ file: 'c', doc: intakeOf(mentions(6, ['Olga Owner', 'Mark One', 'Mila Two']), ROLES) }] }, P.P6));
-    expect(cards.map((c) => [c.subject, c.severity])).toEqual([['ACC', 'high']]);
-    expect(cards[0]!.metrics).toMatchObject({ mentions: 6, own: 0, mentionedBy: 3 });
-    expect(cards[0]!.ask.question).toContain('ACC');
-  });
-  it('the person writes → no card; too few mentions → no card', () => {
-    const talk: Msg[] = [...mentions(6, ['Olga Owner']), { id: 50, from: '@acc_synth', text: 'here' }];
-    const roles2 = rolesOf({ OWN: { role: 'owner', chat: ['Olga Owner'] }, ACC: { role: 'accounting', chat: ['@acc_synth'] } });
-    expect(ran(detectP6({ intake: [{ file: 'c', doc: intakeOf(talk, roles2) }] }, P.P6))).toEqual([]);
-    expect(ran(detectP6({ intake: [{ file: 'c', doc: intakeOf(mentions(3, ['Olga Owner']), ROLES) }] }, P.P6))).toEqual([]);
-  });
-});
-
-describe('P11 — a flow cut off after someone left', () => {
-  const day = (d: number): string => new Date(Date.UTC(2026, 9, 1 + d)).toISOString().slice(0, 10);
-  const entries = (): ManualEntry[] => {
-    const e: ManualEntry[] = [];
-    for (let d = 0; d < 20; d++) e.push({ person: 'A2', action: 'edit', field: d % 2 === 0 ? 'client_callback' : 'deposit_check', at: day(d) });
-    for (let d = 0; d < 60; d += 2) e.push({ person: 'A1', action: 'edit', field: 'order_status', at: day(d) });
-    return e;
-  };
-  const trace = (e: ManualEntry[]): ManualMap => ({ kind: 'manual_map', version: 1, entries: e });
-  it('A2 active 20 days, silent for 40 while A1 goes on; their fields have no holder → card', () => {
-    const cards = ran(detectP11({ trace: trace(entries()) }, P.P11));
-    expect(cards.map((c) => c.subject)).toEqual(['A2']);
-    expect(cards[0]!.where).toEqual(['client_callback', 'deposit_check']);
-    expect(cards[0]!.metrics).toMatchObject({ actions: 20, orphans: 2 });
-    expect(cards[0]!.ask.question).toContain('A2');
-  });
-  it('someone else took over the fields → no card', () => {
-    const e = [...entries(), { person: 'A1', action: 'edit', field: 'client_callback', at: day(40) }, { person: 'A1', action: 'edit', field: 'deposit_check', at: day(41) }];
-    expect(ran(detectP11({ trace: trace(e) }, P.P11))).toEqual([]);
-  });
-  it('the whole flow stopped (nobody after) → no card: that is silence, not a departure', () => {
-    const e = entries().filter((x) => x.person === 'A2');
-    expect(ran(detectP11({ trace: trace(e) }, P.P11))).toEqual([]);
-  });
-  it('intake mentions after the departure are added as evidence', () => {
-    const doc = intakeOf([{ id: 1, from: 'Olga Owner', text: 'where is', mention: '@a2_synth' }], rolesOf({ OWN: { role: 'owner', chat: ['Olga Owner'] }, A2: { role: 'admin', chat: ['@a2_synth'] } }));
-    const c = ran(detectP11({ trace: trace(entries()), intake: [{ file: 'chat.json', doc }] }, P.P11))[0]!;
-    expect(c.evidence.some((e) => e.source === 'chat')).toBe(true);
-  });
-  it('no trace → no data', () => { expect(detectP11({}, P.P11)).toEqual({ status: 'no_data', missing: ['trace'] }); });
-});
-
-describe('skeleton signals', () => {
-  it('P3, P4, P9, P12 need trace; P8 needs intake and cash; P10 needs exports', () => {
+describe('skeleton signals (P1 and P7 only in Э1, "depth first")', () => {
+  it('P2, P5, P6 need intake; P3, P4, P9, P11, P12 need trace; P8 needs intake and cash; P10 needs exports', () => {
     const needs = Object.fromEntries(DETECTORS.map((d) => [d.code, d.needs]));
-    expect(needs).toMatchObject({ P3: ['trace'], P4: ['trace'], P8: ['intake', 'cash'], P9: ['trace'], P10: ['exports'], P12: ['trace'] });
-    const p4 = DETECTORS.find((d) => d.code === 'P4')!;
-    expect(p4.detect({}, P.P4)).toEqual({ status: 'no_data', missing: ['trace'] });
-    expect(p4.detect({ trace: { kind: 'manual_map', version: 1, entries: [] } }, P.P4)).toEqual({ status: 'skeleton' });
+    expect(needs).toMatchObject({ P2: ['intake'], P3: ['trace'], P4: ['trace'], P5: ['intake'], P6: ['intake'], P8: ['intake', 'cash'], P9: ['trace'], P10: ['exports'], P11: ['trace'], P12: ['trace'] });
+    expect(DETECTORS.filter((d) => d.implemented).map((d) => d.code)).toEqual(['P1', 'P7']);
+  });
+  it('without the input: no data; with it: skeleton, never cards', () => {
+    const doc = intakeOf([{ id: 1, from: 'Olga Owner', text: 'hi' }], ROLES);
+    for (const code of ['P2', 'P5', 'P6'] as const) {
+      const d = DETECTORS.find((x) => x.code === code)!;
+      expect(d.detect({}, P[code])).toEqual({ status: 'no_data', missing: ['intake'] });
+      expect(d.detect({ intake: [{ file: 'c', doc }] }, P[code])).toEqual({ status: 'skeleton' });
+    }
+    for (const code of ['P3', 'P4', 'P9', 'P11', 'P12'] as const) {
+      const d = DETECTORS.find((x) => x.code === code)!;
+      expect(d.detect({}, P[code])).toEqual({ status: 'no_data', missing: ['trace'] });
+      expect(d.detect({ trace: { kind: 'manual_map', version: 1, entries: [] } }, P[code])).toEqual({ status: 'skeleton' });
+    }
+    const p8 = DETECTORS.find((x) => x.code === 'P8')!;
+    expect(p8.detect({ intake: [{ file: 'c', doc }] }, P.P8)).toEqual({ status: 'no_data', missing: ['cash'] });
   });
 });
 
