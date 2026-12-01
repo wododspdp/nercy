@@ -24,7 +24,7 @@
               "kind": { "enum": ["scan", "trace", "intake", "cash", "exports"], "description": "the data kind the signals need (docs/method/signals.md)" },
               "adapter": {
                 "enum": ["automation_map", "manual_map", "ops_intake", "none"],
-                "description": "automation_map — a file or a folder of contract/automation-map.schema.json; manual_map — contract/manual-map.schema.json; ops_intake — evidence.json from ops intake; none — no adapter yet, the source is listed but not checked"
+                "description": "automation_map — a file or a folder of schema/automation-map.schema.json; manual_map — schema/manual-map.schema.json; ops_intake — evidence.json from ops intake; none — no adapter yet, the source is listed but not checked"
               },
               "path": { "type": "string", "minLength": 1, "description": "relative to the workspace, inside it" },
               "note": { "type": "string" }

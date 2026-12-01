@@ -1,6 +1,6 @@
 /**
- * The input of the signal core: the shared schema v2 (contract/nercy-schema.schema.json) and the adapters' manifests
- * (contract/adapter-manifest.schema.json); the v1 formats (automation_map, manual_map) are accepted and normalised.
+ * The input of the signal core: the shared schema v2 (schema/nercy-schema.schema.json) and the adapters' manifests
+ * (schema/adapter-manifest.schema.json); the v1 formats (automation_map, manual_map) are accepted and normalised.
  * Pure: texts in, one SignalInput out — knowledge of a concrete system never reaches past this point.
  *
  * Accounts: the detectors see an automation's account as a person code (a personal account: its holder), or the
@@ -10,8 +10,8 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ValidateFunction } from 'ajv';
 import { tr } from '@ops/core';
-import schemaV2 from '../../../../../contract/nercy-schema.schema.json';
-import manifestSchema from '../../../../../contract/adapter-manifest.schema.json';
+import schemaV2 from '../../../../../schema/nercy-schema.schema.json';
+import manifestSchema from '../../../../../schema/adapter-manifest.schema.json';
 import { mergeAutomationMaps, parseAutomationMap, parseManualMap, type MapError } from './maps.js';
 import {
   ACCOUNT_SERVICE, ACCOUNT_UNKNOWN,

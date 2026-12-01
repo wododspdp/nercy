@@ -2,7 +2,7 @@
 
 *Template. Step 3a of [the Nercy Method](../README.md): the short interview, one per role touched by the change. Copy into the founder's workspace, never into this repository. Write "no data" where nothing is known.*
 
-**Why it exists.** In the blind control runs of 30 Nov 2026 most of the functions in the answer key were known only from interviews; nobody found them in the documents ([CHANGES.md](../CHANGES.md#v4--30-nov-2026)). Documents describe the declared work. What people do beyond it lives in their heads and in their chats. This interview is the cheapest way to get it on paper.
+**Why it exists.** In the blind control runs of 30 Nov 2026 most of the functions in the answer key were known only from interviews; nobody found them in the documents ([CHANGES.md](../../../../docs/method/CHANGES.md#v4--30-nov-2026)). Documents describe the declared work. What people do beyond it lives in their heads and in their chats. This interview is the cheapest way to get it on paper.
 
 **Whom to ask.** Every role the change touches: the role that changes its performer, the roles that hand work to it, and the roles that **read what it produces** (they notice first when something stops). One person per role is the minimum; two in the same role is better (they differ, and the difference is a candidate).
 

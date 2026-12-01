@@ -18,7 +18,7 @@ Step 3a reads an export of the work chat and interviews every role the change to
 
 - **Consent before the export.** The people in the chat know that it will be read, for what, by whom, and that rule 2 holds. A chat exported without that is not read.
 - **Take only what the method needs.** Read for the work (requests past the system, reminders, corrections, unanswered questions), not for the people. Point to a message by its date, not its author; quote the minimum. Private messages and personal matters stay out.
-- **The export stays in the workspace** and is deleted when the analysis no longer needs it (hard rule 8 of [AGENTS.md](../../AGENTS.md)).
+- **The export stays in the workspace** and is deleted when the analysis no longer needs it (hard rule 8 of [AGENTS.md](../../../AGENTS.md)).
 
 A premortem asks for reasons things could go wrong, not for people who could fail. A reason that names a person is rewritten as a function of a role before it is recorded.
 
@@ -26,7 +26,7 @@ A premortem asks for reasons things could go wrong, not for people who could fai
 
 - **Name roles, not people,** in the founder summary and the role sheets, unless the person agreed to be named.
 - **Ask about cases, not about faults.** "What happened last Tuesday when the order came in incomplete?" not "Who breaks the process?".
-- **No real data in this repository.** Cards, sheets and interview notes live in the founder's workspace (hard rule 8 of [AGENTS.md](../../AGENTS.md)).
+- **No real data in this repository.** Cards, sheets and interview notes live in the founder's workspace (hard rule 8 of [AGENTS.md](../../../AGENTS.md)).
 - **Say what the interview cannot change.** The person is told plainly that the decision about the process is the founder's, and that the person's own place is covered by rule 5.
 - **If someone declines,** record "declined" and the gap it leaves. Do not infer the asobi of a person who declined from what others say about them; at most it is a weak candidate, marked as such.
 

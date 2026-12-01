@@ -1,6 +1,6 @@
 /**
  * `ops scan`, `ops signals`, `ops rescan`, `ops answers` (v5 Э1): the envelope per contract/output.schema.json,
- * signals.json per contract/signals.schema.json, cards.md (blind zones first, escaped source text), --json / text,
+ * signals.json per schema/signals.schema.json, cards.md (blind zones first, escaped source text), --json / text,
  * --lang en, argument and input errors, and the synthetic case docs/cases/synthetic-signals reproduced bit for bit.
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,7 +14,8 @@ import { exportOf, rolesOf, type Msg } from '../logic/signals/__fixtures__/chat.
 
 const CONTRACT = fileURLToPath(new URL('../../../../contract/', import.meta.url));
 const CASE = fileURLToPath(new URL('../../../../docs/cases/synthetic-signals/', import.meta.url));
-const schema = (f: string): object => JSON.parse(readFileSync(join(CONTRACT, f), 'utf8')) as object;
+const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url));
+const schema = (f: string): object => JSON.parse(readFileSync(join(existsSync(join(SCHEMA, f)) ? SCHEMA : CONTRACT, f), 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 ajv.addSchema(schema('signal-card.schema.json'));
 const outCheck = ajv.compile(schema('output.schema.json'));

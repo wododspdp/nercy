@@ -1,6 +1,6 @@
 # Knowledge card
 
-*Template. v5 of [the Nercy Method](../README.md), protocol step 6 ([AGENTS.md](../../../AGENTS.md#the-protocol-v5-the-data-diagnostic)). One card per piece of work that lives in one head. Machine form: `contract/knowledge-card.schema.json`. Copy into the founder's workspace, never into this repository.*
+*Template. v5 of [the Nercy Method](../../../archive/docs/method/README.md), protocol step 6 ([AGENTS.md](../../../AGENTS.md#the-protocol-v5-the-data-diagnostic)). One card per piece of work that lives in one head. Machine form: `schema/knowledge-card.schema.json`. Copy into the founder's workspace, never into this repository.*
 
 **Why it exists.** No scan finds what is unwritten: a habit, a personal arrangement, "she just knows". A signal card can only say whom to ask. The knowledge card is where the answer is written down, so that a second person can do the work.
 

@@ -1,7 +1,7 @@
 /**
  *   ops connect <workspace> [--repeat] [--json]
  *
- * Reads <workspace>/connect.json (contract/connect.schema.json).
+ * Reads <workspace>/connect.json (schema/connect.schema.json).
  *  - version 2 (project section 3.2): for each source runs its adapter (built-in or a repository example) on the
  *    input — read-only — and writes the nercy_schema + manifest into the workspace; or (adapter "files") checks what
  *    an adapter of one's own already wrote. Every check of 3.2 must pass — the schema, a complete manifest, evidence
@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { tr } from '@ops/core';
-import connectSchema from '../../../../contract/connect.schema.json';
+import connectSchema from '../../../../schema/connect.schema.json';
 import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from './envelope.js';
 import { writeAtomic } from './ops-run.js';
 import { loadScan } from './ops-signals.js';
@@ -205,7 +205,7 @@ type Parsed = { version: 1; sources: SourceV1[] } | { version: 2; sources: Sourc
 
 function readConnect(ws: string): { parsed: Parsed } | { status: 'error' | 'invalid'; errors: OpsIssue[] } {
   let text: string;
-  try { text = readFileSync(join(ws, 'connect.json'), 'utf-8'); } catch { return { status: 'error', errors: [issue('E_CONNECT_MISSING', tr('в рабочей папке нет connect.json (формат: contract/connect.schema.json)', 'the workspace has no connect.json (format: contract/connect.schema.json)'))] }; }
+  try { text = readFileSync(join(ws, 'connect.json'), 'utf-8'); } catch { return { status: 'error', errors: [issue('E_CONNECT_MISSING', tr('в рабочей папке нет connect.json (формат: schema/connect.schema.json)', 'the workspace has no connect.json (format: schema/connect.schema.json)'))] }; }
   let raw: unknown;
   try { raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch (e) { return { status: 'invalid', errors: [issue('E_CONNECT_SCHEMA', tr(`connect.json: не JSON (${e instanceof Error ? e.message : String(e)})`, `connect.json: not JSON (${e instanceof Error ? e.message : String(e)})`))] }; }
   check ??= new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true }).compile(connectSchema);

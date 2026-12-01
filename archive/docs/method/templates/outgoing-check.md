@@ -2,7 +2,7 @@
 
 *Template. Step 3c of [the Nercy Method](../README.md). One check per component that is switched off, changed or handed over: a service, a container, a script, a bot, a rule, an agent, a person. Copy into the founder's workspace, never into this repository. Write "no data" where nothing is known.*
 
-**Why it exists.** In the blind control runs of 30 Nov 2026 every run saw a webhook receiver as an **incoming** flow: something sends it events. No run asked what that component **itself writes out**. It also wrote a field into the deals of the CRM, and others read that field. Switching it off would have stopped the field silently ([CHANGES.md](../CHANGES.md#v4--30-nov-2026)). The incoming side says what the component needs. Only the outgoing side says who needs the component.
+**Why it exists.** In the blind control runs of 30 Nov 2026 every run saw a webhook receiver as an **incoming** flow: something sends it events. No run asked what that component **itself writes out**. It also wrote a field into the deals of the CRM, and others read that field. Switching it off would have stopped the field silently ([CHANGES.md](../../../../docs/method/CHANGES.md#v4--30-nov-2026)). The incoming side says what the component needs. Only the outgoing side says who needs the component.
 
 **The rule.** Before anything is switched off, changed or handed over, list what it writes, sends or changes by itself, where, in which field, who reads it, and who would notice if it stopped. A component whose outgoing list is empty "because nobody mentioned anything" has not been checked: write "not checked" and the gap.
 

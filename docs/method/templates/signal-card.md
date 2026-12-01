@@ -1,6 +1,6 @@
 # Signal card
 
-*Template. v5 of [the Nercy Method](../README.md); the catalog: [signals.md](../signals.md). `ops signals` writes these cards into `signals.json` (`contract/signal-card.schema.json`) and `cards.md`; this template is for reading them and for a card you add by hand. Copy into the founder's workspace, never into this repository. Write "no data" where nothing is known.*
+*Template. v5 of [the Nercy Method](../../../archive/docs/method/README.md); the catalog: [signals.md](../signals.md). `ops signals` writes these cards into `signals.json` (`schema/signal-card.schema.json`) and `cards.md`; this template is for reading them and for a card you add by hand. Copy into the founder's workspace, never into this repository. Write "no data" where nothing is known.*
 
 **Why it exists.** A sign in the data is not a finding. The card turns it into one question to one person, and fixes in advance how a rescan will show that the problem is gone. A card is about a function, not about a person's guilt.
 

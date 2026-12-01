@@ -3,7 +3,7 @@
  * contract; sources.md gets one generated block, the founder's notes around it stay; nothing is written outside.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,8 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { opsMain, toJson } from './ops-run.js';
 
 const CONTRACT = fileURLToPath(new URL('../../../../contract/', import.meta.url));
-const schema = (f: string): object => JSON.parse(readFileSync(join(CONTRACT, f), 'utf8')) as object;
+const SCHEMA = fileURLToPath(new URL('../../../../schema/', import.meta.url));
+const schema = (f: string): object => JSON.parse(readFileSync(join(existsSync(join(SCHEMA, f)) ? SCHEMA : CONTRACT, f), 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 const outCheck = ajv.compile(schema('output.schema.json'));
 const connectCheck = ajv.compile(schema('connect.schema.json'));

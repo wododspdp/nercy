@@ -6,8 +6,8 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ErrorObject, ValidateFunction } from 'ajv';
 import { tr } from '@ops/core';
-import automationSchema from '../../../../../contract/automation-map.schema.json';
-import manualSchema from '../../../../../contract/manual-map.schema.json';
+import automationSchema from '../../../../../schema/automation-map.schema.json';
+import manualSchema from '../../../../../schema/manual-map.schema.json';
 import { timeOf } from './detect.js';
 import { ACCOUNT_SERVICE, ACCOUNT_UNKNOWN, type Automation, type AutomationMap, type ManualMap } from './types.js';
 

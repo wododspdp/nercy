@@ -13,7 +13,7 @@ import { diffSignals } from './rescan.js';
 import { DEFAULT_PARAMS } from './params.js';
 import type { Automation, AutomationMap, Flow } from './types.js';
 
-const ROOT = fileURLToPath(new URL('../../../../../contract/', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../../../../schema/', import.meta.url));
 const schema = (f: string): object => JSON.parse(readFileSync(join(ROOT, f), 'utf8')) as object;
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
 ajv.addSchema(schema('signal-card.schema.json'));

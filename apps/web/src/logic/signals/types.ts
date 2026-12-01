@@ -1,8 +1,8 @@
 /**
  * v5 shared core: the data the signal detectors read and the card they write. The detectors read only the shared
- * schema (contract/nercy-schema.schema.json, v2: automation, performer, account, signal recipient, event); the v1
- * formats (automation_map, manual_map) are normalised into it by load.ts. Cards: contract/signal-card.schema.json;
- * the run: contract/signals.schema.json. These types mirror them.
+ * schema (schema/nercy-schema.schema.json, v2: automation, performer, account, signal recipient, event); the v1
+ * formats (automation_map, manual_map) are normalised into it by load.ts. Cards: schema/signal-card.schema.json;
+ * the run: schema/signals.schema.json. These types mirror them.
  */
 import type { EvidenceDoc } from '../intake.js';
 
@@ -76,7 +76,7 @@ export interface ManualMap {
   entries: ManualEntry[];
 }
 
-/* ── the shared schema v2 (contract/nercy-schema.schema.json) ─────────── */
+/* ── the shared schema v2 (schema/nercy-schema.schema.json) ─────────── */
 
 export interface Performer { code: string; kind: 'person' | 'automation' | 'unknown'; role?: string; active?: boolean; evidence: Evidence[] }
 export interface Account { code: string; kind: 'personal' | 'service' | 'unknown'; holder?: string; evidence: Evidence[] }

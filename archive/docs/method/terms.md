@@ -52,7 +52,7 @@ Most findings will be medium or weak. That is fine as long as each is labelled.
 
 ## The negative outcome
 
-"**No asobi found; the place is replaceable.**" The method must be able to give this result. It is recorded as a forecast: "after the re-placement, nothing breaks or stalls on this step", with a check date. If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md) when it shows a fault in the steps or the terms.
+"**No asobi found; the place is replaceable.**" The method must be able to give this result. It is recorded as a forecast: "after the re-placement, nothing breaks or stalls on this step", with a check date. If something breaks, the method was wrong, and the error goes into [CHANGES.md](../../../docs/method/CHANGES.md) when it shows a fault in the steps or the terms.
 
 A negative outcome is allowed at standard or full depth, not at express depth (see "Depth levels" in [README.md](README.md)). It says the place is replaceable, not the person ([people.md](people.md)).
 

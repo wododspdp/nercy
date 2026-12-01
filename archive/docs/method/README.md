@@ -1,6 +1,6 @@
 # The Nercy Method: placing people and agents
 
-*By Dmitry Nercy. Version 4 (30 Nov 2026; see [CHANGES.md](CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases, in one private retrospective pilot with one coder, and in blind control runs on two private processes against an answer key (none of which is evidence that the method predicts), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
+*By Dmitry Nercy. Version 4 (30 Nov 2026; see [CHANGES.md](../../../docs/method/CHANGES.md)). Status: a protocol and a partial implementation in the open project Nercy. It has been exercised on synthetic cases, in one private retrospective pilot with one coder, and in blind control runs on two private processes against an answer key (none of which is evidence that the method predicts), and has not been validated on a live business (see [Limits](#limits) and [validation.md](validation.md)).*
 
 Work does not rest on instructions alone. Every performer (a person, a rule, a script, an agent) has **kuse**: how it tires, gets embarrassed, makes mistakes. Some kuse are useful in the work although no instruction mentions them. Awkwardness in front of a client makes a person double-check. Boredom with routine makes a person simplify it. Such a kuse is an **asobi**. In practice an asobi is often not a trait at all but an action or a decision right someone holds, and its carrier may be a person, a group or a role.
 
@@ -31,12 +31,12 @@ This text is the working-out of the [Nercy manifesto](../../MANIFESTO.md). It is
 - [shadow-properties.md](shadow-properties.md): finding asobi in three levels, the working table with mods that hold, the interview.
 - [shadow-properties-catalog.md](shadow-properties-catalog.md): the full catalog of 28 kuse in six families, for high-stakes substitutions.
 - [principles.md](principles.md): the principles, each with its strength and source.
-- [CHANGES.md](CHANGES.md): the change log of the method. Each change names the case that forced it.
+- [CHANGES.md](../../../docs/method/CHANGES.md): the change log of the method. Each change names the case that forced it.
 - [../methodology.md](../methodology.md): when a simulation tool may call a result a recommendation. This method inherits those rules.
 
 ## Who uses the method
 
-The user of the method is the **founder's agent**: an AI agent working for the founder with the `ops` CLI (see [AGENTS.md](../../AGENTS.md)). The founder is the beneficiary. The protocol is written so that an agent can follow it step by step and a person can check what the agent did. A person can also run it by hand.
+The user of the method is the **founder's agent**: an AI agent working for the founder with the `ops` CLI (see [AGENTS.md](../../../AGENTS.md)). The founder is the beneficiary. The protocol is written so that an agent can follow it step by step and a person can check what the agent did. A person can also run it by hand.
 
 ## How to read this document
 
@@ -150,7 +150,7 @@ Express never gives the right to claim. It gives a list of what to check.
 | agent candidate | the process around the step is formalized, the step is the constraint, the work needs judgment | find its asobi (step 3), place (step 4), forecast (step 5) |
 | no gain | an agent would work, but the process would not notice | nothing; record where the queue would have moved |
 
-**Template.** The "Map and exceptions" section of the [role sheet](templates/role-sheet.md); the workspace `model.json` and `journal.md` (see [AGENTS.md](../../AGENTS.md)).
+**Template.** The "Map and exceptions" section of the [role sheet](templates/role-sheet.md); the workspace `model.json` and `journal.md` (see [AGENTS.md](../../../AGENTS.md)).
 
 **Computed today.** Whether exceptions are scattered; branches that split almost evenly with no rule; the price of an exception from a with-and-without run on the same seeds (the tool lists options: a surcharge no smaller than the cost to the rest of the flow, conversion into a standard class, or declining; it gives no verdict); the main constraint; the four classes; the overproduction check (agent output rate against approver capacity, the queue in front of the approver, stale work, a WIP-limit variant).
 
@@ -170,7 +170,7 @@ Step 3 has five parts, in this order. The first three are wide and cheap; the fo
 
 ### 3a. Collect: role interviews, the work chat, documents
 
-Documents describe the declared work. What people do beyond it lives in their heads and in their chats. In the blind control runs of 30 Nov 2026, 25 of the 43 functions in the answer key were known only from interviews, and no run found them in the documents ([CHANGES.md](CHANGES.md#v4--30-nov-2026)). So collection is an explicit step with three sources, not a by-product of the map.
+Documents describe the declared work. What people do beyond it lives in their heads and in their chats. In the blind control runs of 30 Nov 2026, 25 of the 43 functions in the answer key were known only from interviews, and no run found them in the documents ([CHANGES.md](../../../docs/method/CHANGES.md#v4--30-nov-2026)). So collection is an explicit step with three sources, not a by-product of the map.
 
 1. **Role interviews.** One short interview per role the change touches: the role that changes, the roles that hand it work, and the roles that read what it produces. Five to eight questions, each asked for the last concrete case: what do you do beyond the instruction; what breaks if you are away for a week; who notices first; where is it visible in the records; what do you write or send that others read. Template: [role interview](templates/role-interview.md).
 2. **The work chat.** An export of the chat where the work is coordinated (a messenger group, a channel, a shared thread), for a recent period, with the consent required by [people.md](people.md). Read it for: requests that go past the system ("can you quickly…"); reminders and nudges (someone keeps the deadline); corrections ("not that one, the other"); one person answering for others; questions nobody answers; things done "as always" that no document mentions. Each becomes a candidate with a pointer to the message (a date, not a name).
@@ -195,7 +195,7 @@ The families, the lead kuse and the twelve interview questions are in [shadow-pr
 
 Before any candidate is examined, run a premortem. Ask the founder, and anyone who knows the work: **"The change was made. A month later things are worse. Name the reasons."** Write every reason down, without arguing and without sorting. A few minutes are enough; the point is breadth, not depth.
 
-In the blind control runs of 30 Nov 2026 a premortem of about three minutes named mechanisms about as well as the full method did ([CHANGES.md](CHANGES.md#v4--30-nov-2026)). That is why it comes first: it is the cheapest wide coverage there is. What it lacks is checking, and the rest of step 3 supplies it:
+In the blind control runs of 30 Nov 2026 a premortem of about three minutes named mechanisms about as well as the full method did ([CHANGES.md](../../../docs/method/CHANGES.md#v4--30-nov-2026)). That is why it comes first: it is the cheapest wide coverage there is. What it lacks is checking, and the rest of step 3 supplies it:
 
 1. for each reason, look for **traces** in the collected material (an interview case, a chat message, a log entry, a field, a document);
 2. break each reason into **functions** (3d): which role, at which step, does what, with what confirmation;
@@ -207,7 +207,7 @@ A premortem reason is not a finding. It is a list of places to look. The techniq
 
 For everything that is switched off, changed or handed over (a service, a container, a script, a bot, a rule, an agent, a person), list **what it writes, sends or changes by itself**: where, in which field or channel, who reads it, and who would notice, and when, if it stopped.
 
-The incoming side (what feeds a component) says what the component needs. Only the outgoing side says who needs the component. In the blind control runs of 30 Nov 2026 every run saw a webhook receiver as an incoming flow, and none asked what it wrote out; it also filled a field in the deals of the CRM that others read ([CHANGES.md](CHANGES.md#v4--30-nov-2026)).
+The incoming side (what feeds a component) says what the component needs. Only the outgoing side says who needs the component. In the blind control runs of 30 Nov 2026 every run saw a webhook receiver as an incoming flow, and none asked what it wrote out; it also filled a field in the deals of the CRM that others read ([CHANGES.md](../../../docs/method/CHANGES.md#v4--30-nov-2026)).
 
 The check is mandatory for every component in scope. "Nobody mentioned anything" is not an empty list; it is "not checked". Look at the records, not only at people: the component's code or configuration, the target system's change history, the logs of outgoing calls, the messages a bot sent. For a person, the outgoing side comes from questions 6–7 of the role interview and the records. Template: [outgoing check](templates/outgoing-check.md). Every row becomes a function in 3d.
 
@@ -257,7 +257,7 @@ Fails (3) because no effect was observed when it was looked for: a habit, not an
 
 **A declared function still needs a decision when its performer is switched off.** A function that fails test 2 (it is in the system, like the field a container writes) moves with the task only if the task moves. When the component is switched off rather than replaced, nothing carries the function, and it goes to step 4 like an asobi.
 
-**The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](CHANGES.md). A negative outcome is not allowed at express depth (see "Depth levels"), nor while the outgoing check of a component in scope is "not checked".
+**The negative outcome.** The method must be able to say "no asobi found; the place is replaceable". This is recorded as a forecast (step 5): "after the re-placement nothing breaks or stalls on this step". If something breaks, the method was wrong, and the error goes into [CHANGES.md](../../../docs/method/CHANGES.md). A negative outcome is not allowed at express depth (see "Depth levels"), nor while the outgoing check of a component in scope is "not checked".
 
 ### 3e. Sort
 
@@ -353,7 +353,7 @@ These are stated in the same tone as a person's fatigue or shame.
 2. **Before the re-placement**, record a forecast for each decision: what will break or stall without the asobi, what each transfer and each mod will give back, and its breakage signal. Also record negative outcomes ("no asobi; nothing breaks"). Model forecasts of a metric go through `ops forecast record`; event forecasts go into the judgment registry with `ops judge add` (the [forecast record](templates/forecast-record.md) lists the fields to think through); a registered forecast is never edited, a correction is a new record.
 3. **After**, the judge checks against the facts at the agreed date. Model forecasts: `ops forecast check`. Event forecasts: the judge sets the outcome with `ops judge resolve` (yes / no / cannot say); `ops judge score` compares the author's probabilities with the opponents'.
 4. **Control without attention.** Assume the human is hardly watching. Divide the work so that a re-check is not needed. Show only what the decision needs.
-5. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](CHANGES.md) if it shows a fault in the steps or the terms.
+5. **The forecast registry checks the method itself.** A failed forecast is an entry in [CHANGES.md](../../../docs/method/CHANGES.md) if it shows a fault in the steps or the terms.
 6. Set the re-check triggers (see [validation.md](validation.md#re-check-triggers)).
 
 Five constructions of control without attention:
@@ -554,9 +554,9 @@ That review was targeted, not systematic. It ran in English-language search, did
 
 ## Limits
 
-- **No live validation.** No registered live forecasts for agent placements exist. The uses on real processes so far were a private retrospective pilot with one coder, which forced v3, and blind control runs on two private processes, which forced v4 ([CHANGES.md](CHANGES.md)); neither is evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
+- **No live validation.** No registered live forecasts for agent placements exist. The uses on real processes so far were a private retrospective pilot with one coder, which forced v3, and blind control runs on two private processes, which forced v4 ([CHANGES.md](../../../docs/method/CHANGES.md)); neither is evidence for the method. The validation protocol is written ([validation.md](validation.md)); no results exist.
 - **No inter-rater test.** Whether two people find the same asobi on the same process is unknown.
-- **The blind control runs are not validation.** On 30 Nov 2026 runs without access to the interviews were compared with an answer key built from them, on two private processes. They showed where the method was blind (functions known only from interviews; the outgoing side of a component) and that a short premortem named mechanisms about as well; they forced v4 ([CHANGES.md](CHANGES.md)). They say nothing about whether the method predicts. The premortem's equal showing is also a standing question to the method: what it adds beyond a premortem has to be shown case by case ([validation.md](validation.md#4-case-protocol)).
+- **The blind control runs are not validation.** On 30 Nov 2026 runs without access to the interviews were compared with an answer key built from them, on two private processes. They showed where the method was blind (functions known only from interviews; the outgoing side of a component) and that a short premortem named mechanisms about as well; they forced v4 ([CHANGES.md](../../../docs/method/CHANGES.md)). They say nothing about whether the method predicts. The premortem's equal showing is also a standing question to the method: what it adds beyond a premortem has to be shown case by case ([validation.md](validation.md#4-case-protocol)).
 - **No prospective case.** "This mechanism had a carrier" is always confirmable in hindsight. The method needs at least one case where the asobi question, asked before a substitution, predicted a loss that an ordinary task mapping missed.
 - **Steps 3 to 5 are mostly checklist today.** Boundaries, exceptions, exception price, overproduction and the four classes are computed. The asobi search, the decision per asobi, the asobi-risk, the matching, the sequential share with the ×2 rule, the stopping rule of the map loop, and the misunderstanding signals are not.
 - **The tool sees only what is recorded.**
@@ -580,7 +580,7 @@ Version 2 applies seven editorial fixes proposed to the author on 28 Nov 2026. T
 6. **"A person is rational from the inside" is linked to local rationality** (Sidney Dekker), checked by search.
 7. **"What the founder gets":** the map of asobi and the asobi-risk are outputs of the method today; in the tool they come in later versions.
 
-Version 3 adds lessons from a private retrospective pilot on a real process, and version 4 lessons from blind control runs (see [CHANGES.md](CHANGES.md)). They are not editorial and are not in this list.
+Version 3 adds lessons from a private retrospective pilot on a real process, and version 4 lessons from blind control runs (see [CHANGES.md](../../../docs/method/CHANGES.md)). They are not editorial and are not in this list.
 
 Two further choices were made while writing, also open:
 

@@ -5,7 +5,7 @@
 
 | Файл | Что это |
 |---|---|
-| `automation_map.json` | карта «что работает само» до исправлений (формат `contract/automation-map.schema.json`) |
+| `automation_map.json` | карта «что работает само» до исправлений (формат `schema/automation-map.schema.json`) |
 | `automation_map.after.json` | та же карта через неделю: в `pay-watch` добавлен рабочий чат, бот `reminder-bot` переведён на служебную учётку |
 | `answers.csv` | ответы людей (форма `ops answers`) |
 | `out/before/` | `signals.json` и `cards.md` до исправлений |

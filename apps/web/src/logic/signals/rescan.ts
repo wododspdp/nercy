@@ -6,8 +6,8 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ValidateFunction } from 'ajv';
 import { tr } from '@ops/core';
-import cardSchema from '../../../../../contract/signal-card.schema.json';
-import signalsSchema from '../../../../../contract/signals.schema.json';
+import cardSchema from '../../../../../schema/signal-card.schema.json';
+import signalsSchema from '../../../../../schema/signals.schema.json';
 import type { MapError } from './maps.js';
 import type { Severity, SignalCard, SignalsDoc } from './types.js';
 

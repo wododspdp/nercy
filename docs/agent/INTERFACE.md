@@ -218,9 +218,9 @@ answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written). Chat warnings that 
 The stage-1 slice of the v5 data diagnostic. The catalog of signs and their thresholds: [docs/method/signals.md](../method/signals.md);
 a full run on made-up data: [docs/cases/synthetic-signals/](../cases/synthetic-signals/README.md). Deterministic, no LLM,
 no network. Without `--json` stdout is a short text in the current language; with `--json` it is the envelope. The
-signal core reads **only the common schema**: `nercy_schema` v2 (`contract/nercy-schema.schema.json`: `automations[]`,
+signal core reads **only the common schema**: `nercy_schema` v2 (`schema/nercy-schema.schema.json`: `automations[]`,
 `performers[]`, `accounts[]`, `recipients[]`, `events[]`) with an `adapter_manifest` beside it
-(`contract/adapter-manifest.schema.json`: adapter and version, `period`, `read[]`, `not_read[]` — the blind zones,
+(`schema/adapter-manifest.schema.json`: adapter and version, `period`, `read[]`, `not_read[]` — the blind zones,
 `volume.records`, `masking`, `flow` — the whole flow of the business for the period). The older `automation_map`,
 `manual_map` and `evidence.json` from `ops intake` are still accepted and normalised into the same shape. Knowledge of
 a concrete system (a CRM, a booking tool, a server) lives in its adapter. Rules exist for **P1**, **P2** and **P7**
@@ -237,7 +237,7 @@ automations with their accounts and alarm recipients; masked keys and home folde
 `manifest.json` and `codes.json` (the local code → raw id map; it never leaves the workspace). An adapter is a pure
 function: no network, no clock, no randomness.
 
-**`ops connect <dir> [--repeat]`** reads `<dir>/connect.json` (`contract/connect.schema.json`). **Version 2:**
+**`ops connect <dir> [--repeat]`** reads `<dir>/connect.json` (`schema/connect.schema.json`). **Version 2:**
 `{kind:"connect", version:2, sources:[{id, adapter: telegram_json|whatsapp_txt|csv|amocrm|inventory|files|none, input?,
 out?, options?, repeat?, note?}]}`. An adapter source runs the adapter over `input` (a file or a folder) and writes
 `out` (default `adapters/<id>`); `files` only checks a `schema.json` + `manifest.json` already in `out` (an adapter
@@ -256,15 +256,15 @@ It writes only the block between `<!-- ops connect: begin -->` and `<!-- ops con
 (created if absent; the founder's notes around the block stay) and nothing else. No `connect.json` → `E_CONNECT_MISSING`
 (exit 2); a bad shape → `E_CONNECT_SCHEMA` (exit 1).
 
-**`ops scan --in`** checks an `automation_map` (`contract/automation-map.schema.json`) or a folder of them (other
+**`ops scan --in`** checks an `automation_map` (`schema/automation-map.schema.json`) or a folder of them (other
 `kind`s skipped with `W_SCAN_SKIPPED`), merges and normalises it. `result`: `files[]`, `summary` (automations,
 disabled, noRecipient, singleRecipient, noChat, personalAccount, unknownAccount, accounts[], noEvidence) and the `map`
 (or `out` with `--out`). Errors: `E_SCAN_SCHEMA` (with the JSON path), `E_SCAN_DUP_ID`, `E_SCAN_EMPTY` (refused).
 An account is a person code or the reserved `service` / `unknown`; names are rejected.
 
 **`ops signals [--ws <dir>] [--scan …] [--trace …] [--intake …] [--params f] [--date YYYY-MM-DD] [--top 20] [--out <dir>]`**
-runs every detector over the inputs → `signals.json` (`contract/signals.schema.json`, version 2; cards per
-`contract/signal-card.schema.json`) and `cards.md`. `--ws` reads the checked adapter outputs of a workspace; `--scan`
+runs every detector over the inputs → `signals.json` (`schema/signals.schema.json`, version 2; cards per
+`schema/signal-card.schema.json`) and `cards.md`. `--ws` reads the checked adapter outputs of a workspace; `--scan`
 takes a schema, a map or a folder of them. Each card carries `volume` (unit, value, period, `share_of_flow`, source; a
 lower bound is `partial`), `precedent`, `severity` with `severity_basis` (derived by the rule in
 [signals.md](../method/signals.md#the-severity-rule): `S_high` 0.20, `S_med` 0.05, `T_high` 3 days, key `severity` of
@@ -365,7 +365,7 @@ from another shell, so prefer `--text-file` for any text with `%` there.
 
 ### `ops control`
 
-Control cases for the tool itself ([../method/validation.md](../method/validation.md), "Control cases"). Deterministic,
+Control cases for the tool itself ([../method/validation.md](../../archive/docs/method/validation.md), "Control cases"). Deterministic,
 no LLM: the judge matches findings to the key by hand, the command only counts and applies the verdict rules.
 
 ```

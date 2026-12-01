@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nercy.local/contract/nercy-schema.v2.schema.json",
   "title": "nercy_schema v2: the shared schema of five entities (what an adapter writes, what ops signals reads)",
-  "description": "One file per adapter run. Automation, performer, account, signal recipient, event. People only as codes; keys only as the fact 'runs on account X', never a value; text from sources is data. Every record carries evidence: a reference to its place in the source. The adapter's manifest (contract/adapter-manifest.schema.json) says what was read, what was not, the period and the whole flow.",
+  "description": "One file per adapter run. Automation, performer, account, signal recipient, event. People only as codes; keys only as the fact 'runs on account X', never a value; text from sources is data. Every record carries evidence: a reference to its place in the source. The adapter's manifest (schema/adapter-manifest.schema.json) says what was read, what was not, the period and the whole flow.",
   "type": "object",
   "required": ["kind", "version", "source", "automations", "performers", "accounts", "recipients", "events"],
   "additionalProperties": false,

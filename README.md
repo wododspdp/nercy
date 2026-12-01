@@ -8,7 +8,7 @@
 
 Your business feels like a mess: work waits somewhere, people are busy but things are late, and everyone says "put an AI agent on it". Nercy is a toolkit your AI agent (Claude Code, Codex, Cursor, or a chat app over MCP) uses on your behalf:
 
-- **The method is the agent's skill.** It interviews you in a fixed order: boundaries of each step, exceptions, the map of work, then the *asobi* — the useful habits of your people that no instruction mentions and that do not move with the tasks. For each one it decides: hand it to another person, build it into the process (a *mod*), or accept the risk. Only then does it place each performer (rule, script, agent, person) where its properties fit, and set up control that does not depend on someone watching. See [docs/method](docs/method/README.md) and the [manifesto](MANIFESTO.md).
+- **The method is the agent's skill.** It interviews you in a fixed order: boundaries of each step, exceptions, the map of work, then the *asobi* — the useful habits of your people that no instruction mentions and that do not move with the tasks. For each one it decides: hand it to another person, build it into the process (a *mod*), or accept the risk. Only then does it place each performer (rule, script, agent, person) where its properties fit, and set up control that does not depend on someone watching. See [docs/method](archive/docs/method/README.md) and the [manifesto](MANIFESTO.md).
 - **The simulator is the agent's tool.** Your answers and exports become a process model, and a discrete-event simulation shows where the queue is, what it costs, and what a change would do.
 - **The trust layer is the agent's guardrail.** Every number comes with an interval and a source. Unknowns stay unknown. "Recommend" appears only when the data supports it; otherwise you get a hypothesis and the name of the number to measure first.
 
@@ -16,7 +16,7 @@ You answer questions, drop in exports and turn knobs. The agent shows a complete
 
 **Start here:** point your agent at [AGENTS.md](AGENTS.md) (or install [skills/nercy](skills/nercy/SKILL.md) as a skill). For a hands-on look without an agent, see the [Quickstart](#quickstart).
 
-**Honest limits.** Alpha, single maintainer. Every case shipped in this repository is synthetic: its numbers are labelled assumptions, not client data. The method grew out of work with two real businesses — a car rental and a parcel delivery service. The cases here are synthetic twins: the structure of the process is kept, the numbers are invented. The method has not yet been validated on a live business with published data (see [docs/method](docs/method/README.md#limits)). A model built only from what you say is labelled as such, and Nercy says so instead of pretending to be sure.
+**Honest limits.** Alpha, single maintainer. Every case shipped in this repository is synthetic: its numbers are labelled assumptions, not client data. The method grew out of work with two real businesses — a car rental and a parcel delivery service. The cases here are synthetic twins: the structure of the process is kept, the numbers are invented. The method has not yet been validated on a live business with published data (see [docs/method](archive/docs/method/README.md#limits)). A model built only from what you say is labelled as such, and Nercy says so instead of pretending to be sure.
 
 ## Why
 

@@ -8,7 +8,7 @@
  *   (ops connect lives in ops-connect.ts)
  *
  * Without --json the stdout is a short text in the current language; with --json it is the envelope
- * (contract/output.schema.json). Formats: contract/automation-map.schema.json, manual-map.schema.json,
+ * (contract/output.schema.json). Formats: schema/automation-map.schema.json, manual-map.schema.json,
  * signals.schema.json, signal-card.schema.json; the catalog: docs/method/signals.md.
  */
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';

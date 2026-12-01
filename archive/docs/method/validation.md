@@ -36,7 +36,7 @@ Asobi change. A finding is valid for a carrier, a performer and a volume. Re-che
 1. **the carrier changes**: the person leaves, joins, or moves to another place;
 2. **the agent changes version**: a new model, a new prompt or new tools. Its kuse may be different;
 3. **the flow grows N times**: by default N = 2. A filter that held at one volume may not hold at another. N is a convention;
-4. **a forecast fails**: re-check the cards it was based on, and see whether the failure shows a fault in the method (then an entry in [CHANGES.md](CHANGES.md)).
+4. **a forecast fails**: re-check the cards it was based on, and see whether the failure shows a fault in the method (then an entry in [CHANGES.md](../../../docs/method/CHANGES.md)).
 
 Plus a **quarterly review**: once a quarter, go through every role sheet in scope, mark which cards are still valid, and check forecasts that came due.
 
@@ -44,7 +44,7 @@ Plus a **quarterly review**: once a quarter, go through every role sheet in scop
 
 **The method has not been validated.** This section is the protocol for doing it. It states no results.
 
-**Why it is needed.** The uses so far on real processes were a private retrospective pilot with one coder and blind control runs on two private processes against an answer key (30 Nov 2026). A retrospective case with one coder shows nothing about whether the method predicts, or whether two people would find the same asobi; the blind runs show what the steps see and miss, not whether forecasts come true. They are the reason for the protocol below, not evidence for the method. The lessons it forced are in [CHANGES.md](CHANGES.md).
+**Why it is needed.** The uses so far on real processes were a private retrospective pilot with one coder and blind control runs on two private processes against an answer key (30 Nov 2026). A retrospective case with one coder shows nothing about whether the method predicts, or whether two people would find the same asobi; the blind runs show what the steps see and miss, not whether forecasts come true. They are the reason for the protocol below, not evidence for the method. The lessons it forced are in [CHANGES.md](../../../docs/method/CHANGES.md).
 
 ### 1. Pre-registered forecasts
 
@@ -53,14 +53,14 @@ Plus a **quarterly review**: once a quarter, go through every role sheet in scop
 - Every decision per asobi, and every negative outcome, is recorded as a forecast ([templates/forecast-record.md](templates/forecast-record.md)) in the registry, before the change.
 - Each forecast names its metric, source, baseline, expected value, comparable period, the condition under which it fails, and a check date **2–4 weeks** after the change.
 - At the check date, the forecast is checked against the facts. "Cannot say" is reported as such, not dropped.
-- A forecast that is a judgment rather than a model output (a person's or an agent's probability on a yes/no event) goes into the judgment registry with `ops judge add`: the event, its deadline, the probability, the minimum number of observations, and a judge who is not the author. Failure is the negation of the event, with no zone in between. Competing estimates of the same event (the ordinary task mapping, a premortem, the owner) are recorded with it as opponents. The judge records the outcome with `ops judge resolve`; `ops judge score` compares author and opponents by the Brier score on the same events; `ops judge anchor` gives the hash to store outside the registry ([INTERFACE.md](../agent/INTERFACE.md#ops-judge)).
+- A forecast that is a judgment rather than a model output (a person's or an agent's probability on a yes/no event) goes into the judgment registry with `ops judge add`: the event, its deadline, the probability, the minimum number of observations, and a judge who is not the author. Failure is the negation of the event, with no zone in between. Competing estimates of the same event (the ordinary task mapping, a premortem, the owner) are recorded with it as opponents. The judge records the outcome with `ops judge resolve`; `ops judge score` compares author and opponents by the Brier score on the same events; `ops judge anchor` gives the hash to store outside the registry ([INTERFACE.md](../../../docs/agent/INTERFACE.md#ops-judge)).
 
 ### 2. Inter-rater test
 
 - **Two people** (or two agents of different origin) search for asobi on the **same process**, independently: separate interviews or the same recorded material, no contact until both lists are closed.
 - **Before the test**, they agree the matching rule: two findings match if they name the same carrier, the same point and at least one common function.
 - Report: the number of findings on each list, the number that match, and the findings on only one list. Report raw counts. Any agreement statistic is computed from those counts and shown with them.
-- A low match is a result about the method's definitions, and goes into [CHANGES.md](CHANGES.md).
+- A low match is a result about the method's definitions, and goes into [CHANGES.md](../../../docs/method/CHANGES.md).
 
 ### 3. Blind control runs
 
@@ -91,7 +91,7 @@ separately: found from the key versus the best opponent, false findings versus c
 no trace, the overlap of two tool runs versus the tool and the premortem, and event outcomes from the forecast
 registry. `ops control` builds the blind package (stop words, lines that hint at what was hidden, `MANIFEST.sha256`),
 seals the key, and turns the judge's matches (`case.json`) into the strips and a verdict of works / does not work /
-cannot say, the same way for every business. The format is in [../agent/INTERFACE.md](../agent/INTERFACE.md). The
+cannot say, the same way for every business. The format is in [../agent/INTERFACE.md](../../../docs/agent/INTERFACE.md). The
 command only counts; matching a finding to the key stays the judge's call.
 
 ### What counts as a result
@@ -100,4 +100,4 @@ Only checked forecasts, inter-rater counts and blind-run counts from this protoc
 
 ## Change log rule
 
-Every change to the steps or the terms of the method names the case that forced it, in [CHANGES.md](CHANGES.md). A change without a case is marked "editorial, no case". This keeps the method from drifting by taste.
+Every change to the steps or the terms of the method names the case that forced it, in [CHANGES.md](../../../docs/method/CHANGES.md). A change without a case is marked "editorial, no case". This keeps the method from drifting by taste.
