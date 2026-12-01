@@ -2,7 +2,7 @@
 
 **A base for a founder's AI agent.** Nercy reads a small business's own systems — a work chat, a CRM, a server — read-only, finds the places where the business quietly depends on one person, one account or one manual step, and turns each finding into a question to the right person and a decision by the owner. It runs on the founder's machine; the author receives no data.
 
-Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (details below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
+Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (an inflated number, see the caveat below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
 
 ## What it finds
 
@@ -54,11 +54,13 @@ pnpm proof            # catalog, synthetic cases, run records, anonymization
 
 | Approach | Runs | Key points found (of 39) |
 |---|---|---|
-| An agent reading the snapshot, no tool | 3 | 8.5 / 10.0 / 9.0 — mean 9.2 |
-| The same agent asked for a premortem | 3 | 11.5 / 9.5 / 11.0 — mean 10.7 |
+| An agent reading the snapshot, no tool\* | 3 | 8.5 / 10.0 / 9.0 — mean 9.2 |
+| The same agent asked for a premortem\* | 3 | 11.5 / 9.5 / 11.0 — mean 10.7 |
 | Nercy v5 (`ops connect` → `ops signals`, top 20 cards) | 1 | 0.5 |
 
-The criterion, registered before the runs, was the tool ahead of the agent alone by at least 2 points; the tool was 8.7 points behind. Later checks found that the two agent arms had the author's notes index in their context, which favours them; the tool's 0.5 does not depend on that. The key was built from the same source the author knows, so even a pass would not have been proof.
+\* **Not clean numbers.** Both agent arms had the author's notes index in their context (it mentions the business), so their scores are inflated by an unknown amount. A second blind judging of two of the same outputs scored them 2–3 points lower, so differences of that size are judge noise. Both arms are being re-run without the notes and re-judged in one batch; until then these numbers stand only with this caveat.
+
+The criterion, registered before the runs, was the tool ahead of the agent alone by at least 2 points; the tool was 8.7 points behind. The notes index favours the agent arms; the tool's 0.5 does not depend on it. The key was built from the same source the author knows, so even a pass would not have been proof.
 
 **What remains:**
 - **the method** — look for quiet dependence on one person, one account or one manual step, turn each finding into a question to a named person, count a fix only after a rescan; the agent protocol in [AGENTS.md](AGENTS.md);
