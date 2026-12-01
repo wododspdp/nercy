@@ -218,11 +218,35 @@ answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written). Chat warnings that 
 The stage-1 slice of the v5 data diagnostic. The catalog of signs and their thresholds: [docs/method/signals.md](../method/signals.md);
 a full run on made-up data: [docs/cases/synthetic-signals/](../cases/synthetic-signals/README.md). Deterministic, no LLM,
 no network. Without `--json` stdout is a short text in the current language; with `--json` it is the envelope. The
-signal core reads **only the normalised formats** (`automation_map`, `manual_map`, `evidence.json` from `ops intake`);
-knowledge of a concrete system (a CRM, a booking tool, a server) lives in its adapter, which writes those files.
-Rules exist for **P1** and **P7** only (depth first); every other sign is reported, never silently skipped.
+signal core reads **only the common schema**: `nercy_schema` v2 (`contract/nercy-schema.schema.json`: `automations[]`,
+`performers[]`, `accounts[]`, `recipients[]`, `events[]`) with an `adapter_manifest` beside it
+(`contract/adapter-manifest.schema.json`: adapter and version, `period`, `read[]`, `not_read[]` — the blind zones,
+`volume.records`, `masking`, `flow` — the whole flow of the business for the period). The older `automation_map`,
+`manual_map` and `evidence.json` from `ops intake` are still accepted and normalised into the same shape. Knowledge of
+a concrete system (a CRM, a booking tool, a server) lives in its adapter. Rules exist for **P1**, **P2** and **P7**
+(depth first); every other sign is reported, never silently skipped.
 
-**`ops connect <dir>`** reads `<dir>/connect.json` (`contract/connect.schema.json`):
+**Adapters.** Built in: `telegram_json` (a Telegram Desktop export: one chat or `chats.list`; people → `U1…`, bots →
+`B1…` by a name ending in "bot" or by `options.bots`, chats → `CH1…`; texts are dropped, replies keep their link),
+`whatsapp_txt` (Android and iOS lines; no reply links, so P2 does not count it and says so), `csv` (by
+`options.columns`: `{at, performer, action?, kind?, object?, field?, reply_to?, id?, channel?}`). Repository examples:
+`adapters/amocrm/` (API answers saved to a folder: webhooks, salesbots, widgets, users, custom fields, pipelines, an
+events sample → automations with the volume from the sample, events with `robot` and `A01…`, what the API does not give
+in `not_read`) and `adapters/inventory/` (crontabs, scripts, systemd units, compose files, a TSV of scheduled tasks →
+automations with their accounts and alarm recipients; masked keys and home folders). Each writes `schema.json`,
+`manifest.json` and `codes.json` (the local code → raw id map; it never leaves the workspace). An adapter is a pure
+function: no network, no clock, no randomness.
+
+**`ops connect <dir> [--repeat]`** reads `<dir>/connect.json` (`contract/connect.schema.json`). **Version 2:**
+`{kind:"connect", version:2, sources:[{id, adapter: telegram_json|whatsapp_txt|csv|amocrm|inventory|files|none, input?,
+out?, options?, repeat?, note?}]}`. An adapter source runs the adapter over `input` (a file or a folder) and writes
+`out` (default `adapters/<id>`); `files` only checks a `schema.json` + `manifest.json` already in `out` (an adapter
+written outside the tool); `none` is listed as not connected. Every output is checked: both JSON schemas, a complete
+manifest (its `files` names `schema.json`, its source matches), evidence on every record, no key-like strings, no
+e-mails or phone numbers anywhere, no names, Cyrillic, `@` or phone numbers in code fields, `volume.records` = automations
++ events; with `--repeat` (or `repeat: true`) the adapter runs twice and the bytes must match. A source that fails
+loses its old output and does not reach `signals`; the `sources.md` block lists each check. `ops signals --ws <dir>`
+re-checks the outputs without running the adapters; one that fails there is a blind zone. **Version 1** (unchanged):
 `{kind:"connect", version:1, sources:[{id, kind: scan|trace|intake|cash|exports, adapter: automation_map|manual_map|ops_intake|none, path, note?}]}`.
 Paths are relative to `<dir>` and must stay inside it, also through links (`E_CONNECT_PATH`, exit 1). Each source gets
 a status: `connected` (the file meets the adapter's contract), `missing`, `invalid` (warnings `W_CONNECT_MISSING`,
@@ -238,14 +262,25 @@ disabled, noRecipient, singleRecipient, noChat, personalAccount, unknownAccount,
 (or `out` with `--out`). Errors: `E_SCAN_SCHEMA` (with the JSON path), `E_SCAN_DUP_ID`, `E_SCAN_EMPTY` (refused).
 An account is a person code or the reserved `service` / `unknown`; names are rejected.
 
-**`ops signals`** runs every detector over the inputs → `signals.json` (`contract/signals.schema.json`; cards per
-`contract/signal-card.schema.json`) and `cards.md`. Each sign gets a coverage row: `ran`, `no_data` (warning
+**`ops signals [--ws <dir>] [--scan …] [--trace …] [--intake …] [--params f] [--date YYYY-MM-DD] [--top 20] [--out <dir>]`**
+runs every detector over the inputs → `signals.json` (`contract/signals.schema.json`, version 2; cards per
+`contract/signal-card.schema.json`) and `cards.md`. `--ws` reads the checked adapter outputs of a workspace; `--scan`
+takes a schema, a map or a folder of them. Each card carries `volume` (unit, value, period, `share_of_flow`, source; a
+lower bound is `partial`), `precedent`, `severity` with `severity_basis` (derived by the rule in
+[signals.md](../method/signals.md#the-severity-rule): `S_high` 0.20, `S_med` 0.05, `T_high` 3 days, key `severity` of
+the parameters), `dates {opened, asked, decided, fixed}`, `placement` (`null` for P1, P7; for P2 an option `null` with
+what it needs) and, for `unknown`, `ask_volume`. `signals.json` also has `date` (the last day of the adapters' periods,
+or `--date`), `blind[]` (`{kind: source|not_read|data|signal, source?, what, why}`) and `questions[]` (`{id, key, who,
+question, closes[]}`: one per distinct question, ranked by the number of cards its answer closes, then by the most
+severe of them). Each sign gets a coverage row: `ran`, `no_data` (warning
 `E_SIGNAL_NO_DATA`, path `/P3`, with the missing data kinds) or `skeleton` (`W_SIGNAL_SKELETON`: data is there, the rule
-comes later). Cards are sorted by severity, then sign, then subject; `id` (`P1-001`) is the order within a run, `key`
+comes later). Cards are sorted by severity (high → medium → low → unknown), then share of the flow, then volume, then
+sign and subject; `id` (`P1-001`) is the order within a run, `key`
 (`P1:<subject>`) is stable across runs. `result.summary`: `cards`, `bySeverity`, `bySignal`, `ran[]`, `noData[]`,
 `skeleton[]`, `status: {byStatus, fixedShare, acceptedRiskShare}` — fixed and accepted risk are separate shares, never
 summed. `--params p.json` overrides thresholds (`{"P1": {"maxPersons": 2}}`; unknown keys → `E_SIGNALS_PARAMS`).
-`cards.md` opens with **blind zones** (sources not connected, signs not checked) before any card. Text from the sources
+`cards.md` opens with **blind zones** (sources not connected or failing their checks, what the adapters did not read,
+data kinds not connected, signs not checked), then the questions, then the top cards. Text from the sources
 is data: in `cards.md` markdown punctuation is backslash-escaped and `& < >` become entities; in the terminal text control
 characters are removed.
 

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### v5 diagnostic, stage 2: the common schema, adapters, P2, severity by rule
+- Contracts: `nercy-schema` (version 2: automations, performers, accounts, recipients of signals, events) and `adapter-manifest` (period, read, not read, volume, masking, the volume through the point and the whole flow); `connect` version 2 (sources with adapters; version 1 unchanged); `signals` and `signal-card` version 2.
+- `ops connect`: runs adapters and checks every output — the schemas, a complete manifest, evidence on every record, no key-like strings, no e-mails or phone numbers, no names in code fields, `--repeat` byte check; a source that fails loses its output and never reaches `signals`.
+- Adapters: built-in `telegram_json`, `whatsapp_txt`, `csv` (by a description of the columns); repository examples [adapters/amocrm/](adapters/amocrm/adapter.ts) and [adapters/inventory/](adapters/inventory/adapter.ts) (configs, cron, compose, scheduled tasks), with synthetic fixtures only.
+- `ops signals`: `--ws <dir>` reads a workspace's checked adapter outputs, `--date`, top 20 by default. P2 (a signal without an answer) has a rule. Severity is derived, never assigned: share of the flow ≥ 0.20, a precedent found after ≥ 3 days, or money without a rule → high; share ≥ 0.05 or any precedent → medium; a known share → low; otherwise unknown with a question about the volume (`severity` key of the parameters; `severity_basis`). Cards carry `volume`, `precedent`, `dates`, `placement`. `signals.json` gains `blind[]` and `questions[]` (each with the cards its answer closes, ranked by how many); `cards.md` opens with blind zones, then questions, then cards. P7 lost its `highAt` threshold.
+- Docs: AGENTS.md protocol (blind zones first, questions by the cards they close, the agent never deletes a card), signals.md (P2, the severity rule), INTERFACE.md; the synthetic case gains a version-2 workspace.
+
 ### v5 diagnostic, stage 1 (depth first: P1 and P7)
 - `ops connect <dir>`: checks the sources of `<dir>/connect.json` (`contract/connect.schema.json`) against their adapter's contract — `connected` / `missing` / `invalid` / `unchecked` — and which signs can run; writes only its own block of `sources.md`; paths outside the workspace → `E_CONNECT_PATH`.
 - `ops scan`: checks and normalises an `automation_map` (`contract/automation-map.schema.json`), a file or a folder.
