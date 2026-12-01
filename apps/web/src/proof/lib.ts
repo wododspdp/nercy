@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { cmpCode } from '../logic/cmp.js';
 import runSchema from '../../../../schema/run-record.schema.json';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -134,7 +135,7 @@ export function buildSummary(records: readonly RunRecord[], catalog: Catalog, po
       L.push('');
       L.push('| Business | Type | Size | Step | Period | Catalog |');
       L.push('|---|---|---|---|---|---|');
-      for (const r of [...rs].sort((a, b) => a.business.code.localeCompare(b.business.code) || a.period.localeCompare(b.period))) {
+      for (const r of [...rs].sort((a, b) => cmpCode(a.business.code, b.business.code) || cmpCode(a.period, b.period))) {
         L.push(`| ${r.business.code} | ${r.business.type} | ${r.business.size} | ${r.business.access_step} | ${r.period} | ${r.catalog_version} |`);
       }
     } else {

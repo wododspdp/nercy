@@ -280,6 +280,13 @@
   "cfg": "ce20783e52748f1d",
   "run": "240dd59b7e42eb4d"
  },
+ "docs/cases/synthetic-signals/automation_map.after.json": "не модель",
+ "docs/cases/synthetic-signals/automation_map.json": "не модель",
+ "docs/cases/synthetic-signals/ws.out/signals.json": "не модель",
+ "docs/cases/synthetic-signals/ws/adapters/crm/manifest.json": "не модель",
+ "docs/cases/synthetic-signals/ws/adapters/crm/schema.json": "не модель",
+ "docs/cases/synthetic-signals/ws/connect.json": "не модель",
+ "docs/cases/synthetic-signals/ws/inputs/telegram.json": "не модель",
  "docs/cases/warehouse-delivery/net-3waves.json": {
   "issues": "26fdf43b510f6467",
   "overlay": "5d93d18a348608f3",
