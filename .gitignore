@@ -32,3 +32,27 @@ __pycache__/
 
 # private stop-list of the demo guard (names of own clients) — never commit
 apps/demo/guard/stopwords.local.json
+
+# Privacy (docs/privacy.md): raw data, snapshots, cards, keys and working folders never enter the repository.
+# The same rule is enforced by `pnpm check:private` in the pre-commit hook and in CI.
+raw/
+private/
+snapshot/
+snapshots/
+work/
+workspace/
+derived_agent/
+sealed/
+**/KEY_*
+result.json
+messages*.html
+_chat.txt
+*.sqlite
+*.sqlite3
+*.db
+*.pem
+*.p12
+*.pfx
+denylist.txt
+evidence/runs/*.local.json
+evidence/local/

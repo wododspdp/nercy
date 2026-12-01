@@ -39,11 +39,17 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Privacy gate (same check as the pre-commit hook)
+        run: pnpm check:private
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Test (vitest, without perf and slow tests)
         run: pnpm test
+
+      - name: Proof of the method (catalog, cases, run records, summary, anonymization)
+        run: pnpm proof
 
       - name: CLI smoke test on a synthetic case
         run: |
