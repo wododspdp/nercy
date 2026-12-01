@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE } from '../logic/motivation-desk.fixture.js';
 import { exportSandbox, type SandboxNet } from '../logic/sandbox.js';
 import { computeReportExtras, OnePagerView, reportPanelInput } from './SandboxPanel.js';
 import { setMark } from '../logic/param-marks.js';
@@ -20,8 +20,8 @@ import { opsReport } from '../cli/ops-more.js';
 const W = { seed: 5, warmup: 100, horizon: 2000, replications: 2 };
 // as in the private reference case: the senior's label = the name of their department; the manager's label is a part of a department name
 const NET: SandboxNet = {
-  ...RENTAL_LIKE,
-  departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, title: 'Старший Г' } : { ...d, title: 'Филиал Менеджер А' })),
+  ...DESK_LIKE,
+  departments: DESK_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, title: 'Старший Г' } : { ...d, title: 'Филиал Менеджер А' })),
 };
 const NAMES = ['Старший Г', 'Менеджер А', 'Менеджер Б', 'Менеджер В'];
 
@@ -36,13 +36,13 @@ describe('W4b М2 (ревью W4): имя человека важнее совп
   });
 
   it('отдел, не совпавший с именем, — своим названием', () => {
-    const net: SandboxNet = { ...RENTAL_LIKE, departments: RENTAL_LIKE.departments!.map((d) => ({ ...d, title: d.id === 'senior' ? 'Старшие смены' : 'Филиал' })) };
+    const net: SandboxNet = { ...DESK_LIKE, departments: DESK_LIKE.departments!.map((d) => ({ ...d, title: d.id === 'senior' ? 'Старшие смены' : 'Филиал' })) };
     const A = netAnonymizer(net);
     expect(A({ t: 'Отдел «Старшие смены»: Старший Г' })).toEqual({ t: 'Отдел «Старшие смены»: Сотрудник 4' });
   });
 
   it('ops report и панель «Отчёт»: имён нет нигде, оговорка «скрыто вместе с именем», строки совпадают', async () => {
-    const doc = await opsReport(exportSandbox(NET), 'geo.json', { net: 'n.json', out: '-', full: false, ...W } as never);
+    const doc = await opsReport(exportSandbox(NET), 'desk.json', { net: 'n.json', out: '-', full: false, ...W } as never);
     const st = useSandboxStore.getState();
     const input0 = onePagerFromRun({
       net: st.net, result: st.result, economics: st.economics, decision: null,

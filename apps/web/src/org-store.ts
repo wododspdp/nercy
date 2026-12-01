@@ -1,6 +1,6 @@
 /**
  * The computed "departments and motivation" result — shared by the departments tab, the report panel and the L041/L042 badges on the canvas.
- * It is computed on a button (a run with a visit journal — seconds on RENTAL_LIKE); the result is bound to the model and the run it
+ * It is computed on a button (a run with a visit journal — seconds on DESK_LIKE); the result is bound to the model and the run it
  * was computed for: an edit of the model (including departments and income) or another run — "stale", the badges go out.
  * It survives a reload — localStorage with the key "model hash + seed · warm-up · window + replications"
  * (`logic/calc-persist.ts`); after a reload, before a run, — "saved".

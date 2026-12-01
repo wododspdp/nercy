@@ -23,13 +23,13 @@ vi.mock('./departments.js', async (orig) => {
 const { departmentsRun } = await import('./departments.js');
 const { presenceGapRun } = await import('./report-sections.js');
 const { presenceGapLines } = await import('./motivation.js');
-const { RENTAL_LIKE } = await import('./motivation-rental.fixture.js');
+const { DESK_LIKE } = await import('./motivation-desk.fixture.js');
 
 /** as in `motivation-presence-gap.test.ts`: the senior works 7 h out of 24 and is present during the shift with probability 0.5; 25 % is required; the branch needs 50 % (no shortfall) */
 const PRES: SandboxNet = {
-  ...RENTAL_LIKE,
-  departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d.id === 'branch' ? { ...d, requires: { presence: 0.5 } } : d)),
-  resources: RENTAL_LIKE.resources!.map((r) => (r.id === 's1' ? { ...r, staffing: { steps: [{ until: 7, servers: 1, presence: 0.5 }, { until: 24, servers: 0 }], period: 24 } } : r)),
+  ...DESK_LIKE,
+  departments: DESK_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d.id === 'branch' ? { ...d, requires: { presence: 0.5 } } : d)),
+  resources: DESK_LIKE.resources!.map((r) => (r.id === 's1' ? { ...r, staffing: { steps: [{ until: 7, servers: 1, presence: 0.5 }, { until: 24, servers: 0 }], period: 24 } } : r)),
 };
 const RUNW = { seed: 5, replications: 4, warmup: 100, horizon: 3000 };
 

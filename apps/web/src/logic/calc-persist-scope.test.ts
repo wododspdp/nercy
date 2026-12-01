@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 import { departmentsAndMotivation } from './report-sections.js';
 import { calcModelHash, ORG_COST_KEYS } from './calc-persist.js';
 import { createCalcStore } from '../calc-store.js';
@@ -28,7 +28,7 @@ const REPS = 3;
 const RES = { replications: REPS };
 
 let dm: OrgDm;
-beforeAll(() => { dm = departmentsAndMotivation(RENTAL_LIKE, { ...W, replications: REPS }); });
+beforeAll(() => { dm = departmentsAndMotivation(DESK_LIKE, { ...W, replications: REPS }); });
 
 /** A price edit by the real producer — the money screen's action; returns the network after the edit. */
 function editPrice(net: SandboxNet, patch: Parameters<ReturnType<typeof useSandboxStore.getState>['setEconomics']>[0]): SandboxNet {
@@ -42,12 +42,12 @@ function editPrice(net: SandboxNet, patch: Parameters<ReturnType<typeof useSandb
 describe('Б-378: правка цены не сбрасывает «Отделы», но сбрасывает «Отчёт»', () => {
   it('цена экрана денег (выручка, цена прибора, штраф) — «Отделы» свежи, «Отчёт» устарел', () => {
     const org = createCalcStore<OrgDm>('t.org', isOrgDm, () => null);
-    org.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
+    org.getState().put(DESK_LIKE, orgKey(DESK_LIKE, W, REPS), dm);
     const rep = createCalcStore('t.rep', isReportExtras, () => null);
     const x = { robust: null, robustness: { holds: ['держится'], measure: [] }, robustnessRefusal: null, dm };
-    rep.getState().put(RENTAL_LIKE, reportKey(RENTAL_LIKE, { ...W, replications: REPS }, REPS), x);
+    rep.getState().put(DESK_LIKE, reportKey(DESK_LIKE, { ...W, replications: REPS }, REPS), x);
     for (const patch of [{ revenuePerUnit: 77 }, { costPerServer: 3 }, { slaBreachPenalty: 9 }, { lostPenalty: 1 }]) {
-      const nx = editPrice(RENTAL_LIKE, patch);
+      const nx = editPrice(DESK_LIKE, patch);
       const o = orgCalcFor(org.getState(), nx, W, RES);
       expect(o.state).toBe('fresh');
       expect(o.dm).toBe(dm);
@@ -58,26 +58,26 @@ describe('Б-378: правка цены не сбрасывает «Отделы
 
   it('цены, которые «Отделы» читают (ожидание, валюта, единиц в неделе), — «устарело»', () => {
     const org = createCalcStore<OrgDm>('t.org2', isOrgDm, () => null);
-    org.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
-    const c = RENTAL_LIKE.costs!;
+    org.getState().put(DESK_LIKE, orgKey(DESK_LIKE, W, REPS), dm);
+    const c = DESK_LIKE.costs!;
     for (const costs of <Array<NonNullable<SandboxNet['costs']>>>[
       { ...c, waitPerHour: { '*': 3 } },
       { ...c, waitPerHour: { '*': 2, vip: 5 } },
       { ...c, currency: '₽' },
       { ...c, unitsPerWeek: 40 },
     ]) {
-      expect(orgCalcFor(org.getState(), { ...RENTAL_LIKE, costs }, W, RES).state).toBe('stale');
+      expect(orgCalcFor(org.getState(), { ...DESK_LIKE, costs }, W, RES).state).toBe('stale');
     }
     // no prices at all is another model too
-    const { costs: _c, ...bare } = RENTAL_LIKE;
-    expect(calcModelHash(bare as SandboxNet, 'org')).not.toBe(calcModelHash(RENTAL_LIKE, 'org'));
+    const { costs: _c, ...bare } = DESK_LIKE;
+    expect(calcModelHash(bare as SandboxNet, 'org')).not.toBe(calcModelHash(DESK_LIKE, 'org'));
   });
 
   it('без лишних цен хэш «Отделов» = хэшу всей сети (записи до Б-378 не теряются); лишняя цена — только в «Отчёте»', () => {
-    expect(calcModelHash(RENTAL_LIKE, 'org')).toBe(calcModelHash(RENTAL_LIKE));
-    const nx = { ...RENTAL_LIKE, costs: { ...RENTAL_LIKE.costs!, perLost: 5 } };
-    expect(calcModelHash(nx, 'org')).toBe(calcModelHash(RENTAL_LIKE, 'org'));
-    expect(calcModelHash(nx)).not.toBe(calcModelHash(RENTAL_LIKE));
+    expect(calcModelHash(DESK_LIKE, 'org')).toBe(calcModelHash(DESK_LIKE));
+    const nx = { ...DESK_LIKE, costs: { ...DESK_LIKE.costs!, perLost: 5 } };
+    expect(calcModelHash(nx, 'org')).toBe(calcModelHash(DESK_LIKE, 'org'));
+    expect(calcModelHash(nx)).not.toBe(calcModelHash(DESK_LIKE));
   });
 
   it('рендер «Отделов» после правки цены на экране денег — «посчитано для текущей модели», не «устарело»', () => {
@@ -89,8 +89,8 @@ describe('Б-378: правка цены не сбрасывает «Отделы
       return renderToStaticMarkup(React.createElement(OrgView, { view, state: got.state, hasDeps: true, anonymize: true, onToggle: () => {}, onCompute: () => {}, onCsv: () => {} }));
     };
     useOrgStore.setState({ live: null, saved: [] });
-    useOrgStore.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
-    const nx = editPrice(RENTAL_LIKE, { revenuePerUnit: 77 });
+    useOrgStore.getState().put(DESK_LIKE, orgKey(DESK_LIKE, W, REPS), dm);
+    const nx = editPrice(DESK_LIKE, { revenuePerUnit: 77 });
     const html = render(nx);
     expect(html).toContain('data-org-state="fresh"');
     expect(html).toContain('посчитано для текущей модели и прогона');

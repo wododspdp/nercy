@@ -10,16 +10,16 @@ import { presenceMean, withParam } from './param-marks.js';
 import { exportSandbox, type SandboxNet } from './sandbox.js';
 import { opsReport } from '../cli/ops-more.js';
 import { parseOpsArgs, type OpsRunArgs } from '../cli/ops-run.js';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 
 const SEP = new RegExp('[' + String.fromCharCode(0xa0, 0x202f) + ']', 'g');
 const sp = (t: string): string => t.replace(SEP, ' ');
 
 /** "as in car rental": the senior is on a 7-of-24 h shift and present within the shift with probability 0.5; 25 % of the window is needed */
 const PRES: SandboxNet = {
-  ...RENTAL_LIKE,
-  departments: RENTAL_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d)),
-  resources: RENTAL_LIKE.resources!.map((r) => (r.id === 's1' ? { ...r, staffing: { steps: [{ until: 7, servers: 1, presence: 0.5 }, { until: 24, servers: 0 }], period: 24 } } : r)),
+  ...DESK_LIKE,
+  departments: DESK_LIKE.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.25 } } : d)),
+  resources: DESK_LIKE.resources!.map((r) => (r.id === 's1' ? { ...r, staffing: { steps: [{ until: 7, servers: 1, presence: 0.5 }, { until: 24, servers: 0 }], period: 24 } } : r)),
 };
 const RUNW = { seed: 5, replications: 4, warmup: 100, horizon: 3000 };
 const sched = (net: SandboxNet) => (id: string): number | undefined => presenceMean((net.resources ?? []).find((r) => r.id === id)?.staffing);
@@ -55,7 +55,7 @@ describe('Б-394: план второго прогона', () => {
   });
 
   it('нечем поднять: без вероятности в расписании, уже 100 %, присутствие не измерено, роли без требования', () => {
-    const none = presenceGapPlans(RENTAL_LIKE, departmentsRun(RENTAL_LIKE, RUNW), sched(RENTAL_LIKE));
+    const none = presenceGapPlans(DESK_LIKE, departmentsRun(DESK_LIKE, RUNW), sched(DESK_LIKE));
     expect(none).toHaveLength(1);
     expect(none[0]!.gap).toBe(true);
     expect(none[0]!.moves).toEqual([]);
@@ -150,8 +150,8 @@ describe('Б-394: ops report --presence-gap', () => {
   const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'n.json', out: '-', full: false, seed: 5, replications: 3, warmup: 100, horizon: 2000 };
 
   it('без флага раздела и поля нет; с флагом — отчёт тот же + раздел после «Мотивации», прочие числа бит-в-бит', async () => {
-    const plain = await opsReport(exportSandbox(PRES), 'geo.json', RUN);
-    const flag = await opsReport(exportSandbox(PRES), 'geo.json', { ...RUN, presenceGap: true });
+    const plain = await opsReport(exportSandbox(PRES), 'desk.json', RUN);
+    const flag = await opsReport(exportSandbox(PRES), 'desk.json', { ...RUN, presenceGap: true });
     expect(plain.result!.markdown).not.toContain('Цена недобора присутствия');
     expect('presenceGap' in plain.result!).toBe(false);
     const md = flag.result!.markdown;
@@ -174,8 +174,8 @@ describe('Б-394: ops report --presence-gap', () => {
 
   it('обезличенный отчёт: человек в разделе — псевдонимом; с именами — подписью', async () => {
     const capNet = { ...PRES, departments: PRES.departments!.map((d) => (d.id === 'senior' ? { ...d, requires: { ...d.requires, presence: 0.9 } } : d)) } as SandboxNet;
-    const anon = await opsReport(exportSandbox(capNet), 'geo.json', { ...RUN, presenceGap: true });
-    const named = await opsReport(exportSandbox(capNet), 'geo.json', { ...RUN, presenceGap: true, names: true });
+    const anon = await opsReport(exportSandbox(capNet), 'desk.json', { ...RUN, presenceGap: true });
+    const named = await opsReport(exportSandbox(capNet), 'desk.json', { ...RUN, presenceGap: true, names: true });
     const sec = (d: typeof anon) => d.result!.sections.find((s) => s.title.startsWith('Цена недобора'))!.lines.join('\n');
     expect(sec(named)).toMatch(/нужного не достичь в часах смены: Старший Г/);
     expect(sec(anon)).toMatch(/нужного не достичь в часах смены: Сотрудник \d/);

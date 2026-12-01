@@ -10,7 +10,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 import { departmentsAndMotivation } from './report-sections.js';
 import { ensureEdgeKeys, exportSandbox, importSandbox, type SandboxNet } from './sandbox.js';
 import { updateDepartment } from './motivation-edit.js';
@@ -38,19 +38,19 @@ class Mem implements DraftStorage {
 }
 
 let dm: OrgDm;
-beforeAll(() => { dm = departmentsAndMotivation(RENTAL_LIKE, { ...W, replications: REPS }); });
+beforeAll(() => { dm = departmentsAndMotivation(DESK_LIKE, { ...W, replications: REPS }); });
 
 const reload = (net: SandboxNet): SandboxNet => ensureEdgeKeys(importSandbox(exportSandbox(net)).net);
 
 describe('Б-303: хэш модели', () => {
   it('тот же после экспорта → импорта (черновик при перезагрузке), включая ключи рёбер', () => {
-    const keyed = ensureEdgeKeys(RENTAL_LIKE);
+    const keyed = ensureEdgeKeys(DESK_LIKE);
     expect(calcModelHash(reload(keyed))).toBe(calcModelHash(keyed));
-    expect(calcModelHash(reload(RENTAL_LIKE))).toBe(calcModelHash(RENTAL_LIKE));
+    expect(calcModelHash(reload(DESK_LIKE))).toBe(calcModelHash(DESK_LIKE));
   });
 
   it('служебные id (ключи рёбер, счётчики — «добавил и удалил шаг») — та же модель', () => {
-    const keyed = ensureEdgeKeys(RENTAL_LIKE);
+    const keyed = ensureEdgeKeys(DESK_LIKE);
     const relabeled: SandboxNet = {
       ...keyed, idSeq: (keyed.idSeq ?? 0) + 7, edgeSeq: (keyed.edgeSeq ?? 0) + 7, personSeq: (keyed.personSeq ?? 0) + 7,
       stations: keyed.stations.map((st) => ({ ...st, out: st.out.map((e) => ({ ...e, key: `z${e.key ?? ''}` })) })),
@@ -59,18 +59,18 @@ describe('Б-303: хэш модели', () => {
   });
 
   it('другой после правки отделов, дохода, подписи шага, числа шага', () => {
-    const h = calcModelHash(RENTAL_LIKE);
-    expect(calcModelHash(updateDepartment(RENTAL_LIKE, 'senior', { title: 'Старшие' }))).not.toBe(h);
-    expect(calcModelHash(updateDepartment(RENTAL_LIKE, 'senior', { income: { base: 1234 } }))).not.toBe(h);
-    const s0 = RENTAL_LIKE.stations[0]!;
-    expect(calcModelHash({ ...RENTAL_LIKE, stations: [{ ...s0, label: `${s0.label ?? ''}!` }, ...RENTAL_LIKE.stations.slice(1)] })).not.toBe(h);
-    expect(calcModelHash({ ...RENTAL_LIKE, stations: [{ ...s0, serviceMean: s0.serviceMean * 1.01 }, ...RENTAL_LIKE.stations.slice(1)] })).not.toBe(h);
+    const h = calcModelHash(DESK_LIKE);
+    expect(calcModelHash(updateDepartment(DESK_LIKE, 'senior', { title: 'Старшие' }))).not.toBe(h);
+    expect(calcModelHash(updateDepartment(DESK_LIKE, 'senior', { income: { base: 1234 } }))).not.toBe(h);
+    const s0 = DESK_LIKE.stations[0]!;
+    expect(calcModelHash({ ...DESK_LIKE, stations: [{ ...s0, label: `${s0.label ?? ''}!` }, ...DESK_LIKE.stations.slice(1)] })).not.toBe(h);
+    expect(calcModelHash({ ...DESK_LIKE, stations: [{ ...s0, serviceMean: s0.serviceMean * 1.01 }, ...DESK_LIKE.stations.slice(1)] })).not.toBe(h);
   });
 
   it('буфер ∞ и «не задан» — разные модели', () => {
-    const s0 = RENTAL_LIKE.stations[0]!;
-    const inf = { ...RENTAL_LIKE, stations: [{ ...s0, buffer: Infinity }, ...RENTAL_LIKE.stations.slice(1)] } as SandboxNet;
-    const none = { ...RENTAL_LIKE, stations: [{ ...s0, buffer: null }, ...RENTAL_LIKE.stations.slice(1)] } as unknown as SandboxNet;
+    const s0 = DESK_LIKE.stations[0]!;
+    const inf = { ...DESK_LIKE, stations: [{ ...s0, buffer: Infinity }, ...DESK_LIKE.stations.slice(1)] } as SandboxNet;
+    const none = { ...DESK_LIKE, stations: [{ ...s0, buffer: null }, ...DESK_LIKE.stations.slice(1)] } as unknown as SandboxNet;
     expect(calcModelHash(inf)).not.toBe(calcModelHash(none));
   });
 });
@@ -81,8 +81,8 @@ describe('Б-303: упаковка', () => {
     expect(back).toEqual(dm);
     expect(isOrgDm(back)).toBe(true);
     // the tables from the restored one are the same as from the live one
-    expect(orgView(RENTAL_LIKE, (back as NonNullable<OrgDm>).dep, (back as NonNullable<OrgDm>).mot, { anonymize: false }))
-      .toEqual(orgView(RENTAL_LIKE, dm!.dep, dm!.mot, { anonymize: false }));
+    expect(orgView(DESK_LIKE, (back as NonNullable<OrgDm>).dep, (back as NonNullable<OrgDm>).mot, { anonymize: false }))
+      .toEqual(orgView(DESK_LIKE, dm!.dep, dm!.mot, { anonymize: false }));
   });
 
   it('NaN, ±∞ — переживают, null остаётся null', () => {
@@ -143,11 +143,11 @@ describe('Б-303: перезагрузка — новый стор над тем
   it('«Отделы»: посчитанное на месте («сохранено» до прогона, «свежо» после прогона тем же сидом), правка — не наше', () => {
     const m = new Mem();
     const s1 = createCalcStore<OrgDm>(ORG_SLOT, isOrgDm, () => m);
-    s1.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
+    s1.getState().put(DESK_LIKE, orgKey(DESK_LIKE, W, REPS), dm);
     // "reload": a new store, the network from the draft (export → import)
     const s2 = createCalcStore<OrgDm>(ORG_SLOT, isOrgDm, () => m);
     ensureSaved(s2, ORG_SLOT, isOrgDm, () => m);
-    const net = reload(RENTAL_LIKE);
+    const net = reload(DESK_LIKE);
     const before = orgCalcFor(s2.getState(), net, W, null);
     expect(before.state).toBe('saved');
     expect(before.dm).toEqual(dm);
@@ -164,33 +164,33 @@ describe('Б-303: перезагрузка — новый стор над тем
 
   it('в сессии: правка после расчёта — «устарело» по сети расчёта (как Б-282)', () => {
     const s = createCalcStore<OrgDm>('t', isOrgDm, () => null);
-    s.getState().put(RENTAL_LIKE, orgKey(RENTAL_LIKE, W, REPS), dm);
-    const edited = updateDepartment(RENTAL_LIKE, 'senior', { title: 'Старшие' });
+    s.getState().put(DESK_LIKE, orgKey(DESK_LIKE, W, REPS), dm);
+    const edited = updateDepartment(DESK_LIKE, 'senior', { title: 'Старшие' });
     const r = resolveCalc(s.getState(), edited, { model: calcModelHash(edited), run: calcRunKey(W), reps: REPS });
     expect(r.state).toBe('stale');
-    expect(r.net).toBe(RENTAL_LIKE);
+    expect(r.net).toBe(DESK_LIKE);
   });
 
   it('«Отчёт»: ключ с полем повторов — другое поле R — не наше', () => {
     const m = new Mem();
     const s1 = createCalcStore('calc.report.v1', isReportExtras, () => m);
     const x = { robust: null, robustness: { holds: ['держится'], measure: [] }, robustnessRefusal: null, dm };
-    s1.getState().put(RENTAL_LIKE, reportKey(RENTAL_LIKE, { ...W, replications: 2 }, REPS), x);
+    s1.getState().put(DESK_LIKE, reportKey(DESK_LIKE, { ...W, replications: 2 }, REPS), x);
     const s2 = createCalcStore('calc.report.v1', isReportExtras, () => m);
     ensureSaved(s2, 'calc.report.v1', isReportExtras, () => m);
-    expect(reportCalcFor(s2.getState(), RENTAL_LIKE, { ...W, replications: 2 }, null)).toEqual({ state: 'saved', data: x });
-    expect(reportCalcFor(s2.getState(), RENTAL_LIKE, { ...W, replications: 3 }, null).state).toBe('no-run');
+    expect(reportCalcFor(s2.getState(), DESK_LIKE, { ...W, replications: 2 }, null)).toEqual({ state: 'saved', data: x });
+    expect(reportCalcFor(s2.getState(), DESK_LIKE, { ...W, replications: 3 }, null).state).toBe('no-run');
   });
 
   it('рендер «сохранено»: таблицы на месте, не притушены, кнопка выключена до прогона', () => {
-    const v = orgView(RENTAL_LIKE, dm!.dep, dm!.mot, { anonymize: false });
+    const v = orgView(DESK_LIKE, dm!.dep, dm!.mot, { anonymize: false });
     const html = renderToStaticMarkup(React.createElement(OrgView, { view: v, state: 'saved', hasDeps: true, anonymize: false, onToggle: () => {}, onCompute: () => {}, onCsv: () => {} }));
     expect(html).toContain('data-org-tables');
     expect(html).not.toContain('opacity');
     expect(html).toContain('💾 сохранено');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>↻ Пересчитать/);
     const rep = renderToStaticMarkup(React.createElement(OnePagerView, {
-      input: onePagerFromRun({ net: RENTAL_LIKE, result: null, economics: useSandboxStore.getState().economics, decision: null, run: { ...W, replications: REPS }, title: 'Отчёт', date: 'x', anonymize: false }),
+      input: onePagerFromRun({ net: DESK_LIKE, result: null, economics: useSandboxStore.getState().economics, decision: null, run: { ...W, replications: REPS }, title: 'Отчёт', date: 'x', anonymize: false }),
       onToggle: () => {}, onPrint: () => {}, onMarkdown: () => {}, extrasState: 'saved', onCompute: () => {},
     }));
     expect(rep).toContain('data-report-extras="saved"');
@@ -200,7 +200,7 @@ describe('Б-303: перезагрузка — новый стор над тем
 });
 
 describe('Б-303: размер записи', () => {
-  it('запись RENTAL_LIKE — меньше 200 КБ (слот из 6 — в квоте localStorage; на 24.11 — ≈8 КБ)', () => {
+  it('запись DESK_LIKE — меньше 200 КБ (слот из 6 — в квоте localStorage; на 24.11 — ≈8 КБ)', () => {
     const t = packCalcData(dm);
     expect(t.length).toBeLessThan(200_000);
   });

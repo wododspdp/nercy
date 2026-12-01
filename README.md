@@ -2,7 +2,7 @@
 
 **A base for a founder's AI agent.** Nercy reads a small business's own systems — a work chat, a CRM, a server — read-only, finds the places where the business quietly depends on one person, one account or one manual step, and turns each finding into a question to the right person and a decision by the owner. It runs on the founder's machine; the author receives no data.
 
-Status: **v5, early.** The method is checked on synthetic cases. The first stop-test on a real business did **not** pass (see [What is proven](#what-is-proven-and-what-is-not)).
+Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (details below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
 
 ## What it finds
 
@@ -48,11 +48,24 @@ pnpm proof            # catalog, synthetic cases, run records, anonymization
 
 ## What is proven and what is not
 
-**Proven (by tests, `pnpm proof` and CI):** every sign with a rule fires on its synthetic case and stays quiet on its counter-case; the catalog's thresholds are the ones the tool runs with, and any change of a rule or threshold forces a new catalog version; run records and the summary follow the schema; nothing forbidden can be committed under `evidence/`.
+**Proven (by tests, `pnpm proof` and CI), and only this:** every sign with a rule fires on its synthetic case and stays quiet on its counter-case; the catalog's thresholds are the ones the tool runs with, and any change of a rule or threshold forces a new catalog version; run records and the summary follow the schema; nothing forbidden can be committed under `evidence/`.
 
-**Not proven:** that Nercy finds more than an agent without it.
-- The first stop-test, on one real business, compared three approaches on the same frozen snapshot, judged blind against an answer key of 39 points (top 20 findings each): an agent reading the snapshot with no tool — 9.2 points on average over three runs; the same agent asked for a premortem — 10.7; Nercy v5 — 0.5. The stop criterion (Nercy ahead of the agent alone by at least 2) failed. That key was built from the same source the author knows, so even a pass would not have been proof.
-- The proof that counts is planned on a business the author does not know from the inside, with a key made by someone else and the catalog frozen before the run.
+**Failed: the v5 tool.** The stop-test, on one real business, compared three approaches on the same frozen snapshot, judged blind against an answer key of 39 points (top 20 findings each):
+
+| Approach | Runs | Key points found (of 39) |
+|---|---|---|
+| An agent reading the snapshot, no tool | 3 | 8.5 / 10.0 / 9.0 — mean 9.2 |
+| The same agent asked for a premortem | 3 | 11.5 / 9.5 / 11.0 — mean 10.7 |
+| Nercy v5 (`ops connect` → `ops signals`, top 20 cards) | 1 | 0.5 |
+
+The criterion, registered before the runs, was the tool ahead of the agent alone by at least 2 points; the tool was 8.7 points behind. Later checks found that the two agent arms had the author's notes index in their context, which favours them; the tool's 0.5 does not depend on that. The key was built from the same source the author knows, so even a pass would not have been proof.
+
+**What remains:**
+- **the method** — look for quiet dependence on one person, one account or one manual step, turn each finding into a question to a named person, count a fix only after a rescan; the agent protocol in [AGENTS.md](AGENTS.md);
+- **the catalog** — twelve signs as data, frozen at version 1.0.0 before the labels of the stop-test were opened;
+- **the bench** — [synthetic fires/quiet cases](bench/README.md) for every sign without a rule, checked against the catalog's thresholds independently of the tool. It was written by the author of the catalog: a bench, not evidence.
+
+The proof that counts is still ahead: a business the author does not know from the inside, a key made by someone else, the catalog frozen before the run.
 
 Numbers from [evidence/SUMMARY.md](evidence/SUMMARY.md): **0 businesses published.** Run records are published only with the owner's consent and only after the publishing threshold is decided ([evidence/policy.json](evidence/policy.json)).
 
@@ -63,7 +76,8 @@ Numbers from [evidence/SUMMARY.md](evidence/SUMMARY.md): **0 businesses publishe
 | [`AGENTS.md`](AGENTS.md) | the protocol your agent follows |
 | [`catalog/`](catalog/README.md) | the signs as data, with versions |
 | [`schema/`](schema/README.md) | the common schema, the adapter contract, the run record |
-| [`cases/`](cases/README.md) | synthetic control cases: fires / stays quiet |
+| [`cases/`](cases/README.md) | synthetic control cases for the signs the tool runs (P1, P2, P7) |
+| [`bench/`](bench/README.md) | synthetic cases for the other nine signs, independent of the tool |
 | [`evidence/`](evidence/runs/README.md) | anonymized run records and the generated summary |
 | [`docs/privacy.md`](docs/privacy.md) | what is read, what is never kept |
 | [`CHANGELOG.md`](CHANGELOG.md) | method versions: what was closed and why |

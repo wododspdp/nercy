@@ -15,7 +15,7 @@ import { opsMain, parseOpsArgs, type OpsRunArgs } from './ops-run.js';
 import { exportSandbox, SANDBOX_SINK, type SandboxNet, type SandboxStation } from '../logic/sandbox.js';
 import { setMark } from '../logic/param-marks.js';
 import { BUSINESS_TEMPLATES } from '../logic/business-templates.js';
-import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE } from '../logic/motivation-desk.fixture.js';
 
 const RUN: Omit<OpsRunArgs, 'metric'> = { net: 'x.json', out: '-', full: false, seed: 1, replications: 2, warmup: 0, horizon: 400 };
 const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -62,14 +62,14 @@ const fork = (): SandboxNet => ({
   forks: [{ id: 'F', branches: ['FA', 'FB'] }],
   joins: [{ id: 'J', out: [{ to: SANDBOX_SINK, prob: 1 }] }],
 });
-/** a rental-like model (departments, incentives): L026 with a label and with an id-name, L040 with a label */
+/** a two-role desk model (departments, incentives): L026 with a label and with an id-name, L040 with a label */
 const geo = (): SandboxNet => ({
-  ...RENTAL_LIKE,
+  ...DESK_LIKE,
   resources: [
     { id: 'm1', label: 'Иван Петров', skills: { ISSUE: 1, RETURN: 1 } },
     { id: 'Ольга', skills: { ISSUE: 1, RETURN: 1 } },
     { id: 'm3', label: 'Менеджер В', skills: { ISSUE: 1, RETURN: 1 }, department: 'branch' },
-    { id: 's1', label: 'Мария Сидорова', skills: { DEPOSIT: 1, ACT: 1, ISSUE: 0.1 }, department: 'senior', staffing: RENTAL_LIKE.resources![3]!.staffing! },
+    { id: 's1', label: 'Мария Сидорова', skills: { DEPOSIT: 1, ACT: 1, ISSUE: 0.1 }, department: 'senior', staffing: DESK_LIKE.resources![3]!.staffing! },
   ],
 });
 

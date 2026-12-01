@@ -12,7 +12,7 @@ import { economicsOf, DEFAULT_ECONOMICS, evaluateEconomics } from './economics.j
 import { parseCosts } from './findings-money.js';
 import { exportSandbox, importSandbox, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 import { BUSINESS_TEMPLATES } from './business-templates.js';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 import { opsReport } from '../cli/ops-more.js';
 import { useSandboxStore } from '../sandbox-store.js';
 
@@ -23,8 +23,8 @@ const base = (): SandboxNet => ({
 const RUN = { net: 'n.json', out: '-', full: false, seed: 3, replications: 2, warmup: 50, horizon: 1050 } as const;
 
 describe('Б-375: одна таблица цен в файле сети', () => {
-  it('старый файл без цен экрана денег: спека = учебные цены до бита (шаблоны, RENTAL_LIKE, сеть без costs)', () => {
-    for (const net of [base(), RENTAL_LIKE, ...BUSINESS_TEMPLATES.map((t) => t.make())]) {
+  it('старый файл без цен экрана денег: спека = учебные цены до бита (шаблоны, DESK_LIKE, сеть без costs)', () => {
+    for (const net of [base(), DESK_LIKE, ...BUSINESS_TEMPLATES.map((t) => t.make())]) {
       const back = importSandbox(exportSandbox(net)).net;
       expect(economicsOf(back)).toEqual(DEFAULT_ECONOMICS);
     }
@@ -41,10 +41,10 @@ describe('Б-375: одна таблица цен в файле сети', () => 
     const st = useSandboxStore.getState();
     st.setEconomics({ revenuePerUnit: 77 });
     expect(useSandboxStore.getState().economics.revenuePerUnit).toBe(77);
-    st.importJson(exportSandbox(RENTAL_LIKE));
+    st.importJson(exportSandbox(DESK_LIKE));
     const after = useSandboxStore.getState();
     expect(after.economics).toEqual(DEFAULT_ECONOMICS);
-    expect(after.net.costs).toEqual(RENTAL_LIKE.costs);
+    expect(after.net.costs).toEqual(DESK_LIKE.costs);
   });
 
   it('старый файл в ops report: суммы по-прежнему спрятаны (учебные цены — не деньги бизнеса)', async () => {

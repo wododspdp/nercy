@@ -10,7 +10,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { opsExplain, opsCompare, opsDiff, opsReport, opsReadiness, type OpsDoc } from '../cli/ops-more.js';
 import { BUSINESS_TEMPLATES } from '../logic/business-templates.js';
 import { exportSandbox, SANDBOX_SINK, type SandboxNet } from '../logic/sandbox.js';
-import { RENTAL_LIKE, RENTAL_LIKE_NO_INCOME } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE, DESK_LIKE_NO_INCOME } from '../logic/motivation-desk.fixture.js';
 
 const ROOT = fileURLToPath(new URL('../../../../contract/', import.meta.url));
 const schema = JSON.parse(readFileSync(join(ROOT, 'output.schema.json'), 'utf8')) as object;
@@ -68,9 +68,9 @@ describe('П1.5: contract/output.schema.json', () => {
 
   it('Б-175: мотивация ролей (оба режима) проходит схему; испорченный вердикт — нет', async () => {
     const docs = [
-      await opsReport(exportSandbox(RENTAL_LIKE), 'geo.json', RUN),
-      await opsExplain(exportSandbox(RENTAL_LIKE), 'geo.json', RUN, { levers: false }),
-      await opsExplain(exportSandbox(RENTAL_LIKE_NO_INCOME), 'geo.json', RUN, { levers: false }),
+      await opsReport(exportSandbox(DESK_LIKE), 'desk.json', RUN),
+      await opsExplain(exportSandbox(DESK_LIKE), 'desk.json', RUN, { levers: false }),
+      await opsExplain(exportSandbox(DESK_LIKE_NO_INCOME), 'desk.json', RUN, { levers: false }),
     ];
     expect(docs.map((d) => (d.result as { motivation?: { mode: string } }).motivation?.mode)).toEqual(['income', 'income', 'hypothesis']);
     for (const d of docs) expect(ok(asWritten(d)), d.meta.tool).toBe(true);
@@ -84,7 +84,7 @@ describe('П1.5: contract/output.schema.json', () => {
   }, 120_000);
 
   it('Б-176/177/182/183/203/204: новые поля отделов и мотивации описаны в схеме; испорченные — отвергаются', async () => {
-    const doc = asWritten(await opsReport(exportSandbox(RENTAL_LIKE), 'geo.json', RUN)) as { result: { departments: Record<string, Array<Record<string, unknown>>>; motivation: Record<string, Array<Record<string, unknown>>> } };
+    const doc = asWritten(await opsReport(exportSandbox(DESK_LIKE), 'desk.json', RUN)) as { result: { departments: Record<string, Array<Record<string, unknown>>>; motivation: Record<string, Array<Record<string, unknown>>> } };
     expect(ok(doc)).toBe(true);
     const h0 = doc.result.departments.handoffs![0]!;
     expect(['lossPerUnitCi', 'aheadOfNext', 'money', 'openAtEnd'].every((k) => k in h0)).toBe(true);

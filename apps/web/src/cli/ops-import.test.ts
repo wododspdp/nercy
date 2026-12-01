@@ -1,7 +1,7 @@
 /**
  * `ops import` — raw export → generic event journal → ops discover yields a model.
  * Judges: synthetic exports of the same form as real systems (`__fixtures__/import/gen-import-synth.py`: RentProg —
- * the all_bookings form of the RentProg API client (private reference case); a clinic system with "row = visit"; a car
+ * the all_bookings form of the RentProg API client; a clinic system with "row = visit"; a car
  * service with "row = work order"), the REAL writer of the model journal (the simulator's `modelLogCsv`) and the real
  * CSV parser (`parseCsvReport` via csvTable).
  */
@@ -20,7 +20,7 @@ import { discoverNet } from '../logic/discover.js';
 import { readEventsCsv } from '../logic/event-journal.js';
 import { modelLogCsv } from '../logic/backtest.js';
 import { visitLogRep } from '../logic/org-view.js';
-import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE } from '../logic/motivation-desk.fixture.js';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'import');
 const rd = (f: string): string => readFileSync(join(FX, f), 'utf-8');
@@ -157,7 +157,7 @@ describe('U2-П5: общий CSV — автосервис (строка = зак
 
 describe('U2-П5: настоящий писатель — журнал модели (modelLogCsv) через общий CSV-адаптер даёт тот же черновик', () => {
   it('шаги, визиты, переходы, работа и одновременность — как у discover по исходному журналу', () => {
-    const csv = modelLogCsv(visitLogRep(RENTAL_LIKE, { seed: 5, warmup: 100, horizon: 1500 }, 0));
+    const csv = modelLogCsv(visitLogRep(DESK_LIKE, { seed: 5, warmup: 100, horizon: 1500 }, 0));
     const map: ImportMapping = { case: 'заявка', cls: 'класс', step: 'этап', arrival: 'поступление', start: 'взято в работу', end: 'завершено', time: { format: 'number', unit: 'hour' } };
     const imp = importEvents(csvTable(csv), map, { adapter: 'csv' });
     expect(imp.report.rows.rejected).toBe(0);

@@ -232,17 +232,17 @@ describe('Ф41 · DoD-3: ранг интервенций задаётся ЦЕН
 });
 
 describe('Б-410: «самый загруженный узел» у сети с общим пулом — загрузка людей, а не 0.00', () => {
-  it('RENTAL_LIKE (все шаги — пул): ρ факт = максимум средней по репликациям загрузки исполнителей, названный по имени', async () => {
-    const { RENTAL_LIKE } = await import('./motivation-rental.fixture.js');
+  it('DESK_LIKE (все шаги — пул): ρ факт = максимум средней по репликациям загрузки исполнителей, названный по имени', async () => {
+    const { DESK_LIKE } = await import('./motivation-desk.fixture.js');
     const RUN = { seed: 5, R: 5, warmup: 100, horizon: 2000 };
     const a = await buildDecision({
-      net: RENTAL_LIKE, spec: economicsOf(RENTAL_LIKE), candidates: candidateInterventions(RENTAL_LIKE),
-      scenarios: buildScenarios(RENTAL_LIKE), run: runner(RUN), meta: meta(RUN),
+      net: DESK_LIKE, spec: economicsOf(DESK_LIKE), candidates: candidateInterventions(DESK_LIKE),
+      scenarios: buildScenarios(DESK_LIKE), run: runner(RUN), meta: meta(RUN),
     });
     // independently: the same base runs, people's utilization from RunResult.resources
-    const reps = replicate(toNetworkCfg(RENTAL_LIKE), RUN);
+    const reps = replicate(toNetworkCfg(DESK_LIKE), RUN);
     expect(reps.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // premise: pool stations have no ρ
-    const per = RENTAL_LIKE.resources!.map((p) => {
+    const per = DESK_LIKE.resources!.map((p) => {
       const xs = reps.map((r) => r.resources!.find((x) => x.id === p.id)!.utilization).filter(Number.isFinite);
       return { id: p.id, label: p.label!, u: xs.reduce((s, x) => s + x, 0) / xs.length };
     });
@@ -256,24 +256,24 @@ describe('Б-410: «самый загруженный узел» у сети с 
   }, 120_000);
 
   it('NaN загрузки человека без смены пропускается, а не обнуляет и не отравляет максимум', async () => {
-    const { RENTAL_LIKE } = await import('./motivation-rental.fixture.js');
+    const { DESK_LIKE } = await import('./motivation-desk.fixture.js');
     const RUN = { seed: 5, R: 3, warmup: 100, horizon: 1000 };
-    const real = replicate(toNetworkCfg(RENTAL_LIKE), RUN);
+    const real = replicate(toNetworkCfg(DESK_LIKE), RUN);
     const avgOf = (reps: typeof real, id: string): number => {
       const xs = reps.map((r) => r.resources!.find((x) => x.id === id)!.utilization).filter(Number.isFinite);
       return xs.reduce((s, x) => s + x, 0) / xs.length;
     };
-    const topId = RENTAL_LIKE.resources!.map((p) => p.id).reduce((b, id) => (avgOf(real, id) > avgOf(real, b) ? id : b));
+    const topId = DESK_LIKE.resources!.map((p) => p.id).reduce((b, id) => (avgOf(real, id) > avgOf(real, b) ? id : b));
     // real runs; the MOST loaded one has NaN in one replication (as with `utilizationUndefined: 'no-shift-time'`)
     const poisoned = real.map((r, i) => (i === 0
       ? { ...r, resources: r.resources!.map((p) => (p.id === topId ? { ...p, utilization: NaN } : p)) }
       : r));
     const a = await buildDecision({
-      net: RENTAL_LIKE, spec: economicsOf(RENTAL_LIKE), candidates: candidateInterventions(RENTAL_LIKE).slice(0, 1),
-      scenarios: buildScenarios(RENTAL_LIKE), meta: meta(RUN),
+      net: DESK_LIKE, spec: economicsOf(DESK_LIKE), candidates: candidateInterventions(DESK_LIKE).slice(0, 1),
+      scenarios: buildScenarios(DESK_LIKE), meta: meta(RUN),
       run: async (n: SandboxNet, what?: string) => (what === 'база' ? poisoned : replicate(toNetworkCfg(n), RUN)),
     });
-    const want = Math.max(...RENTAL_LIKE.resources!.map((p) => avgOf(poisoned, p.id)));
+    const want = Math.max(...DESK_LIKE.resources!.map((p) => avgOf(poisoned, p.id)));
     expect(want).toBe(avgOf(poisoned, topId)); // NaN in one replication did not displace the leader — we check exactly its mean
     expect(a.economicContext.rhoActual).toBe(want);
   }, 120_000);

@@ -9,7 +9,7 @@ import { lintPackage } from '../contract/lint.js';
 import { migrate } from '../contract/migrate.js';
 import { opsReport, opsExplain } from '../cli/ops-more.js';
 import { opsRunScene, type OpsRunArgs } from '../cli/ops-run.js';
-import { RENTAL_LIKE, RENTAL_LIKE_NO_INCOME } from './motivation-rental.fixture.js';
+import { DESK_LIKE, DESK_LIKE_NO_INCOME } from './motivation-desk.fixture.js';
 
 /** ru-RU digit group separators (NBSP / narrow NBSP) → space */
 const SEP = new RegExp('[' + String.fromCharCode(0xa0, 0x202f) + ']', 'g');
@@ -322,7 +322,7 @@ const codes = (ws: Array<{ code: string }>): string[] => ws.map((w) => w.code).f
 
 describe('Б-175: модель «как в прокате» (обезличена) — ops report / explain / run', () => {
   it('режим 1: старший беднее менеджера, присутствие ≈ 29 %, ожидание у старшего — главное', async () => {
-    const doc = await opsReport(exportSandbox(RENTAL_LIKE), 'geo.json', RUN);
+    const doc = await opsReport(exportSandbox(DESK_LIKE), 'desk.json', RUN);
     expect(doc.status).toBe('ok');
     expect(codes(doc.warnings)).toEqual(['L041_ROLE_POORER']);
     const m = doc.result!.motivation!;
@@ -351,7 +351,7 @@ describe('Б-175: модель «как в прокате» (обезличен�
   }, 120_000);
 
   it('режим 2: та же модель без дохода — ГИПОТЕЗА (L042), без чисел дохода', async () => {
-    const doc = await opsExplain(exportSandbox(RENTAL_LIKE_NO_INCOME), 'geo.json', RUN, { levers: false });
+    const doc = await opsExplain(exportSandbox(DESK_LIKE_NO_INCOME), 'desk.json', RUN, { levers: false });
     expect(codes(doc.warnings)).toEqual(['L042_ROLE_INCOME_HYPOTHESIS']);
     const r = doc.result!.motivation!.roles[0]!;
     expect([r.role, r.verdict, r.roleIncome, r.sourceIncome]).toEqual(['senior', 'hypothesis', null, null]);
@@ -359,21 +359,21 @@ describe('Б-175: модель «как в прокате» (обезличен�
   }, 120_000);
 
   it('мотивация не физика: прогон, отделы и прочие части explain — бит-в-бит те же с доходом и без', async () => {
-    const ra = await opsRunScene(exportSandbox(RENTAL_LIKE), 'geo.json', RUN, { lintGate: true });
-    const rb = await opsRunScene(exportSandbox(RENTAL_LIKE_NO_INCOME), 'geo.json', RUN, { lintGate: true });
+    const ra = await opsRunScene(exportSandbox(DESK_LIKE), 'desk.json', RUN, { lintGate: true });
+    const rb = await opsRunScene(exportSandbox(DESK_LIKE_NO_INCOME), 'desk.json', RUN, { lintGate: true });
     expect(JSON.stringify(ra.doc.result)).toBe(JSON.stringify(rb.doc.result));
     expect(ra.doc.meta).toEqual(rb.doc.meta);
-    const a = await opsExplain(exportSandbox(RENTAL_LIKE), 'geo.json', RUN, { levers: false });
-    const b = await opsExplain(exportSandbox(RENTAL_LIKE_NO_INCOME), 'geo.json', RUN, { levers: false });
+    const a = await opsExplain(exportSandbox(DESK_LIKE), 'desk.json', RUN, { levers: false });
+    const b = await opsExplain(exportSandbox(DESK_LIKE_NO_INCOME), 'desk.json', RUN, { levers: false });
     const { motivation: _ma, ...ea } = a.result!;
     const { motivation: _mb, ...eb } = b.result!;
     expect(JSON.stringify(ea)).toBe(JSON.stringify(eb));
   }, 120_000);
 
   it('модель без дохода и без симптомов — ни поля, ни раздела, ни предупреждения (выход прежний)', async () => {
-    const net: SandboxNet = { ...RENTAL_LIKE_NO_INCOME, resources: RENTAL_LIKE.resources!.map(({ staffing: _s, ...p }) => p) };
-    const rep = await opsReport(exportSandbox(net), 'geo.json', RUN);
-    const exp = await opsExplain(exportSandbox(net), 'geo.json', RUN, { levers: false });
+    const net: SandboxNet = { ...DESK_LIKE_NO_INCOME, resources: DESK_LIKE.resources!.map(({ staffing: _s, ...p }) => p) };
+    const rep = await opsReport(exportSandbox(net), 'desk.json', RUN);
+    const exp = await opsExplain(exportSandbox(net), 'desk.json', RUN, { levers: false });
     expect('motivation' in rep.result!).toBe(false);
     expect('motivation' in exp.result!).toBe(false);
     expect(rep.result!.sections.some((s) => s.title === 'Мотивация ролей')).toBe(false);
@@ -381,7 +381,7 @@ describe('Б-175: модель «как в прокате» (обезличен�
   }, 120_000);
 
   it('доход без отделов: прогон тот же, раздела мотивации нет', async () => {
-    const { departments: _d, ...bare } = RENTAL_LIKE;
+    const { departments: _d, ...bare } = DESK_LIKE;
     const plain: SandboxNet = { ...bare, stations: bare.stations.map(({ department: _x, ...s }) => s), resources: bare.resources!.map(({ department: _x, ...p }) => p) };
     const rich: SandboxNet = { ...plain, resources: plain.resources!.map((p) => ({ ...p, income: { base: 1000 } })) };
     const ra = await opsRunScene(exportSandbox(plain), 'n.json', RUN, { lintGate: true });
@@ -396,20 +396,20 @@ describe('ревью П10/Б-175: обезличенный ops report — ни �
   it('имена людей (подписи и id-имена) не встречаются ни в одной строке JSON: warnings, разделы, отделы, мотивация', async () => {
     const NAMES = ['Иван Петров', 'Мария Сидорова', 'Ольга'];
     const net: SandboxNet = {
-      ...RENTAL_LIKE,
+      ...DESK_LIKE,
       resources: [
         { id: 'm1', label: 'Иван Петров', skills: { ISSUE: 1, RETURN: 1 } }, // no department → L026 with the label
         { id: 'Ольга', skills: { ISSUE: 1, RETURN: 1 } }, // no label, the id is a name, no department → L026 with the id
         { id: 'm3', label: 'Менеджер В', skills: { ISSUE: 1, RETURN: 1 }, department: 'branch' },
         // a skill on a removed step → L040 with the label
-        { id: 's1', label: 'Мария Сидорова', skills: { DEPOSIT: 1, ACT: 1, ISSUE: 0.1 }, department: 'senior', staffing: RENTAL_LIKE.resources![3]!.staffing! },
+        { id: 's1', label: 'Мария Сидорова', skills: { DEPOSIT: 1, ACT: 1, ISSUE: 0.1 }, department: 'senior', staffing: DESK_LIKE.resources![3]!.staffing! },
       ],
     };
-    const doc = await opsReport(exportSandbox(net), 'geo.json', RUN);
+    const doc = await opsReport(exportSandbox(net), 'desk.json', RUN);
     expect(doc.status).toBe('ok');
     expect(doc.result!.anonymized).toBe(true);
     // the names really were in the texts before anonymization (otherwise the lock is empty)
-    const named = await opsReport(exportSandbox(net), 'geo.json', { ...RUN, names: true });
+    const named = await opsReport(exportSandbox(net), 'desk.json', { ...RUN, names: true });
     const rawAll = JSON.stringify(named);
     for (const n of NAMES) expect(rawAll.includes(n), n).toBe(true);
     expect(named.warnings.some((w) => w.code === 'L026_DEPARTMENT' && w.text.includes('Иван Петров'))).toBe(true);

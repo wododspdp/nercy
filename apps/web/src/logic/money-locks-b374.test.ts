@@ -16,7 +16,7 @@ import { departmentsFromReps } from './departments.js';
 import { roleEntryLoss } from './motivation.js';
 import { lossMoneyOfRun } from './losses.js';
 import { toNetworkCfg, SANDBOX_SINK, type SandboxNet } from './sandbox.js';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 
 /** sales ↔ warehouse with a return to sales; a pool of two people */
 const POOL_NET: SandboxNet = {
@@ -60,7 +60,7 @@ function repsOf(net: SandboxNet): RunResult[] {
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 describe('Б-374: деньги стыков и мотивации ≤ стоимость ожидания в очередях (та же очередь, разрез)', () => {
-  for (const [name, net] of [['пул продажи/склад', POOL_NET], ['цепочка трёх отделов', CHAIN_NET], ['как в прокате (старший по расписанию)', RENTAL_LIKE]] as const) {
+  for (const [name, net] of [['пул продажи/склад', POOL_NET], ['цепочка трёх отделов', CHAIN_NET], ['как в прокате (старший по расписанию)', DESK_LIKE]] as const) {
     it(`${name}: Σ денег стыков ≤ ожидание в очередях, по каждому повтору и в среднем; роли — тоже`, () => {
       const reps = repsOf(net);
       const W = RUN.horizon - RUN.warmup;

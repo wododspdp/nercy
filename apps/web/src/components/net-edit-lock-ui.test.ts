@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE } from '../logic/motivation-desk.fixture.js';
 import { MotivationEditorView, type OrgActions } from './MotivationEditor.js';
 import { NodesPanel, NetEditLockOverride, NET_EDIT_LOCK_TITLE } from './sandbox-tools.js';
 import { ResourcePoolEditor, RulesEditor, SourceInspector, Inspector, ApprovalEditorView, MeetingEditorView, EdgeClassToggles } from './SandboxPanel.js';
@@ -41,7 +41,7 @@ describe('Б-363: кнопки правки сети в СТОП-фазе вык
     ['Ноды', () => React.createElement(NodesPanel), ['+ станция', '− удалить']],
     ['Пул людей', () => React.createElement(ResourcePoolEditor), ['+ человек']],
     ['Контуры', () => React.createElement(RulesEditor), ['+ правило']],
-    ['Отделы', (locked) => React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked }), ['+ отдел']],
+    ['Отделы', (locked) => React.createElement(MotivationEditorView, { net: DESK_LIKE, on: NOOP, locked }), ['+ отдел']],
   ];
   for (const [name, el, buttons] of cases) {
     it(`${name}: ${buttons.join(', ')}`, () => {
@@ -60,14 +60,14 @@ describe('Б-363: кнопки правки сети в СТОП-фазе вык
   }
 
   it('Отделы под замком: роль, доход, сдельная часть, «+ свой доход» выключены; название отдела и отдел человека — нет', () => {
-    const html = render(React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked: true }), true);
+    const html = render(React.createElement(MotivationEditorView, { net: DESK_LIKE, on: NOOP, locked: true }), true);
     for (const b of ['✕ доход', '+ сдельная часть']) expect(buttonTag(html, b)).toMatch(/\sdisabled=""/);
     expect(html).toMatch(/<select[^>]*aria-label="роль-источник"[^>]*disabled=""/);
     expect(html).toMatch(/<input type="checkbox"[^>]*disabled=""/);
     // cosmetics: the store allows it in STOP — the field is not disabled
     expect(html).not.toMatch(/<input[^>]*aria-label="название отдела"[^>]*disabled=""/);
     expect(html).not.toMatch(/<select[^>]*aria-label="отдел: [^"]*"[^>]*disabled=""/);
-    const free = render(React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked: false }), false);
+    const free = render(React.createElement(MotivationEditorView, { net: DESK_LIKE, on: NOOP, locked: false }), false);
     expect(free).not.toContain('disabled=""');
   });
 

@@ -485,8 +485,8 @@ describe('модель «как в прокате» (обезличена): вс
   it('ДИ, деньги стыка, незаконченные к концу окна, исполнитель из журнала, ДИ дохода; имён нет', async () => {
     const { opsReport } = await import('../cli/ops-more.js');
     const { exportSandbox } = await import('./sandbox.js');
-    const { RENTAL_LIKE } = await import('./motivation-rental.fixture.js');
-    const doc = await opsReport(exportSandbox(RENTAL_LIKE), 'geo.json', { net: 'n.json', out: '-', full: false, seed: 5, replications: 5, warmup: 100, horizon: 2000 });
+    const { DESK_LIKE } = await import('./motivation-desk.fixture.js');
+    const doc = await opsReport(exportSandbox(DESK_LIKE), 'desk.json', { net: 'n.json', out: '-', full: false, seed: 5, replications: 5, warmup: 100, horizon: 2000 });
     const d = doc.result!.departments!;
     const senior = d.departments.find((x) => x.id === 'senior')!;
     expect(senior.timePerPassCi!.lo).toBeLessThan(senior.timePerPass);

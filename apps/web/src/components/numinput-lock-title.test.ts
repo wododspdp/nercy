@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { RENTAL_LIKE } from '../logic/motivation-rental.fixture.js';
+import { DESK_LIKE } from '../logic/motivation-desk.fixture.js';
 import { MotivationEditorView, type OrgActions } from './MotivationEditor.js';
 import { NetEditLockOverride, NET_EDIT_LOCK_TITLE } from './sandbox-tools.js';
 import { NumInput } from './SandboxPanel.js';
@@ -27,11 +27,11 @@ describe('Б-414: выключенное в СТОП числовое поле �
   });
 
   it('панель «Отделы» под замком: каждое выключенное числовое поле подписано', () => {
-    const html = render(React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked: true }), true);
+    const html = render(React.createElement(MotivationEditorView, { net: DESK_LIKE, on: NOOP, locked: true }), true);
     const nums = inputs(html).filter((t) => t.includes('inputMode=') && t.includes('disabled=""'));
     expect(nums.length).toBeGreaterThan(0);
     for (const t of nums) expect(t).toContain(`title="${NET_EDIT_LOCK_TITLE}"`);
     // without the lock — no lock label anywhere
-    expect(render(React.createElement(MotivationEditorView, { net: RENTAL_LIKE, on: NOOP, locked: false }), false)).not.toContain(NET_EDIT_LOCK_TITLE);
+    expect(render(React.createElement(MotivationEditorView, { net: DESK_LIKE, on: NOOP, locked: false }), false)).not.toContain(NET_EDIT_LOCK_TITLE);
   });
 });

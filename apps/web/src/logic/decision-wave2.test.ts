@@ -15,7 +15,7 @@ import { candidateInterventions } from './interventions.js';
 import { buildScenarios } from './uncertainty.js';
 import { buildDecision, renderDecisionMarkdown, waitPriceGap } from './decision.js';
 import { meanRate } from './payroll.js';
-import { RENTAL_LIKE } from './motivation-rental.fixture.js';
+import { DESK_LIKE } from './motivation-desk.fixture.js';
 import { useSandboxStore } from '../sandbox-store.js';
 
 const RUN = { seed: 5, R: 3, warmup: 100, horizon: 1000 };
@@ -32,9 +32,9 @@ const ONE: SandboxNet = {
 
 describe('3а: загрузка не определена — вывода об избытке нет', () => {
   it('у шагов ρ = NaN, людей пула в прогоне нет — «загрузка не определена», ρ факт NaN', async () => {
-    const base = real(RENTAL_LIKE).map((r) => ({ ...r, resources: [] }));
+    const base = real(DESK_LIKE).map((r) => ({ ...r, resources: [] }));
     expect(base.every((r) => r.stations.every((s) => Number.isNaN(s.rho)))).toBe(true); // precondition
-    const a = await decide(RENTAL_LIKE, base);
+    const a = await decide(DESK_LIKE, base);
     const t = a.economicContext.text;
     expect(t).toContain('; загрузка не определена ни у шагов, ни у людей общего пула — сравнивать с оптимумом нечего, вывода об избытке или нехватке мощности нет.');
     expect(t).not.toMatch(/работает на|избыточна|выше экономического оптимума|близка к экономическому/);
@@ -51,16 +51,16 @@ describe('3а: загрузка не определена — вывода об 
   }, 120_000);
 
   it('люди пула с загрузкой 0 (шаги NaN) — назван человек, не «не определена»', async () => {
-    const base = real(RENTAL_LIKE).map((r) => ({ ...r, resources: r.resources!.map((p) => ({ ...p, utilization: 0 })) }));
-    const a = await decide(RENTAL_LIKE, base);
+    const base = real(DESK_LIKE).map((r) => ({ ...r, resources: r.resources!.map((p) => ({ ...p, utilization: 0 })) }));
+    const a = await decide(DESK_LIKE, base);
     expect(a.economicContext.rhoActual).toBe(0);
     expect(a.economicContext.text).toMatch(/исполнитель общего пула \(«Менеджер А», доля сменного времени в работе\) работает на 0\.00\./);
   }, 120_000);
 });
 
 describe('3б: имя человека — на экране да, в Markdown листа нет', () => {
-  it('RENTAL_LIKE: текст экрана называет «Старший Г», Markdown — «исполнитель общего пула» без имени', async () => {
-    const a = await decide(RENTAL_LIKE, real(RENTAL_LIKE));
+  it('DESK_LIKE: текст экрана называет «Старший Г», Markdown — «исполнитель общего пула» без имени', async () => {
+    const a = await decide(DESK_LIKE, real(DESK_LIKE));
     expect(a.economicContext.text).toContain('самый загруженный исполнитель общего пула («Старший Г», доля сменного времени в работе) работает на');
     expect(a.economicContext.textNoNames).toBe(a.economicContext.text.replace('(«Старший Г», доля', '(доля'));
     const md = renderDecisionMarkdown(a);
@@ -70,11 +70,11 @@ describe('3б: имя человека — на экране да, в Markdown �
 });
 
 describe('Б-421 (ревью волны 2): ρ* — по цене таблицы, цена модели — пометкой', () => {
-  it('RENTAL_LIKE (waitPerHour * = 2, своей цены экрана денег нет): ρ* по цене таблицы (3 ₾), пометка о 2 ₾ на листе и в Markdown', async () => {
-    const a = await decide(RENTAL_LIKE, real(RENTAL_LIKE));
-    const spec = economicsOf(RENTAL_LIKE);
+  it('DESK_LIKE (waitPerHour * = 2, своей цены экрана денег нет): ρ* по цене таблицы (3 ₾), пометка о 2 ₾ на листе и в Markdown', async () => {
+    const a = await decide(DESK_LIKE, real(DESK_LIKE));
+    const spec = economicsOf(DESK_LIKE);
     expect(spec.costOfDelayPerUnitTime).toBe(DEFAULT_ECONOMICS.costOfDelayPerUnitTime); // precondition: the table uses the training economics
-    const rate = meanRate(RENTAL_LIKE, spec.costPerServer, RUN.warmup, RUN.horizon - RUN.warmup).rate;
+    const rate = meanRate(DESK_LIKE, spec.costPerServer, RUN.warmup, RUN.horizon - RUN.warmup).rate;
     expect(a.economicContext.rhoStar).toBe(optimalUtilization(spec.costOfDelayPerUnitTime, rate));
     expect(a.economicContext.text).toMatch(/^При ваших ценах \(ожидание 3 ₾ против /);
     expect(a.economicContext.text).not.toContain('waitPerHour');

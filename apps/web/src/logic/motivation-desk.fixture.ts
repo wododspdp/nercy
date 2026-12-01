@@ -5,6 +5,7 @@
  */
 import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 
+export const DESK_LIKE: SandboxNet = {
   source: { lambda: 0.3, cv: 1, route: 'ISSUE' },
   departments: [
     { id: 'branch', title: 'Филиал', income: { base: 1000, piece: [{ step: 'ISSUE', pctOfValue: 20, value: 55, share: 0.5 }] } },
@@ -26,6 +27,7 @@ import { SANDBOX_SINK, type SandboxNet } from './sandbox.js';
 };
 
 /** the same model without income (mode 2 — a hypothesis from symptoms) */
-  ...RENTAL_LIKE,
+export const DESK_LIKE_NO_INCOME: SandboxNet = {
+  ...DESK_LIKE,
   departments: [{ id: 'branch', title: 'Филиал' }, { id: 'senior', title: 'Старший' }],
 };
