@@ -2,7 +2,7 @@
 
 **A base for a founder's AI agent.** Nercy reads a small business's own systems — a work chat, a CRM, a server — read-only, finds the places where the business quietly depends on one person, one account or one manual step, and turns each finding into a question to the right person and a decision by the owner. It runs on the founder's machine; the author receives no data.
 
-Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (an inflated number, see the caveat below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
+Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (8.0 in a clean re-run judged in one blind batch; details below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
 
 ## What it finds
 
@@ -58,7 +58,16 @@ pnpm proof            # catalog, synthetic cases, run records, anonymization
 | The same agent asked for a premortem\* | 3 | 11.5 / 9.5 / 11.0 — mean 10.7 |
 | Nercy v5 (`ops connect` → `ops signals`, top 20 cards) | 1 | 0.5 |
 
-\* **Not clean numbers.** Both agent arms had the author's notes index in their context (it mentions the business), so their scores are inflated by an unknown amount. A second blind judging of two of the same outputs scored them 2–3 points lower, so differences of that size are judge noise. Both arms are being re-run without the notes and re-judged in one batch; until then these numbers stand only with this caveat.
+\* **Not clean numbers.** Both agent arms had the author's notes index in their context (it mentions the business). They were re-run without it and judged together with the tool and an agent given the catalog, in one blind batch, twice ([rules](bench/JUDGING.md)):
+
+| Arm (3 clean runs each; the tool 1) | Findings confirmed by the snapshot, of 20 | Key points found, of 39 |
+|---|---|---|
+| An agent reading the snapshot | 19.5 | 8.0 |
+| The same agent asked for a premortem | 18.7 | 7.4 |
+| The same agent given `catalog.json` 1.0.0 | 19.5 | 8.8 |
+| Nercy v5 | 0 | 0.5 |
+
+Judge noise between the two rounds was 0.4 (confirmed) and 0.2 (key), so the threshold for a difference is 1.0. The three agent arms do not differ on the main metric; on key points only the catalog arm against the premortem passes the threshold (+1.3), while the catalog arm's own runs spread by 2.25. The catalog does not make the agent measurably better here. The tool is behind every arm on both metrics.
 
 The criterion, registered before the runs, was the tool ahead of the agent alone by at least 2 points; the tool was 8.7 points behind. The notes index favours the agent arms; the tool's 0.5 does not depend on it. The key was built from the same source the author knows, so even a pass would not have been proof.
 
