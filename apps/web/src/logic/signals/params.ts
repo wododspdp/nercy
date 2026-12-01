@@ -9,15 +9,15 @@ import { SIGNAL_CODES, type SignalCode } from './types.js';
 export const DEFAULT_PARAMS = {
   /** P1: fires when a live automation notifies ≤ maxPersons people and no chat */
   P1: { maxPersons: 1 },
-  /** P2: a bot (or a listed source code) with ≥ minSignals messages and replies / messages < maxReplyShare */
+  /** P2 (skeleton — depth first, 01.12: only P1 and P7 have rules): a bot (or a listed source code) with ≥ minSignals messages and replies / messages < maxReplyShare */
   P2: { minSignals: 10, maxReplyShare: 0.2, sources: [] as string[] },
   /** P3 (skeleton, Э3): a field silent for ≥ silentDays while its input flow goes on */
   P3: { silentDays: 7 },
   /** P4 (skeleton, Э3): a person changes a robot's value within windowHours in ≥ minShare of cases */
   P4: { windowHours: 24, minShare: 0.2 },
-  /** P5: one hashtag in ≥ minPosts posts over ≥ minWeeks ISO weeks */
+  /** P5 (skeleton — depth first): one hashtag in ≥ minPosts posts over ≥ minWeeks ISO weeks */
   P5: { minPosts: 10, minWeeks: 2 },
-  /** P6: mentioned ≥ minMentions times, own messages ≤ maxOwn */
+  /** P6 (skeleton — depth first): mentioned ≥ minMentions times, own messages ≤ maxOwn */
   P6: { minMentions: 5, maxOwn: 0 },
   /** P7: an automation on a person's account; high from highAt automations on one account; unknown accounts → a low card */
   P7: { includeUnknown: true, highAt: 2 },
@@ -27,7 +27,7 @@ export const DEFAULT_PARAMS = {
   P9: { stageDays: 7, minShare: 0.2 },
   /** P10 (skeleton): one entity in two sources with different values */
   P10: { minMismatches: 1 },
-  /** P11: a person with ≥ minActions, silent ≥ silentDays before the end while others go on; ≥ minOrphans of their fields have nobody after */
+  /** P11 (skeleton — depth first): a person with ≥ minActions, silent ≥ silentDays before the end while others go on; ≥ minOrphans of their fields have nobody after */
   P11: { minActions: 10, silentDays: 14, minOrphans: 1 },
   /** P12 (skeleton, Э3): one person does ≥ minOffShare of their ≥ minActions outside working hours, nobody else does it */
   P12: { minActions: 10, minOffShare: 0.3 },

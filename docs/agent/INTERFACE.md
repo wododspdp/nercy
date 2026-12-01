@@ -46,6 +46,11 @@ ops next  <model.json | workspace-dir> [--json] [--log <events.csv>] [--voi] [--
           [--R n] [--seed n] [--warmup t] [--horizon t]
 ops view  <model.json | workspace-dir> [--port N] [--no-open]
 ops control pack|seal|score|verdict …   (control cases, see below)
+ops connect <dir> [--json]                                   (v5, see below)
+ops scan    --in <automation_map.json | folder> [--out map.json] [--json]
+ops signals [--scan <map|folder>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params p.json] [--top 10] [--out <dir>] [--json]
+ops rescan  --before <signals.json> --after <signals.json> [--out f] [--json]
+ops answers --signals <signals.json> --form <answers.csv|json> [--rescan <rescan.json>] [--top 10] [--out <dir>] [--json]
 ```
 
 Every command returns the envelope `{status, code, meta, errors[], warnings[], result}`
@@ -207,6 +212,59 @@ unreadable file `E_READ` (exit 2); broken JSON `E_INTAKE_JSON`, not a single-cha
 answers `E_INTAKE_EMPTY` (refused, exit 1, nothing written). Chat warnings that change how to read the signals:
 `W_INTAKE_BOT`, `W_INTAKE_SHARED_ACCOUNT`, `W_INTAKE_HOURS_DEFAULT`, `W_INTAKE_FORUM_NO_SERVICE`,
 `W_INTAKE_MENTION_UNMAPPED`; a bad `--money-words` file is `E_INTAKE_DICT`.
+
+### v5 diagnostic: connect, scan, signals, rescan, answers
+
+The stage-1 slice of the v5 data diagnostic. The catalog of signs and their thresholds: [docs/method/signals.md](../method/signals.md);
+a full run on made-up data: [docs/cases/synthetic-signals/](../cases/synthetic-signals/README.md). Deterministic, no LLM,
+no network. Without `--json` stdout is a short text in the current language; with `--json` it is the envelope. The
+signal core reads **only the normalised formats** (`automation_map`, `manual_map`, `evidence.json` from `ops intake`);
+knowledge of a concrete system (a CRM, a booking tool, a server) lives in its adapter, which writes those files.
+Rules exist for **P1** and **P7** only (depth first); every other sign is reported, never silently skipped.
+
+**`ops connect <dir>`** reads `<dir>/connect.json` (`contract/connect.schema.json`):
+`{kind:"connect", version:1, sources:[{id, kind: scan|trace|intake|cash|exports, adapter: automation_map|manual_map|ops_intake|none, path, note?}]}`.
+Paths are relative to `<dir>` and must stay inside it, also through links (`E_CONNECT_PATH`, exit 1). Each source gets
+a status: `connected` (the file meets the adapter's contract), `missing`, `invalid` (warnings `W_CONNECT_MISSING`,
+`W_CONNECT_INVALID`), `unchecked` (adapter `none`: listed, no adapter yet). `result`: `sources[]` with `status` and
+`detail`, `connected[]` (data kinds), `signals: {ready[], skeleton[], blocked[{signal, missing[]}]}`, `written`.
+It writes only the block between `<!-- ops connect: begin -->` and `<!-- ops connect: end -->` in `<dir>/sources.md`
+(created if absent; the founder's notes around the block stay) and nothing else. No `connect.json` → `E_CONNECT_MISSING`
+(exit 2); a bad shape → `E_CONNECT_SCHEMA` (exit 1).
+
+**`ops scan --in`** checks an `automation_map` (`contract/automation-map.schema.json`) or a folder of them (other
+`kind`s skipped with `W_SCAN_SKIPPED`), merges and normalises it. `result`: `files[]`, `summary` (automations,
+disabled, noRecipient, singleRecipient, noChat, personalAccount, unknownAccount, accounts[], noEvidence) and the `map`
+(or `out` with `--out`). Errors: `E_SCAN_SCHEMA` (with the JSON path), `E_SCAN_DUP_ID`, `E_SCAN_EMPTY` (refused).
+An account is a person code or the reserved `service` / `unknown`; names are rejected.
+
+**`ops signals`** runs every detector over the inputs → `signals.json` (`contract/signals.schema.json`; cards per
+`contract/signal-card.schema.json`) and `cards.md`. Each sign gets a coverage row: `ran`, `no_data` (warning
+`E_SIGNAL_NO_DATA`, path `/P3`, with the missing data kinds) or `skeleton` (`W_SIGNAL_SKELETON`: data is there, the rule
+comes later). Cards are sorted by severity, then sign, then subject; `id` (`P1-001`) is the order within a run, `key`
+(`P1:<subject>`) is stable across runs. `result.summary`: `cards`, `bySeverity`, `bySignal`, `ran[]`, `noData[]`,
+`skeleton[]`, `status: {byStatus, fixedShare, acceptedRiskShare}` — fixed and accepted risk are separate shares, never
+summed. `--params p.json` overrides thresholds (`{"P1": {"maxPersons": 2}}`; unknown keys → `E_SIGNALS_PARAMS`).
+`cards.md` opens with **blind zones** (sources not connected, signs not checked) before any card. Text from the sources
+is data: in `cards.md` markdown punctuation is backslash-escaped and `& < >` become entities; in the terminal text control
+characters are removed.
+
+**`ops rescan`** compares two `signals.json` by `key`: `gone`, `appeared`, `kept` (with `severityBefore` when it
+changed), `unchecked` — a card whose sign did not run in the second run is never "gone" (`W_RESCAN_UNCHECKED`).
+Different thresholds → `W_RESCAN_PARAMS`. `--out f` writes the envelope; `ops answers --rescan` reads it.
+
+**`ops answers`** applies people's answers to the cards. The form is CSV with a header (`card,status,reason,by,date,
+decided_by,why,review_by,ref`, any order; `card`, `status`, `reason`, `date` required) or JSON (`[{card, status, …}]`).
+`card` is an `id` or a `key`. Status: `open | asked | confirmed | false | fixed | accepted_risk`. Rules, each a
+rejected row (a warning, the rest still applied): no card `E_ANSWERS_CARD`; unknown status `E_ANSWERS_STATUS` (there is
+no "delete"; cards are never removed); no reason `E_ANSWERS_REASON`; date not `YYYY-MM-DD` `E_ANSWERS_DATE`; `by` not a
+code `E_ANSWERS_ROW`; the same status `E_ANSWERS_SAME`; `fixed` without a `--rescan` envelope in which the key is `gone`
+`E_ANSWERS_FIXED`; `accepted_risk` without `decided_by`, `why` and `review_by` `E_ANSWERS_DECISION`. Every applied
+change is appended to the card's `history` (`at, from, to, reason, by?, ref?`); `accepted_risk` sets `decision`
+(`decided_by, why, review_by`). `result`: `summary {cards, applied, rejected, status}`, `applied[]`, `rejected[]`, and
+the new `signals` + `markdown` (or `out` with `--out <dir>`, which writes `signals.json` and `cards.md` and refuses to
+overwrite the input `signals.json`). A form that is not CSV/JSON of that shape → `E_ANSWERS_FORM`; not an ok
+`ops rescan` envelope → `E_ANSWERS_RESCAN`; no rows → `E_ANSWERS_EMPTY` (refused).
 
 ### `ops judge`
 

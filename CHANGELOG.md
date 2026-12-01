@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### v5 diagnostic, stage 1 (depth first: P1 and P7)
+- `ops connect <dir>`: checks the sources of `<dir>/connect.json` (`contract/connect.schema.json`) against their adapter's contract — `connected` / `missing` / `invalid` / `unchecked` — and which signs can run; writes only its own block of `sources.md`; paths outside the workspace → `E_CONNECT_PATH`.
+- `ops scan`: checks and normalises an `automation_map` (`contract/automation-map.schema.json`), a file or a folder.
+- `ops signals`: signs P1–P12 over the normalised formats → `signals.json` (`contract/signals.schema.json`, cards per `contract/signal-card.schema.json`) and `cards.md`. Rules for P1 (a single recipient of alarms) and P7 (an account on a person); the rest report `E_SIGNAL_NO_DATA` or `W_SIGNAL_SKELETON`. `cards.md` opens with blind zones; source text is escaped as data. Thresholds via `--params`.
+- `ops rescan`: what disappeared and appeared between two runs, by stable `key`; a sign that did not run is `unchecked`, never `gone`.
+- `ops answers`: people's answers change card statuses (`open | asked | confirmed | false | fixed | accepted_risk`) only with a reason and a date, kept in `history`; cards are never deleted; `fixed` only with an `ops rescan` showing the sign gone; `accepted_risk` needs `decided_by`, `why`, `review_by`. Fixed and accepted-risk shares reported separately.
+- Contracts: `automation-map`, `manual-map`, `signal-card`, `signals`, `knowledge-card`, `connect` schemas; `meta.tool` in `output.schema.json` gains the five commands.
+- Docs: [docs/method/signals.md](docs/method/signals.md) (catalog), signal-card and knowledge-card templates, AGENTS.md rewritten for the v5 protocol (the v4 steps moved to [docs/agent/model-loop.md](docs/agent/model-loop.md)), INTERFACE.md, CHANGES.md "v5 — why", synthetic case [docs/cases/synthetic-signals/](docs/cases/synthetic-signals/README.md).
+
 Gaps found when the tool was first applied forward to two live businesses (01.12).
 
 ### `ops judge`
