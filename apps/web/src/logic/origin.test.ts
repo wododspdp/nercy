@@ -317,8 +317,7 @@ describe('Б1 — ревью a5061b5: редактор меток идёт че�
   });
   it('селект метки зовёт onRetag, а обёртка отдаёт ему retagParamMark стора', async () => {
     const { readFileSync } = await import('node:fs');
-    const { resolve } = await import('node:path');
-    const src = readFileSync(resolve(process.cwd(), 'apps/web/src/components/designer/layers-ui.tsx'), 'utf8');
+    const src = readFileSync(new URL('../components/designer/layers-ui.tsx', import.meta.url), 'utf8');
     const view = src.slice(src.indexOf('export function ParamMarksEditorView'), src.indexOf('export function ParamMarksEditor('));
     expect(view).toMatch(/<select value=\{[^}]*\}[^>]*\n?\s*onChange=\{\(e\) => onRetag\(path,/);
     const wrap = src.slice(src.indexOf('export function ParamMarksEditor('));
@@ -375,8 +374,7 @@ describe('Б1 шаг 2: поправленный «замер» нигде не 
     expect(originsFor(net({ params: { 'S1.serviceMean': { tag: 'interview' } } }), ['S1.serviceMean'])).toEqual({ 'S1.serviceMean': { tag: 'interview', confidence: 'draft' } });
     // the store is not read in SSR (it gives the initial state) — a lock on the call, comments stripped
     const { readFileSync } = await import('node:fs');
-    const { resolve } = await import('node:path');
-    const raw = readFileSync(resolve(process.cwd(), 'apps/web/src/components/designer/layers-ui.tsx'), 'utf8');
+    const raw = readFileSync(new URL('../components/designer/layers-ui.tsx', import.meta.url), 'utf8');
     const code = raw.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     expect(code.slice(code.indexOf('export function ParamMarksEditor(')).includes('origins={originsFor(net, Object.keys(marks))}')).toBe(true);
   });
