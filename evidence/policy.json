@@ -1,5 +1,5 @@
 {
-  "publish_per_run_from_businesses": null,
-  "consent_method": null,
-  "note": "Owner's decisions, not taken yet. While publish_per_run_from_businesses is null no per-run record is published and the summary is aggregate only, without business types. While consent_method is null no record counts as consented in the repository."
+  "publish_per_run_from_businesses": 5,
+  "consent_method": "a written message from the business owner; a copy is kept outside the repository; the record carries consent \"yes\" and the month of consent",
+  "note": "Owner's decisions. Per-run records are published only from 5 businesses with consent; below that the summary is aggregate only, without business types. A record counts as consented only with consent = yes and consent_month."
 }

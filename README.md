@@ -67,7 +67,7 @@ The criterion, registered before the runs, was the tool ahead of the agent alone
 
 The proof that counts is still ahead: a business the author does not know from the inside, a key made by someone else, the catalog frozen before the run.
 
-Numbers from [evidence/SUMMARY.md](evidence/SUMMARY.md): **0 businesses published.** Run records are published only with the owner's consent and only after the publishing threshold is decided ([evidence/policy.json](evidence/policy.json)).
+Numbers from [evidence/SUMMARY.md](evidence/SUMMARY.md): **0 businesses published.** Run records are published only with the business owner's written consent, and per-run records only from 5 businesses; until then the summary is aggregate only, without business types ([evidence/policy.json](evidence/policy.json)).
 
 ## Repository
 

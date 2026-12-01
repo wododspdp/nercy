@@ -51,6 +51,8 @@ export interface RunRecord {
   opponent: null | { top_n: number; hits: { ops: number; opponent: number }; precision: { ops: number; opponent: number }; stability: { ops: number; opponent: number } };
   placement: { recommended: number; done: number };
   consent: 'yes' | 'no';
+  /** YYYY-MM of the written consent; required when consent is yes */
+  consent_month?: string;
 }
 
 let validate: ReturnType<Ajv2020['compile']> | null = null;
@@ -65,6 +67,7 @@ export function validateRun(doc: unknown): string[] {
     }
     if (new Set(r.signals.map((s) => s.code)).size !== r.signals.length) errs.push('a signal code appears twice');
     if (r.placement.done > r.placement.recommended) errs.push('placement: done exceeds recommended');
+    if (r.consent === 'yes' && r.consent_month === undefined) errs.push('consent is yes but consent_month (YYYY-MM of the written consent) is missing');
     return errs;
   }
   return (validate.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? ''}`);

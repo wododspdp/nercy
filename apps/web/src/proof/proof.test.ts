@@ -123,15 +123,16 @@ describe('bench (synthetic cases for the signs without a rule, independent of th
   });
 });
 
+const good: RunRecord = {
+  kind: 'nercy_run', version: 1, business: { code: 'B01', type: 'services', size: '6-15', access_step: 1, systems: ['chat', 'crm'] },
+  period: '2026-Q4', catalog_version: '1.0.0', tool_commit: 'abc1234',
+  signals: [{ code: 'P1', fired: 3, confirmed: 2, false: 1, fixed: 1, accepted_risk: 1, open: 0 }],
+  opponent: { top_n: 20, hits: { ops: 9, opponent: 6 }, precision: { ops: 0.8, opponent: 0.6 }, stability: { ops: 0.9, opponent: 0.5 } },
+  placement: { recommended: 2, done: 1 }, consent: 'yes', consent_month: '2026-11',
+};
+
 describe('run records and summary', () => {
   const runs = runFiles(join(REPO, 'evidence/runs'));
-  const good: RunRecord = {
-    kind: 'nercy_run', version: 1, business: { code: 'B01', type: 'services', size: '6-15', access_step: 1, systems: ['chat', 'crm'] },
-    period: '2026-Q4', catalog_version: '1.0.0', tool_commit: 'abc1234',
-    signals: [{ code: 'P1', fired: 3, confirmed: 2, false: 1, fixed: 1, accepted_risk: 1, open: 0 }],
-    opponent: { top_n: 20, hits: { ops: 9, opponent: 6 }, precision: { ops: 0.8, opponent: 0.6 }, stability: { ops: 0.9, opponent: 0.5 } },
-    placement: { recommended: 2, done: 1 }, consent: 'yes',
-  };
   it('every published record is valid by the schema', () => {
     for (const f of runs) expect(validateRun(readJson(f)), rel(f)).toEqual([]);
   });
@@ -210,6 +211,18 @@ describe('anonymization gate', () => {
     const rec = JSON.stringify({ kind: 'nercy_run' });
     const hits = check([file('evidence/runs/B01-2026-Q4.json', rec)], []);
     if (loadPolicy().publish_per_run_from_businesses === null || loadPolicy().consent_method === null) expect(hits.length).toBeGreaterThan(0);
+  });
+  it('per-run records wait for the threshold of businesses with consent, and consent needs its month', () => {
+    const pol = { publish_per_run_from_businesses: 5, consent_method: 'written', note: '' };
+    const rec = (code: string, extra: object = {}) => file(`evidence/runs/${code}-2026-Q4.json`, JSON.stringify({ ...good, business: { ...good.business, code }, ...extra }));
+    const four = ['B01', 'B02', 'B03', 'B04'].map((c) => rec(c));
+    expect(check(four, [], pol).filter((h) => /only from 5 businesses/.test(h.what))).toHaveLength(4);
+    expect(check([...four, rec('B05')], [], pol)).toEqual([]);
+    // a fifth record without consent does not open the threshold
+    expect(check([...four, rec('B05', { consent: 'no', consent_month: undefined })], [], pol).length).toBeGreaterThan(0);
+    expect(validateRun({ ...good, consent_month: undefined })).not.toEqual([]);
+    expect(validateRun({ ...good, consent_month: '2026-13' })).not.toEqual([]);
+    expect(validateRun({ ...good, consent: 'no', consent_month: undefined })).toEqual([]);
   });
   it('only allowed files live under evidence/', () => {
     expect(check([file('evidence/runs/acme.json', '{}')], []).length).toBeGreaterThan(0);

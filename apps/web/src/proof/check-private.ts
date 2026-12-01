@@ -3,12 +3,13 @@
  *
  * Whole repository: no raw exports or keys by file name, no key-like strings, no personal paths, no word from the
  * local denylist (NERCY_DENYLIST, a file outside the repository). evidence/: only the allowed files; run records
- * only when the owner's publishing policy allows them, valid by schema, with consent, and nothing forbidden inside.
+ * only when the owner's publishing policy allows them (threshold of businesses with consent), valid by schema, with
+ * consent and its month, and nothing forbidden inside.
  *
  * Exit 0 — clean; 1 — findings (printed without the matched text for denylisted words).
  */
 import { execFileSync } from 'node:child_process';
-import { denylist, EVIDENCE_ALLOWED, FORBIDDEN, loadPolicy, readSeal, REPO, scanRecordStrings, scanText, validateRun, type Hit } from './lib.js';
+import { denylist, EVIDENCE_ALLOWED, FORBIDDEN, loadPolicy, readSeal, REPO, scanRecordStrings, scanText, validateRun, type Hit, type Policy } from './lib.js';
 
 const git = (...a: string[]): string => execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -32,9 +33,24 @@ const KEYLIKE_FIXTURES = [/\.test\.ts$/, /(^|\/)__fixtures__\//, /^apps\/web\/sr
 
 function isText(buf: Buffer): boolean { return !buf.subarray(0, 4000).includes(0); }
 
-export function check(files: ReadonlyArray<{ path: string; read: () => Buffer }>, deny: readonly string[]): Hit[] {
+const RUN_FILE = /^evidence\/runs\/B/;
+
+/** businesses with a consented record among the files — the publishing threshold counts these */
+function consentedBusinesses(files: ReadonlyArray<{ path: string; read: () => Buffer }>): number {
+  const codes = new Set<string>();
+  for (const f of files) {
+    if (!RUN_FILE.test(f.path)) continue;
+    try {
+      const d = JSON.parse(f.read().toString('utf8')) as { consent?: string; business?: { code?: unknown } };
+      if (d.consent === 'yes' && typeof d.business?.code === 'string') codes.add(d.business.code);
+    } catch { /* not JSON: reported below */ }
+  }
+  return codes.size;
+}
+
+export function check(files: ReadonlyArray<{ path: string; read: () => Buffer }>, deny: readonly string[], policy: Policy = loadPolicy()): Hit[] {
   const hits: Hit[] = [];
-  const policy = loadPolicy();
+  const consented = consentedBusinesses(files);
   for (const f of files) {
     const p = f.path;
     for (const fp of FORBIDDEN_PATHS) if (fp.rx.test(p) && !ALLOWED_PATHS.some((a) => a.test(p))) hits.push({ file: p, line: 0, what: fp.name, text: '' });
@@ -49,9 +65,13 @@ export function check(files: ReadonlyArray<{ path: string; read: () => Buffer }>
     });
     if (!p.startsWith('evidence/')) continue;
     if (!EVIDENCE_ALLOWED.test(p)) { hits.push({ file: p, line: 0, what: 'file not allowed under evidence/', text: '' }); continue; }
-    if (/^evidence\/runs\/B/.test(p)) {
+    if (RUN_FILE.test(p)) {
       if (policy.publish_per_run_from_businesses === null || policy.consent_method === null) {
         hits.push({ file: p, line: 0, what: 'per-run records are not published until the owner decides the threshold and the consent method (evidence/policy.json)', text: '' });
+        continue;
+      }
+      if (consented < policy.publish_per_run_from_businesses) {
+        hits.push({ file: p, line: 0, what: `per-run records are published only from ${policy.publish_per_run_from_businesses} businesses with consent (here ${consented}); until then the summary is aggregate only`, text: '' });
         continue;
       }
       let doc: unknown;
