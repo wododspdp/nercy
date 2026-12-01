@@ -231,7 +231,7 @@ describe('ops judge: поля окна, оппонент позже, кейсы,
     expect(a.doc.result!['record']).toMatchObject({ window_start: '2026-12-05', measure: 'доля смен в боте, журнал бота', undecided_rule: 'меньше 8 смен — undecidable', case: 'alpha', judge_access: 'no' });
     const line = readFileSync(reg, 'utf-8').split('\n')[0]!;
     expect(pyDumps(pyParse(line))).toBe(line);
-    expect(line).toContain('"case": "geo", "deadline"');
+    expect(line).toContain('"case": "alpha", "deadline"');
     expect((await run(['verify', reg])).doc.result).toMatchObject({ ok: true, records: 1 });
     // without the new flags the record has none of the new keys (old shape unchanged)
     const b = await addW('J2', '0.4');
@@ -301,11 +301,11 @@ describe('ops judge: поля окна, оппонент позже, кейсы,
     ]);
     expect(all.doc.warnings.map((w) => w.code)).toContain('W_JUDGE_MIXED_CASES');
     const alpha = await run(['score', reg, '--today', '2026-12-20', '--case', 'alpha', '--case-prefix', 'A-=alpha']);
-    expect(geo.doc.result).toMatchObject({ case: 'alpha', judgments: 2, decided: 2, authors: [{ author: 'Агент А', n: 2, brier: 0.2 }] });
-    expect(geo.doc.warnings.map((w) => w.code)).not.toContain('W_JUDGE_MIXED_CASES');
+    expect(alpha.doc.result).toMatchObject({ case: 'alpha', judgments: 2, decided: 2, authors: [{ author: 'Агент А', n: 2, brier: 0.2 }] });
+    expect(alpha.doc.warnings.map((w) => w.code)).not.toContain('W_JUDGE_MIXED_CASES');
     // without the prefix the old record has no case: --case alpha sees only A-1
-    const geo2 = await run(['score', reg, '--today', '2026-12-20', '--case', 'alpha']);
-    expect(geo2.doc.result).toMatchObject({ judgments: 1, authors: [{ n: 1, brier: 0.04 }] });
+    const alpha2 = await run(['score', reg, '--today', '2026-12-20', '--case', 'alpha']);
+    expect(alpha2.doc.result).toMatchObject({ judgments: 1, authors: [{ n: 1, brier: 0.04 }] });
     // a registry without any case: no byCase field (old output)
     writeFileSync(reg, '');
     await addW('J1', '0.5');
