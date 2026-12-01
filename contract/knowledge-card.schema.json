@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nercy.local/contract/knowledge-card.v1.schema.json",
+  "title": "knowledge_card v1: knowledge taken out of a head",
+  "description": "What / when / who / exceptions / last case / who stands in. Checked when a second person does the work by the card alone (verified). People are codes.",
+  "type": "object",
+  "required": ["kind", "version", "id", "what", "when", "who", "exceptions", "last_case", "backup", "level"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "const": "knowledge_card" },
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^K-[A-Za-z0-9_.\\-]+$" },
+    "from_signal": { "type": "string", "pattern": "^P(1[0-2]|[1-9])-\\d{3}$", "description": "the signal card that led here, when there was one" },
+    "what": { "type": "string", "minLength": 1, "description": "the work, step by step, so that someone else can do it" },
+    "when": { "type": "string", "minLength": 1, "description": "the trigger or the schedule" },
+    "who": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/code" }, "description": "who does it now" },
+    "where": { "type": "array", "items": { "type": "string" }, "description": "systems, fields, chats it touches" },
+    "exceptions": {
+      "type": "array",
+      "items": { "type": "object", "required": ["case", "do"], "additionalProperties": false, "properties": { "case": { "type": "string", "minLength": 1 }, "do": { "type": "string", "minLength": 1 } } }
+    },
+    "last_case": {
+      "type": "object",
+      "required": ["date", "what"],
+      "additionalProperties": false,
+      "properties": { "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, "what": { "type": "string", "minLength": 1 }, "ref": { "type": "string" } }
+    },
+    "backup": { "type": "array", "items": { "$ref": "#/$defs/code" }, "description": "who stands in; empty = nobody (a hole)" },
+    "level": { "enum": ["trace", "case", "said"] },
+    "verified": {
+      "type": "object",
+      "required": ["by", "date", "ok"],
+      "additionalProperties": false,
+      "properties": { "by": { "$ref": "#/$defs/code" }, "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, "ok": { "type": "boolean" }, "note": { "type": "string" } }
+    }
+  },
+  "$defs": {
+    "code": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9_.:\\-]+$" }
+  }
+}
