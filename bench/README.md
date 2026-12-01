@@ -27,4 +27,17 @@ The quiet cases are near misses: just under a threshold (P4, P5, P9), or the con
 
 **What the bench is not.** The cases were written by the author of the catalog, so they test whether a solver reads the catalog's rules the way the author meant them, not whether the rules find real breakage. It is a bench, not evidence.
 
+## First run (a bench, not evidence)
+
+Two agent arms ran once each, in clean sessions: the same model, the 18 inputs under shuffled names, no `expect.json`. A blind judge then compared the answers with `expect.json`; the labels were opened after the verdict.
+
+| Arm | Correct of 18 | Should find (9) | Should stay quiet (9) | Strict reading* |
+|---|---|---|---|---|
+| Agent with `catalog.json` 1.0.0 | 18 | 9 | 9 | 17 |
+| Agent without the catalog | 14 | 9 | 5 | 12 |
+
+\* Any "found" in a quiet case counts as wrong.
+
+Both arms found every planted break. The difference is entirely in the near misses: without the catalog the agent called the traps just under a threshold breakage (P4, P5, P6, P9). This is what the bench was built to show, and its author knew the answers, so it says the catalog's thresholds are readable, not that they are right. The answer with the catalog names sign codes, so the judge could guess which arm it was.
+
 Everything here is invented: businesses, people (P-1 …), deals (D-001 …), messages and amounts.
