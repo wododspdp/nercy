@@ -2,7 +2,7 @@
 
 **A base for a founder's AI agent.** Nercy reads a small business's own systems — a work chat, a CRM, a server — read-only, finds the places where the business quietly depends on one person, one account or one manual step, and turns each finding into a question to the right person and a decision by the owner. It runs on the founder's machine; the author receives no data.
 
-Status: **the v5 tool failed its stop-test.** On one real business it scored 0.5 points against 9.2 for an agent reading the same data without it (8.0 in a clean re-run judged in one blind batch; details below). What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
+Status: **an agent given the snapshot finds the breakage itself; the tool, the catalog and a premortem prompt added nothing measurable to finding it.** On one real business, three clean runs per arm, judged blind twice: the v5 tool scored 0.5 key points against 8.0 for an agent alone, and the catalog and the premortem did not move the agent past the threshold (details below). Caveats: one business, three runs per arm, an answer key written from the memory of a person who knows the business. What remains is the method, the catalog of signs and the bench of synthetic cases; the tool is kept as it was tested, not developed further until the next decision.
 
 ## What it finds
 
@@ -67,15 +67,20 @@ pnpm proof            # catalog, synthetic cases, run records, anonymization
 | The same agent given `catalog.json` 1.0.0 | 19.5 | 8.8 |
 | Nercy v5 | 0 | 0.5 |
 
-Judge noise between the two rounds was 0.4 (confirmed) and 0.2 (key), so the threshold for a difference is 1.0. The three agent arms do not differ on the main metric; on key points only the catalog arm against the premortem passes the threshold (+1.3), while the catalog arm's own runs spread by 2.25. The catalog does not make the agent measurably better here. The tool is behind every arm on both metrics.
+Judge noise between the two rounds was 0.4 (confirmed) and 0.2 (key). Two readings of the threshold:
+
+- **registered before the run:** a difference counts above max(2 × judge noise, 1) = 1.0. The catalog arm against the premortem on key points (+1.3) passes; nothing else among the agent arms does;
+- **adopted after it** (and used from now on): a difference must also exceed the spread between the runs of each arm. The catalog arm's own runs spread by 2.25, so +1.3 does not pass, and no two agent arms differ.
+
+Limits of this result: "confirmed by the snapshot" hit its ceiling (every agent run 18.5–20 of 20), so it cannot separate agent arms on a ready snapshot. The three agent arms mostly find the same things: 10 key points are found by all three, 20 by any; of the 19 key points found by no arm, none has direct evidence in the snapshot, 12 have only a hint (a field or a stage whose meaning needs a question to people), and 7 have no trace at all. The tool is behind every arm on both metrics.
 
 The criterion, registered before the runs, was the tool ahead of the agent alone by at least 2 points; the tool was 8.7 points behind. The notes index favours the agent arms; the tool's 0.5 does not depend on it. The key was built from the same source the author knows, so even a pass would not have been proof.
 
 **What remains:**
 - **the method** — look for quiet dependence on one person, one account or one manual step, turn each finding into a question to a named person, count a fix only after a rescan; the agent protocol in [AGENTS.md](AGENTS.md);
-- **the catalog** — twelve signs as data, frozen at version 1.0.0 before the labels of the stop-test were opened;
+- **the catalog** — twelve signs as data, frozen at version 1.0.0 before the labels of the stop-test were opened. Kept as a reference of signs and of questions to ask: **it does not improve finding; its use for questions to people is not tested**;
 - **the bench** — [synthetic fires/quiet cases](bench/README.md) for every sign without a rule, checked against the catalog's thresholds independently of the tool. It was written by the author of the catalog: a bench, not evidence.
-- **the comparison rules** — [how arms are judged](bench/JUDGING.md): one blind judge for all arms in one batch, three runs per arm, judged twice, a threshold above the measured judge noise, and findings confirmed by the snapshot as the main metric.
+- **the comparison rules** — [how arms are judged](bench/JUDGING.md): one blind judge for all arms in one batch, three runs per arm, judged twice, a threshold above both the measured judge noise and the spread between runs of each arm, and findings confirmed by the snapshot as the main metric.
 
 The proof that counts is still ahead: a business the author does not know from the inside, a key made by someone else, the catalog frozen before the run.
 

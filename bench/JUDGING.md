@@ -7,7 +7,7 @@ An **arm** is one way of answering the same question on the same frozen snapshot
 1. **One judge, one batch, blind.** All arms are judged by the same judge prompt and model in one batch. Outputs carry random labels; the mapping is sealed and its hash registered before judging. No arm is judged in a separate session from the others.
 2. **Three outputs per arm in every batch.** An arm is never represented by one run. A deterministic tool contributes its single output.
 3. **Judging is done twice.** The second round uses a fresh session and a new shuffle of labels. For each metric the **judge noise** is `N = mean over outputs of |round 1 − round 2|`. An output's score is the mean of the two rounds; an arm's score is the mean of its outputs.
-4. **The threshold is set above the measured noise.** Two arms differ on a metric only if the difference of their scores exceeds `T = max(2·N, 1)`. Below that the result is "no visible difference", whatever the sign.
+4. **The threshold is set above the measured noise.** Two arms differ on a metric only if the difference of their scores exceeds both `T = max(2·N, 1)` and the spread between the runs of each of the two arms (max − min of its runs). Below that the result is "no visible difference", whatever the sign. (The first comparison was registered with `T` alone; the run-spread condition was added after it, because the runs of one arm spread by 2.25 while the judge moved by 0.2.)
 5. **The main metric is findings confirmed by the snapshot.** For each of the top 20 findings the judge decides *confirmed / wrong / cannot be checked* from the snapshot alone. The count of confirmed findings is the main metric. **Hits against an answer key are second**: the key is written by a person who knows the business, so it rewards agreeing with that person, not being right.
 6. **The criterion is registered before the runs.** It names the arms, the prompts, the snapshot fingerprint, the metrics, the threshold rule and the expected outcome.
 
@@ -16,6 +16,8 @@ An **arm** is one way of answering the same question on the same frozen snapshot
 - Checking 20 findings against a snapshot takes dozens of file reads. When the whole batch does not fit one session, the snapshot check runs in sessions of two outputs from **different** arms, and the second round re-pairs them. The key check, which needs no file reads, stays in one session.
 - The judge sees only the snapshot, the key (for the key metric) and the outputs. Anything an output names that is not in the snapshot is "cannot be checked", not "wrong".
 - An arm whose runs show knowledge from outside the snapshot (for example, a fact the snapshot does not contain) is marked and re-run; such outputs are not scored.
+
+- On a ready snapshot "confirmed by the snapshot" hits its ceiling: every agent run scored 18.5–20 of 20, so it does not separate agent arms there. It still separates an agent from a tool that guesses (0 of 20).
 
 ## Why two metrics disagree
 
