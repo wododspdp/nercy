@@ -66,6 +66,7 @@ The criterion, registered before the runs, was the tool ahead of the agent alone
 - **the method** — look for quiet dependence on one person, one account or one manual step, turn each finding into a question to a named person, count a fix only after a rescan; the agent protocol in [AGENTS.md](AGENTS.md);
 - **the catalog** — twelve signs as data, frozen at version 1.0.0 before the labels of the stop-test were opened;
 - **the bench** — [synthetic fires/quiet cases](bench/README.md) for every sign without a rule, checked against the catalog's thresholds independently of the tool. It was written by the author of the catalog: a bench, not evidence.
+- **the comparison rules** — [how arms are judged](bench/JUDGING.md): one blind judge for all arms in one batch, three runs per arm, judged twice, a threshold above the measured judge noise, and findings confirmed by the snapshot as the main metric.
 
 The proof that counts is still ahead: a business the author does not know from the inside, a key made by someone else, the catalog frozen before the run.
 
