@@ -4,16 +4,16 @@
 
 ## v5 — 01 Dec 2026
 
-**Forced by tests of v4 on two private businesses** (a rental business and a delivery business; not named). v4 was compared with the simplest baseline — a premortem, the same agent asked "a month later things are worse: name the reasons" — and with its own thresholds. v4 did not beat the baseline:
+**Forced by tests of v4 on two private businesses** (not named, types not published). v4 was compared with the simplest baseline — a premortem, the same agent asked "a month later things are worse: name the reasons" — and with its own thresholds. v4 did not beat the baseline:
 
 | Test | v4 | Simplest baseline |
 |---|---|---|
-| T3, blind discovery (rental, answer key of 43 functions) | 13.5 and 9.5 | premortem 15.5 |
-| T9, thin input, rental | 23 | premortem 17 |
-| T9, thin input, delivery | 16.5 | premortem 17.5 |
+| T3, blind discovery (business A, answer key of 43 functions) | 13.5 and 9.5 | premortem 15.5 |
+| T9, thin input, business A | 23 | premortem 17 |
+| T9, thin input, business B | 16.5 | premortem 17.5 |
 | T2, chat signals against known roles | 35 % | threshold 70 % |
 
-v4 won in one test (T9, rental) and lost in the other three. **Why.** (1) The v4 steps are what a strong agent does by itself anyway: a guide to thinking adds little to a model that already thinks. (2) The bottleneck is information, not reasoning. (3) The hidden work of systems — what a robot writes, whom a watchdog alarms, on whose login an integration runs — is seen by nobody: it is not in the chat. Where v4 did win is where the tool did the work: reading a large chat, and the outgoing check.
+v4 won in one test (T9, business A) and lost in the other three. **Why.** (1) The v4 steps are what a strong agent does by itself anyway: a guide to thinking adds little to a model that already thinks. (2) The bottleneck is information, not reasoning. (3) The hidden work of systems — what a robot writes, whom a watchdog alarms, on whose login an integration runs — is seen by nobody: it is not in the chat. Where v4 did win is where the tool did the work: reading a large chat, and the outgoing check.
 
 **What changed.** The method moves from "a guide to thinking" to "a guide to getting the data": the tool opens up the systems read-only, finds indirect signs of breakage, and the agent turns them into questions to people and decisions.
 
@@ -29,7 +29,7 @@ These tests are not evidence that v5 works. The proof is planned on a third busi
 
 ## v4 — 30 Nov 2026
 
-**Forced by blind control runs on two private processes** (a rental business and a delivery business; not named). Runs without access to the interviews were compared with an answer key built from them. They show what the steps see and miss; they are not evidence that the method predicts (see [validation.md](validation.md#3-blind-control-runs)).
+**Forced by blind control runs on two private processes** (not named, types not published). Runs without access to the interviews were compared with an answer key built from them. They show what the steps see and miss; they are not evidence that the method predicts (see [validation.md](validation.md#3-blind-control-runs)).
 
 1. **Informal functions live in heads and chats.** 25 of the 43 functions in the answer key were known only from interviews; no run found them in the documents. Added: collection as an explicit part of step 3 (3a): a short interview per role touched, with a [role interview](templates/role-interview.md) template of eight questions asked for the last concrete case; reading an export of the work chat; documents as the declared work. Consent and minimisation rules for the chat. → README step 3a, [people.md](people.md#the-work-chat-and-the-role-interviews).
 2. **The switched-off container.** Every run saw a webhook receiver as an incoming flow; no run asked what it wrote out by itself (a field in the deals of the CRM, read by others). Added: the mandatory **outgoing check** (3c) for everything switched off, changed or handed over (a service, a container, a person, a bot): what it writes, sends or changes, where, which field, who reads it, who notices if it stops. Added: a declared function still needs a decision when its performer is switched off. Template: [outgoing check](templates/outgoing-check.md). → README step 3c, [terms.md](terms.md#outgoing-check), [decisions.md](decisions.md).

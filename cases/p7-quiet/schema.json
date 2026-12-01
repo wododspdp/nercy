@@ -1,0 +1,71 @@
+{
+  "kind": "nercy_schema",
+  "version": 2,
+  "source": "crm",
+  "reply_links": true,
+  "automations": [
+    {
+      "id": "sync",
+      "title": "sync",
+      "kind": "integration",
+      "system": "crm",
+      "trigger": "synthetic trigger",
+      "action": "synthetic action",
+      "writes": [],
+      "notifies": [
+        {
+          "kind": "chat",
+          "id": "CH-ops"
+        }
+      ],
+      "account": "acc-svc",
+      "volume": {
+        "unit": "deals",
+        "value": 30,
+        "period": {
+          "from": "2026-03-01",
+          "to": "2026-03-31"
+        },
+        "source": {
+          "system": "crm",
+          "ref": "synthetic count"
+        }
+      },
+      "evidence": [
+        {
+          "source": "synthetic",
+          "ref": "robots/sync",
+          "fact": "synthetic setting"
+        }
+      ]
+    }
+  ],
+  "performers": [],
+  "accounts": [
+    {
+      "code": "acc-svc",
+      "kind": "service",
+      "evidence": [
+        {
+          "source": "synthetic",
+          "ref": "accounts/svc",
+          "fact": "service login"
+        }
+      ]
+    },
+    {
+      "code": "acc-p1",
+      "kind": "personal",
+      "holder": "P-1",
+      "evidence": [
+        {
+          "source": "synthetic",
+          "ref": "accounts/p1",
+          "fact": "personal login"
+        }
+      ]
+    }
+  ],
+  "recipients": [],
+  "events": []
+}

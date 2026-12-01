@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wododspdp/nercy/schema/run-record.schema.json",
+  "title": "Nercy run record (anonymized, one file per run)",
+  "description": "Only codes, enums, ranges and counts. No names, domains, handles, contacts, addresses, quotes, exact amounts or dates, identifiers, or references to log lines. The table code -> business stays local, outside the repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "version",
+    "business",
+    "period",
+    "catalog_version",
+    "tool_commit",
+    "signals",
+    "opponent",
+    "placement",
+    "consent"
+  ],
+  "properties": {
+    "kind": {
+      "const": "nercy_run"
+    },
+    "version": {
+      "const": 1
+    },
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "type",
+        "size",
+        "access_step",
+        "systems"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^B\\d{2,}$",
+          "description": "B01, B02, ... in the order of the first run"
+        },
+        "type": {
+          "enum": [
+            "rental",
+            "logistics",
+            "retail",
+            "ecommerce",
+            "services",
+            "clinic",
+            "education",
+            "food",
+            "production",
+            "construction",
+            "agency",
+            "other"
+          ]
+        },
+        "size": {
+          "enum": [
+            "1-5",
+            "6-15",
+            "16-50",
+            "51-250",
+            "250+"
+          ],
+          "description": "people working in the business, a range"
+        },
+        "access_step": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "description": "0 chat and table, 1 CRM and accounting, 2 server and scripts"
+        },
+        "systems": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "chat",
+              "crm",
+              "accounting",
+              "sheet",
+              "server",
+              "site",
+              "marketplace",
+              "telephony",
+              "other"
+            ]
+          }
+        }
+      }
+    },
+    "period": {
+      "type": "string",
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2]|Q[1-4])$",
+      "description": "a month (2026-11) or a quarter (2026-Q4), never a date"
+    },
+    "catalog_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "tool_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "fired",
+          "confirmed",
+          "false",
+          "fixed",
+          "accepted_risk",
+          "open"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^P\\d{1,2}$"
+          },
+          "fired": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "cards the signal gave"
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "confirmed by a person"
+          },
+          "false": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "shown false by the context or an answer"
+          },
+          "fixed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "of confirmed: gone in a rescan"
+          },
+          "accepted_risk": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "of confirmed: the owner decided to live with it, with a record"
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "not yet confirmed or rejected"
+          }
+        }
+      }
+    },
+    "opponent": {
+      "description": "comparison with an agent without the tool on the same snapshot, if there was one",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "top_n",
+            "hits",
+            "precision",
+            "stability"
+          ],
+          "properties": {
+            "top_n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "hits": {
+              "$ref": "#/$defs/pairInt"
+            },
+            "precision": {
+              "$ref": "#/$defs/pairShare",
+              "description": "confirmed of reported"
+            },
+            "stability": {
+              "$ref": "#/$defs/pairShare",
+              "description": "share of findings that repeat across independent runs"
+            }
+          }
+        }
+      ]
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recommended",
+        "done"
+      ],
+      "properties": {
+        "recommended": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "consent": {
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "description": "the owner agreed to publish this record; no = the record stays local"
+    }
+  },
+  "$defs": {
+    "pairInt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ops",
+        "opponent"
+      ],
+      "properties": {
+        "ops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "opponent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "pairShare": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ops",
+        "opponent"
+      ],
+      "properties": {
+        "ops": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "opponent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

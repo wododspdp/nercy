@@ -14,7 +14,11 @@
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
     "ops": "tsx scripts/ops-run.ts",
-    "mcp": "tsx apps/mcp/src/server.ts"
+    "mcp": "tsx apps/mcp/src/server.ts",
+    "proof": "vitest run apps/web/src/proof",
+    "proof:summary": "tsx apps/web/src/proof/summary-cli.ts",
+    "check:private": "tsx apps/web/src/proof/check-private.ts",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

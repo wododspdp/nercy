@@ -1,6 +1,43 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes may happen in minor versions).
+Two parts. **Method versions** — what the method finds and how, what was closed and why, including removed signals; every change of a rule or a threshold bumps the catalog version (`catalog/catalog.json`, `catalog/versions.json`, checked by `pnpm proof`). **Tool** — changes to the `ops` command line, below. The reasoning behind each method version, with the case that forced it: [docs/method/CHANGES.md](docs/method/CHANGES.md).
+
+# Method versions
+
+## Catalog 1.0.0 — method v5 — 2026-12-01
+
+**What it is.** A base for the founder's agent: a minimum standard any business needs, and twelve signs of quiet breakage (P1–P12) that the tool computes from the business's own systems, read-only. Each sign is a record in `catalog/catalog.json`: code, rule, threshold, data, question, check of the fix, whether a placement (script / agent / person with a stand-in) is recommended.
+
+**Rules now (depth first).** P1 a single recipient of alarms, P2 a signal without an answer, P7 an account or key on a person. The other nine are skeletons: the data they need is known, the rule is not built, and every report lists them as blind zones. No card does not mean no problem.
+
+**Severity is derived, not assigned:** high from a share of the flow ≥ 20 %, or a past failure found after ≥ 3 days, or money through the point without a rule; medium from ≥ 5 % or any past failure; unknown when the volume is not known (then a question is asked).
+
+**What counts is what is resolved.** A finding without the owner's decision counts as zero. `fixed` only when a rescan shows the sign gone; `accepted_risk` only with who decided, why and when to review. The two shares are reported separately.
+
+**Closed and why.**
+- *v4 "a guide to thinking"* — on two private businesses it did not beat the simplest baseline, a premortem by the same agent (won 1 of 4 tests). The bottleneck was information, not reasoning; hidden work of systems is not in the chat. Replaced by signs computed from the data.
+- *Weights and confirmation levels on every function* — removed; severity lives only on cards that need a decision.
+- *Guessing roles from chat signals in `ops intake`* — 35 % against known roles where 70 % was the bar. The role signals (tagged posts, mentions) are candidates for removal if `intake` loses to an agent reading the same chat; until then they are not developed.
+- *Business-type profiles and templates* — postponed: a type template is a hypothesis until it is checked on three businesses of the type.
+- *The simulation module* (draft, run, compare) — frozen: not developed and not removed until the owner decides; it takes part in no stage and has no opponent. Its code stays in `apps/` and `packages/` because the v5 commands share that code; its documents moved to `archive/`.
+
+**Removed signals.** None in 1.0.0. A sign that loses to an agent without the tool on the same data is removed, with the reason recorded here.
+
+**Not proven yet.** The tests above are not evidence that v5 works. The stop-test on a second business is in progress; the proof is planned on a third business the author does not know from the inside, with an answer key made by someone else and the catalog frozen before the run. Published results: [evidence/SUMMARY.md](evidence/SUMMARY.md).
+
+## Method v4 — 2026-11-30
+Outgoing check for anything switched off, changed or handed over; the premortem as the first wide pass; confirmation levels and weights on functions; forecasts with a judge who is not the author. Forced by blind control runs on two private processes. Superseded by v5.
+
+## Method v3 — 2026-11-28
+Workaround of a system defect and the abuse point; "no effect observed" separated from "effect not measured". Forced by a retrospective pilot on one private process.
+
+## Method v2 — 2026-11-28
+Five steps instead of seven; the asobi test; the decision table; validation protocol. Editorial, no case.
+
+## Method v1 — up to 2026-11-28
+The seven-step order of work.
+
+# Tool
 
 ## [Unreleased]
 

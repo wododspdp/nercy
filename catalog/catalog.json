@@ -1,0 +1,264 @@
+{
+  "kind": "nercy_catalog",
+  "version": "1.0.0",
+  "date": "2026-12-01",
+  "note": "Rules and thresholds are frozen before a run. Any change of a rule or a threshold bumps the version and adds a line to catalog/versions.json and CHANGELOG.md. state: rule = the detector runs; skeleton = the data kind is known, the rule is not built yet, the signal is reported as a blind zone.",
+  "severity": {
+    "rule": "high: share of flow >= S_high, or a precedent detected after >= T_high days, or money through the point without a rule; medium: share >= S_med or any precedent; low: the rest with a known volume; unknown: no volume and no precedent (a question is asked instead)",
+    "thresholds": {
+      "S_high": 0.2,
+      "S_med": 0.05,
+      "T_high": 3
+    }
+  },
+  "signals": [
+    {
+      "code": "P1",
+      "name": "A single recipient of alarms",
+      "state": "rule",
+      "rule": "A live automation notifies at most maxPersons people and no work chat (an automation with no recipients at all fires too).",
+      "thresholds": {
+        "maxPersons": 1
+      },
+      "data": [
+        "scan"
+      ],
+      "question": "Who learns of a failure of <automation> when <recipient> is away? The last case?",
+      "verify_fix": "rescan: at least maxPersons+1 recipients, one of them a work chat",
+      "placement": {
+        "allowed": false,
+        "note": "a setting, not manual work: no script / agent / person recommendation"
+      },
+      "cases": [
+        "cases/p1-fires",
+        "cases/p1-quiet"
+      ]
+    },
+    {
+      "code": "P2",
+      "name": "A signal without an answer",
+      "state": "rule",
+      "rule": "A bot or system source sends at least minSignals signals in the period and people answer less than maxReplyShare of them.",
+      "thresholds": {
+        "minSignals": 10,
+        "maxReplyShare": 0.2,
+        "replyWindowMinutes": 0,
+        "sources": []
+      },
+      "data": [
+        "chat"
+      ],
+      "question": "Who has to react to the signals of <source>? The last case one was answered?",
+      "verify_fix": "rescan: the share of answered signals reaches maxReplyShare",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": [
+        "cases/p2-fires",
+        "cases/p2-quiet"
+      ]
+    },
+    {
+      "code": "P3",
+      "name": "Silence instead of a flow",
+      "state": "skeleton",
+      "rule": "A field or event stops for silentDays while its input flow goes on.",
+      "thresholds": {
+        "silentDays": 7
+      },
+      "data": [
+        "trace"
+      ],
+      "question": "<Field> is empty since <date>. Who or what filled it?",
+      "verify_fix": "rescan: the field is filled again",
+      "placement": {
+        "allowed": false,
+        "note": "a setting, not manual work: no script / agent / person recommendation"
+      },
+      "cases": []
+    },
+    {
+      "code": "P4",
+      "name": "A manual edit after an automation",
+      "state": "skeleton",
+      "rule": "A person changes a value set by an automation within windowHours in at least minShare of cases.",
+      "thresholds": {
+        "windowHours": 24,
+        "minShare": 0.2
+      },
+      "data": [
+        "trace"
+      ],
+      "question": "Why does <role> edit <field> after the automation?",
+      "verify_fix": "rescan: the share of edits falls below minShare",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P5",
+      "name": "A parallel journal",
+      "state": "skeleton",
+      "rule": "Tagged or templated posts (at least minPosts over minWeeks weeks) duplicate records of a system.",
+      "thresholds": {
+        "minPosts": 10,
+        "minWeeks": 2
+      },
+      "data": [
+        "chat"
+      ],
+      "question": "Who reads these posts and what do they check by them?",
+      "verify_fix": "rescan: the reader works from the system",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P6",
+      "name": "Mentioned but silent",
+      "state": "skeleton",
+      "rule": "A participant or code is mentioned at least minMentions times and writes at most maxOwn messages.",
+      "thresholds": {
+        "minMentions": 5,
+        "maxOwn": 0
+      },
+      "data": [
+        "chat"
+      ],
+      "question": "What does <code> do, if nobody sees it?",
+      "verify_fix": "rescan: the function is written down and has an owner",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P7",
+      "name": "An account or key on a person",
+      "state": "rule",
+      "rule": "A live automation or integration runs on a personal account; one card per account; unknown accounts give one card.",
+      "thresholds": {
+        "includeUnknown": true
+      },
+      "data": [
+        "scan"
+      ],
+      "question": "What stops working if the account <account> is switched off? Who else can log in?",
+      "verify_fix": "rescan: the automations moved to a service account",
+      "placement": {
+        "allowed": false,
+        "note": "a setting, not manual work: no script / agent / person recommendation"
+      },
+      "cases": [
+        "cases/p7-fires",
+        "cases/p7-quiet"
+      ]
+    },
+    {
+      "code": "P8",
+      "name": "Money outside the system",
+      "state": "skeleton",
+      "rule": "Payments go through personal cards, own money or cash outside the till (at least minMentions mentions).",
+      "thresholds": {
+        "minMentions": 3
+      },
+      "data": [
+        "chat",
+        "cash"
+      ],
+      "question": "Whose accounts does the company money go through?",
+      "verify_fix": "rescan: the channel is in the books",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P9",
+      "name": "Stuck at a stage",
+      "state": "skeleton",
+      "rule": "Time at a stage exceeds stageDays for at least minShare of deals.",
+      "thresholds": {
+        "stageDays": 7,
+        "minShare": 0.2
+      },
+      "data": [
+        "trace"
+      ],
+      "question": "Who pulls the stuck deals out, and how often?",
+      "verify_fix": "rescan: the share of stuck deals falls below minShare",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P10",
+      "name": "Sources disagree",
+      "state": "skeleton",
+      "rule": "One entity has different values in two sources (at least minMismatches).",
+      "thresholds": {
+        "minMismatches": 1
+      },
+      "data": [
+        "exports"
+      ],
+      "question": "Which source is right, and who reconciles them?",
+      "verify_fix": "rescan: fewer mismatches",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P11",
+      "name": "A flow cut off after someone left",
+      "state": "skeleton",
+      "rule": "A person with at least minActions goes silent for silentDays while others go on, and at least minOrphans of their fields have nobody after.",
+      "thresholds": {
+        "minActions": 10,
+        "silentDays": 14,
+        "minOrphans": 1
+      },
+      "data": [
+        "trace"
+      ],
+      "question": "What did <person> do that nobody does now?",
+      "verify_fix": "rescan: the flow has a holder",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    },
+    {
+      "code": "P12",
+      "name": "One person outside the shift",
+      "state": "skeleton",
+      "rule": "One person does at least minOffShare of their minActions outside working hours and nobody else does it.",
+      "thresholds": {
+        "minActions": 10,
+        "minOffShare": 0.3
+      },
+      "data": [
+        "trace"
+      ],
+      "question": "Who stands in for <person> in this work?",
+      "verify_fix": "rescan: at least two performers",
+      "placement": {
+        "allowed": true,
+        "note": "final step for confirmed cards about manual work or a single holder: script / agent / person with a stand-in / leave as is, from numbers"
+      },
+      "cases": []
+    }
+  ]
+}

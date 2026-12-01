@@ -1,0 +1,5 @@
+{
+  "signal": "P7",
+  "fires": false,
+  "why": "the integration runs on a service account"
+}
