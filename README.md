@@ -186,10 +186,9 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) fi
 
 ## License
 
-- **Code** is licensed under the [Apache License 2.0](LICENSE). Use it, change it, build products on it, commercial or not. Keep the [NOTICE](NOTICE) file and the attribution.
-- **Methodology, specification and documentation** (`docs/`, `spec/`, `MANIFESTO.md`, `ARCHITECTURE.md`) are licensed under [Creative Commons Attribution 4.0](LICENSE-DOCS) (CC BY 4.0). Reuse and adapt them freely; credit "Nercy Method, Dmitry Nercy" with a link to this repository.
+Everything in this repository is licensed under the [Apache License 2.0](LICENSE). Keep the [NOTICE](NOTICE) file. The name "Nercy" is not covered by the license; see NOTICE.
 
-The choice is deliberate: Nercy does not try to stop anyone from using these ideas. It asks only that the source is named.
+Nercy runs locally and read-only. The author receives no data; decisions are made by the business owner. See [docs/privacy.md](docs/privacy.md).
 
 ## Citation
 

@@ -1,10 +1,14 @@
 Nercy
 Copyright 2026 Dmitry Nercy
 
-This product includes software developed as part of the Nercy project
-(https://github.com/wododspdp/nercy).
+This product includes software and documentation developed as part of the
+Nercy project (https://github.com/wododspdp/nercy). The whole repository —
+code, method, catalog, schemas, cases and documentation — is licensed under
+the Apache License, Version 2.0 (see LICENSE).
 
-The Nercy Method (docs/method/), the Nercy Trust Spec (spec/) and the
-project documentation are licensed under Creative Commons Attribution 4.0
-International (see LICENSE-DOCS). When reusing them, credit:
-"Nercy Method, Dmitry Nercy, https://github.com/wododspdp/nercy".
+The name "Nercy"
+"Nercy" is the name of this project. The Apache License does not grant
+permission to use it (Section 6). Modified versions and derivative works
+must not be called "Nercy" or presented as an official version without the
+author's written consent. Saying "based on Nercy" with a link to this
+repository is fine.
