@@ -1,29 +1,64 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://nercy.local/contract/connect.v1.schema.json",
-  "title": "connect v1: the sources of one workspace (ops connect)",
-  "description": "<workspace>/connect.json. Each source names the data kind it feeds, the adapter whose contract it must meet and a path relative to the workspace (never outside it). Knowledge of a concrete system lives in the adapter that produced the file; ops signals reads only the normalised formats.",
-  "type": "object",
-  "required": ["kind", "version", "sources"],
-  "additionalProperties": false,
-  "properties": {
-    "kind": { "const": "connect" },
-    "version": { "const": 1 },
-    "sources": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "kind", "adapter", "path"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "type": "string", "pattern": "^[A-Za-z0-9_.:\\-]+$" },
-          "kind": { "enum": ["scan", "trace", "intake", "cash", "exports"], "description": "the data kind the signals need (docs/method/signals.md)" },
-          "adapter": {
-            "enum": ["automation_map", "manual_map", "ops_intake", "none"],
-            "description": "automation_map — a file or a folder of contract/automation-map.schema.json; manual_map — contract/manual-map.schema.json; ops_intake — evidence.json from ops intake; none — no adapter yet, the source is listed but not checked"
-          },
-          "path": { "type": "string", "minLength": 1, "description": "relative to the workspace, inside it" },
-          "note": { "type": "string" }
+  "$id": "https://nercy.local/contract/connect.v2.schema.json",
+  "title": "connect: the sources of one workspace (ops connect)",
+  "description": "<workspace>/connect.json. Version 2 (project section 3.2): each source names an adapter; ops connect runs a built-in or repository adapter on its input (read-only, anywhere) and writes its nercy_schema + manifest into the workspace (out, inside it), or checks the files an adapter of one's own already wrote there (adapter \"files\"). A source passes only when every check passes: the schema, a complete manifest, evidence on every record, no key-like strings, no names or phones in code fields, and (repeat) the same bytes twice; otherwise it does not reach ops signals. Version 1 (normalised v1 files by data kind) is still read.",
+  "oneOf": [{ "$ref": "#/$defs/v1" }, { "$ref": "#/$defs/v2" }],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_.:\\-]+$" },
+    "v1": {
+      "type": "object",
+      "required": ["kind", "version", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "connect" },
+        "version": { "const": 1 },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "adapter", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "kind": { "enum": ["scan", "trace", "intake", "cash", "exports"], "description": "the data kind the signals need (docs/method/signals.md)" },
+              "adapter": {
+                "enum": ["automation_map", "manual_map", "ops_intake", "none"],
+                "description": "automation_map — a file or a folder of contract/automation-map.schema.json; manual_map — contract/manual-map.schema.json; ops_intake — evidence.json from ops intake; none — no adapter yet, the source is listed but not checked"
+              },
+              "path": { "type": "string", "minLength": 1, "description": "relative to the workspace, inside it" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "v2": {
+      "type": "object",
+      "required": ["kind", "version", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "connect" },
+        "version": { "const": 2 },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "adapter"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "adapter": {
+                "enum": ["telegram_json", "whatsapp_txt", "csv", "amocrm", "inventory", "files", "none"],
+                "description": "telegram_json, whatsapp_txt, csv — built in (step 0); amocrm, inventory — repository examples (adapters/<name>/); files — an adapter of one's own already wrote schema.json + manifest.json into out, connect only checks them; none — listed, not checked (a blind zone)"
+              },
+              "input": { "type": "string", "minLength": 1, "description": "a file or a folder the adapter reads (read-only; relative to the workspace or absolute). Not for files / none" },
+              "out": { "type": "string", "minLength": 1, "description": "where the schema and the manifest are (relative to the workspace, inside it); default adapters/<id>" },
+              "options": { "type": "object", "description": "adapter options: csv — columns {at, performer, action, kind, object, field, reply_to, id, channel}; telegram_json / whatsapp_txt / csv — bots [names or ids]; inventory — date" },
+              "repeat": { "type": "boolean", "description": "run the adapter twice and compare the bytes (also: ops connect --repeat)" },
+              "note": { "type": "string" }
+            }
+          }
         }
       }
     }

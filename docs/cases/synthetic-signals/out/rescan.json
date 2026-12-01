@@ -25,14 +25,14 @@
         "key": "P1:pay-watch",
         "id": "P1-002",
         "signal": "P1",
-        "severity": "high",
+        "severity": "unknown",
         "title": "Сигналы «Payment watch: unpaid order after 3 days» идут одному человеку"
       },
       {
         "key": "P7:M2",
         "id": "P7-001",
         "signal": "P7",
-        "severity": "medium",
+        "severity": "unknown",
         "title": "На личной учётке M2 работают автоматизации: 1"
       }
     ],
@@ -42,33 +42,33 @@
         "key": "P1:nightly-backup",
         "id": "P1-001",
         "signal": "P1",
-        "severity": "medium",
+        "severity": "unknown",
         "title": "О сбое «Nightly export» никто не узнает",
-        "severityBefore": "medium"
+        "severityBefore": "unknown"
       },
       {
         "key": "P1:reminder-bot",
         "id": "P1-002",
         "signal": "P1",
-        "severity": "medium",
+        "severity": "unknown",
         "title": "Сигналы «Client reminder bot» идут одному человеку",
-        "severityBefore": "medium"
+        "severityBefore": "unknown"
       },
       {
         "key": "P7:OWN",
         "id": "P7-001",
         "signal": "P7",
-        "severity": "high",
+        "severity": "unknown",
         "title": "На личной учётке OWN работают автоматизации: 2",
-        "severityBefore": "high"
+        "severityBefore": "unknown"
       },
       {
         "key": "P7:unknown",
         "id": "P7-002",
         "signal": "P7",
-        "severity": "low",
+        "severity": "unknown",
         "title": "Неизвестно, на чьей учётке работают автоматизации: 1",
-        "severityBefore": "low"
+        "severityBefore": "unknown"
       }
     ],
     "unchecked": []

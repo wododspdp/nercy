@@ -1,18 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://nercy.local/contract/signal-card.v1.schema.json",
-  "title": "signal_card v1: one indirect sign of breakage (ops signals)",
-  "description": "A card turns a sign found in the data into a question to a person. id is the order inside one run (P1-001); key is stable across runs (signal + subject) and is what ops rescan compares.",
+  "$id": "https://nercy.local/contract/signal-card.v2.schema.json",
+  "title": "signal_card v2: one indirect sign of breakage (ops signals)",
+  "description": "A card turns a sign found in the data into a question to a person. id is the order inside one run (P1-001); key is stable across runs (signal + subject) and is what ops rescan compares. severity is derived by the rule of docs/method/signals.md (share of flow, precedent, money without a rule), never assigned; severity_basis says which condition fired.",
   "type": "object",
-  "required": ["id", "key", "signal", "subject", "title", "severity", "where", "evidence", "breaks", "ask", "verify_fix", "status", "level"],
+  "required": ["id", "key", "signal", "subject", "title", "severity", "severity_basis", "where", "evidence", "volume", "precedent", "breaks", "ask", "verify_fix", "placement", "status", "dates", "level"],
   "additionalProperties": false,
   "properties": {
     "id": { "type": "string", "pattern": "^P(1[0-2]|[1-9])-\\d{3}$" },
     "key": { "type": "string", "pattern": "^P(1[0-2]|[1-9]):.+$" },
     "signal": { "enum": ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12"] },
-    "subject": { "type": "string", "minLength": 1, "description": "what the card is about: an automation id, a person code, a tag" },
+    "subject": { "type": "string", "minLength": 1, "description": "what the card is about: an automation id, an account code, a signal source" },
     "title": { "type": "string", "minLength": 1 },
-    "severity": { "enum": ["high", "medium", "low"] },
+    "severity": { "enum": ["high", "medium", "low", "unknown"] },
+    "severity_basis": { "type": "string", "minLength": 1 },
     "where": { "type": "array", "items": { "type": "string" } },
     "evidence": {
       "type": "array",
@@ -21,22 +22,63 @@
         "type": "object",
         "required": ["source", "ref", "fact"],
         "additionalProperties": false,
-        "properties": {
-          "source": { "type": "string", "minLength": 1 },
-          "ref": { "type": "string", "minLength": 1 },
-          "fact": { "type": "string", "minLength": 1 }
-        }
+        "properties": { "source": { "type": "string", "minLength": 1 }, "ref": { "type": "string", "minLength": 1 }, "fact": { "type": "string", "minLength": 1 } }
       }
     },
-    "breaks": { "type": "string", "minLength": 1, "description": "what breaks and who notices if the sign is real" },
-    "ask": {
-      "type": "object",
-      "required": ["who", "question"],
-      "additionalProperties": false,
-      "properties": { "who": { "type": "string", "minLength": 1 }, "question": { "type": "string", "minLength": 1 } }
+    "volume": {
+      "description": "the volume through the point; null = unknown (then severity is unknown unless a precedent or money says more, and ask_volume asks for it)",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["unit", "value", "currency", "period", "share_of_flow", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "unit": { "enum": ["deals", "money"] },
+            "value": { "type": "number", "minimum": 0 },
+            "currency": { "type": ["string", "null"] },
+            "period": { "type": "object", "required": ["from", "to"], "additionalProperties": false, "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } } },
+            "share_of_flow": { "type": ["number", "null"], "minimum": 0 },
+            "source": { "type": "object", "required": ["system", "ref"], "additionalProperties": false, "properties": { "system": { "type": "string" }, "ref": { "type": "string" } } },
+            "sample": { "type": "boolean" },
+            "partial": { "type": "boolean", "description": "a lower bound: some automations behind the card have no known volume" }
+          }
+        }
+      ]
     },
+    "precedent": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["date", "detected_after_days", "ref"], "additionalProperties": false, "properties": { "date": { "$ref": "#/$defs/date" }, "detected_after_days": { "type": "number", "minimum": 0 }, "ref": { "type": "string" } } }
+      ]
+    },
+    "breaks": { "type": "string", "minLength": 1, "description": "what breaks and who notices if the sign is real" },
+    "ask": { "$ref": "#/$defs/question" },
+    "ask_volume": { "$ref": "#/$defs/question", "description": "only when the volume is unknown: how much passes through this point a month" },
     "verify_fix": { "type": "string", "minLength": 1, "description": "how a rescan shows the fix" },
-    "status": { "enum": ["open", "asked", "confirmed", "false", "fixed", "accepted_risk"], "description": "changed only by ops answers, always with a reason; fixed only on a rescan that shows the sign gone; accepted_risk only with decision" },
+    "placement": {
+      "description": "only for signs marked 'placement: yes' (manual work or a single holder); null for P1, P3, P7 (a setting)",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["option", "basis"],
+          "additionalProperties": false,
+          "properties": {
+            "option": { "enum": ["script", "agent", "person_backup", "keep", null], "description": "null — the numbers are missing: a question, not a recommendation" },
+            "basis": { "type": "string", "minLength": 1 },
+            "needs": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "status": { "$ref": "#/$defs/status", "description": "changed only by ops answers, always with a reason; fixed only on a rescan that shows the sign gone; accepted_risk only with decision" },
+    "dates": {
+      "type": "object",
+      "required": ["opened", "asked", "decided", "fixed"],
+      "additionalProperties": false,
+      "properties": { "opened": { "$ref": "#/$defs/dateOrNull" }, "asked": { "$ref": "#/$defs/dateOrNull" }, "decided": { "$ref": "#/$defs/dateOrNull" }, "fixed": { "$ref": "#/$defs/dateOrNull" } }
+    },
     "level": { "enum": ["trace", "case", "said"] },
     "metrics": { "type": "object", "additionalProperties": { "type": "number" }, "description": "the numbers the rule used, and the thresholds" },
     "note": { "type": "string" },
@@ -47,7 +89,7 @@
         "required": ["at", "from", "to", "reason"],
         "additionalProperties": false,
         "properties": {
-          "at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "at": { "$ref": "#/$defs/date" },
           "from": { "$ref": "#/$defs/status" },
           "to": { "$ref": "#/$defs/status" },
           "reason": { "type": "string", "minLength": 1 },
@@ -59,18 +101,22 @@
     "decision": {
       "type": "object",
       "description": "accepted_risk: who decided, why, when to look again",
-      "required": ["decided_by", "why", "review_by"],
+      "required": ["kind", "decided_by", "why", "review_by"],
       "additionalProperties": false,
       "properties": {
+        "kind": { "enum": ["fix", "accepted_risk"] },
         "decided_by": { "type": "string", "pattern": "^[A-Za-z0-9_.:\\-]+$" },
         "why": { "type": "string", "minLength": 1 },
-        "review_by": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        "review_by": { "$ref": "#/$defs/date" }
       }
     }
   },
   "if": { "properties": { "status": { "const": "accepted_risk" } }, "required": ["status"] },
   "then": { "required": ["decision"] },
   "$defs": {
-    "status": { "enum": ["open", "asked", "confirmed", "false", "fixed", "accepted_risk"] }
+    "status": { "enum": ["open", "asked", "confirmed", "false", "fixed", "accepted_risk"] },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "dateOrNull": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "question": { "type": "object", "required": ["who", "question"], "additionalProperties": false, "properties": { "who": { "type": "string", "minLength": 1 }, "question": { "type": "string", "minLength": 1 } } }
   }
 }

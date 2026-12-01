@@ -2,7 +2,7 @@
  * v5 diagnostic commands over the shared signal core (logic/signals). Deterministic, no LLM, read-only on the inputs.
  *
  *   ops scan    --in <automation_map.json | folder> [--out map.json] [--json]
- *   ops signals [--scan <file|folder>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params p.json] [--top 10] [--out <dir>] [--json]
+ *   ops signals [--ws <workspace>] [--scan <file|folder>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params p.json] [--date d] [--top 20] [--out <dir>] [--json]
  *   ops rescan  --before <signals.json> --after <signals.json> [--out f] [--json]
  *   ops answers --signals <signals.json> --form <answers.csv|json> [--rescan <rescan.json>] [--top 10] [--out <dir>] [--json]
  *   (ops connect lives in ops-connect.ts)
@@ -18,29 +18,31 @@ import { envelope, opsMeta, issue, warnIssue, type OpsDoc, type OpsIssue } from 
 import { outPathError, writeAtomic } from './ops-run.js';
 import { samePath } from './ops-migrate.js';
 import { EVIDENCE_KIND, type EvidenceDoc } from '../logic/intake.js';
-import { parseAutomationMap, parseManualMap, mergeAutomationMaps, scanSummary, type MapError, type ScanSummary } from '../logic/signals/maps.js';
+import { parseAutomationMap, mergeAutomationMaps, scanSummary, type MapError, type ScanSummary } from '../logic/signals/maps.js';
+import { loadParts, type Part } from '../logic/signals/load.js';
+import { workspaceParts } from './ops-connect.js';
 import { mergeParams } from '../logic/signals/params.js';
 import { runSignals, renderCards, signalName, statusShares, plain, type StatusShares } from '../logic/signals/run.js';
 import { parseAnswersForm, applyAnswers, type Applied, type Rejected } from '../logic/signals/answers.js';
 import { diffSignals, parseSignalsDoc, type RescanDiff } from '../logic/signals/rescan.js';
-import type { AutomationMap, ManualMap, SignalCard, SignalsDoc } from '../logic/signals/types.js';
+import type { AutomationMap, SignalCard, SignalsDoc } from '../logic/signals/types.js';
 
 type Cmd = 'scan' | 'signals' | 'rescan' | 'answers';
 const FLAGS: Record<Cmd, { value: string[]; multi: string[]; bool: string[] }> = {
   scan: { value: ['--in', '--out'], multi: [], bool: ['--json'] },
-  signals: { value: ['--scan', '--trace', '--params', '--top', '--out'], multi: ['--intake'], bool: ['--json'] },
+  signals: { value: ['--scan', '--trace', '--params', '--top', '--out', '--date', '--ws'], multi: ['--intake'], bool: ['--json'] },
   rescan: { value: ['--before', '--after', '--out'], multi: [], bool: ['--json'] },
   answers: { value: ['--signals', '--form', '--rescan', '--top', '--out'], multi: [], bool: ['--json'] },
 };
 
 export const SIGNALS_USAGE = (): string => tr(
   'usage: ops scan --in <automation_map.json|папка> [--out карта.json] [--json]\n'
-  + '       ops signals [--scan <карта|папка>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params пороги.json] [--top 10] [--out <папка>] [--json]\n'
+  + '       ops signals [--ws <рабочая-папка>] [--scan <схема|папка>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params пороги.json] [--date ГГГГ-ММ-ДД] [--top 20] [--out <папка>] [--json]\n'
   + '       ops rescan --before <signals.json> --after <signals.json> [--out f] [--json]\n'
   + '       ops answers --signals <signals.json> --form <ответы.csv|json> [--rescan <rescan.json>] [--top 10] [--out <папка>] [--json]\n'
   + '       ops connect <рабочая-папка> [--json]',
   'usage: ops scan --in <automation_map.json|folder> [--out map.json] [--json]\n'
-  + '       ops signals [--scan <map|folder>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params thresholds.json] [--top 10] [--out <folder>] [--json]\n'
+  + '       ops signals [--ws <workspace>] [--scan <schema|folder>] [--trace <manual_map.json>] [--intake <evidence.json>]… [--params thresholds.json] [--date YYYY-MM-DD] [--top 20] [--out <folder>] [--json]\n'
   + '       ops rescan --before <signals.json> --after <signals.json> [--out f] [--json]\n'
   + '       ops answers --signals <signals.json> --form <answers.csv|json> [--rescan <rescan.json>] [--top 10] [--out <folder>] [--json]\n'
   + '       ops connect <workspace> [--json]',
@@ -66,8 +68,9 @@ export function parseSignalsArgs(argv: readonly string[]): { ok: true; a: Args }
     v[f] = val;
   }
   if (cmd === 'scan' && v['--in'] === undefined) return { ok: false, cmd, error: tr('нужен --in <automation_map.json|папка>', '--in <automation_map.json|folder> is required') };
-  if (cmd === 'signals' && v['--scan'] === undefined && v['--trace'] === undefined && (multi['--intake'] ?? []).length === 0)
-    return { ok: false, cmd, error: tr('нужен хотя бы один вход: --scan, --trace или --intake', 'at least one input is required: --scan, --trace or --intake') };
+  if (cmd === 'signals' && v['--scan'] === undefined && v['--trace'] === undefined && v['--ws'] === undefined && (multi['--intake'] ?? []).length === 0)
+    return { ok: false, cmd, error: tr('нужен хотя бы один вход: --ws, --scan, --trace или --intake', 'at least one input is required: --ws, --scan, --trace or --intake') };
+  if (cmd === 'signals' && v['--date'] !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(v['--date'])) return { ok: false, cmd, error: tr(`--date — ГГГГ-ММ-ДД, получено «${v['--date']}»`, `--date: YYYY-MM-DD, got "${v['--date']}"`) };
   if ((cmd === 'signals' || cmd === 'answers') && v['--top'] !== undefined && (!/^\d+$/.test(v['--top']) || Number(v['--top']) < 1)) return { ok: false, cmd, error: tr(`--top — целое ≥ 1, получено «${v['--top']}»`, `--top: an integer ≥ 1, got "${v['--top']}"`) };
   if (cmd === 'answers' && (v['--signals'] === undefined || v['--form'] === undefined)) return { ok: false, cmd, error: tr('нужны --signals <signals.json> и --form <ответы.csv|json>', '--signals <signals.json> and --form <answers.csv|json> are required') };
   if (cmd === 'rescan' && (v['--before'] === undefined || v['--after'] === undefined)) return { ok: false, cmd, error: tr('нужны --before <signals.json> и --after <signals.json>', '--before <signals.json> and --after <signals.json> are required') };
@@ -141,14 +144,29 @@ function scanText(r: ScanResult): string {
 /* ── ops signals ──────────────────────────────────────────────────────── */
 
 export interface SignalsResult {
-  summary: { cards: number; bySeverity: { high: number; medium: number; low: number }; bySignal: Record<string, number>; ran: string[]; noData: string[]; skeleton: string[]; status: StatusShares };
+  summary: { cards: number; bySeverity: { high: number; medium: number; low: number; unknown: number }; bySignal: Record<string, number>; ran: string[]; noData: string[]; skeleton: string[]; status: StatusShares; blind: number; questions: number };
   top: Array<{ id: string; severity: string; title: string; question: string }>;
+  questions: Array<{ id: string; question: string; closes: number }>;
   out?: { signals: string; cards: string };
   signals?: SignalsDoc;
   markdown?: string;
 }
 
-export interface SignalsInputs { scan?: string; trace?: string; intake: string[]; params?: string; top: number }
+export interface SignalsInputs { scan?: string; trace?: string; ws?: string; intake: string[]; params?: string; top: number; date?: string }
+
+/** a file, or a folder of *.json (one level, sorted) */
+function partsOf(path: string): { parts: Part[]; dir: boolean } | OpsIssue {
+  let isDir = false;
+  try { isDir = statSync(path).isDirectory(); } catch { const r = readText(path); return typeof r === 'string' ? issue('E_READ', path) : r; }
+  const files = isDir ? readdirSync(path).filter((f) => f.toLowerCase().endsWith('.json')).sort().map((f) => join(path, f)) : [path];
+  const parts: Part[] = [];
+  for (const f of files) {
+    const t = readText(f);
+    if (typeof t !== 'string') return t;
+    parts.push({ file: basename(f), text: t });
+  }
+  return { parts, dir: isDir };
+}
 
 export function opsSignals(o: SignalsInputs, outDir: string | undefined): { doc: OpsDoc<SignalsResult>; files?: { signals: string; cards: string } } {
   const meta = opsMeta('signals');
@@ -165,21 +183,36 @@ export function opsSignals(o: SignalsInputs, outDir: string | undefined): { doc:
     meta['params'] = basename(o.params);
   }
   if ('error' in params) return fail('invalid', [issue('E_SIGNALS_PARAMS', params.error)]);
-  const inputs: SignalsDoc['inputs'] = {};
-  let scan: AutomationMap | undefined; let trace: ManualMap | undefined;
+  const parts: Part[] = [];
+  let ws: ReturnType<typeof workspaceParts> | undefined;
+  if (o.ws !== undefined) {
+    ws = workspaceParts(o.ws);
+    if ('error' in ws) return fail('invalid', [ws.error]);
+    parts.push(...ws.parts);
+    for (const s of ws.sources.filter((x) => x.status !== 'connected')) warnings.push(warnIssue('W_SIGNALS_SOURCE', tr(`источник ${s.id}: ${s.status} — в signals не идёт (ops connect покажет почему)`, `source ${s.id}: ${s.status} — not read by signals (ops connect shows why)`), `/sources/${s.id}`));
+    meta['ws'] = basename(o.ws);
+  }
+  let scanDir = false;
   if (o.scan !== undefined) {
-    const l = loadScan(o.scan);
-    warnings.push(...l.warnings);
-    if (!l.ok) return fail(l.status, l.errors);
-    scan = l.value.map; inputs.scan = { files: l.value.files, automations: scan.automations.length };
+    const r = partsOf(o.scan);
+    if (!('parts' in r)) return fail('error', [r]);
+    parts.push(...r.parts); scanDir = r.dir;
   }
   if (o.trace !== undefined) {
     const t = readText(o.trace);
     if (typeof t !== 'string') return fail('error', [t]);
-    const r = parseManualMap(t, basename(o.trace));
-    if ('errors' in r) return fail('invalid', toIssues(r.errors));
-    trace = r.map; inputs.trace = { file: basename(o.trace), entries: trace.entries.length };
+    parts.push({ file: basename(o.trace), text: t });
   }
+  const l = loadParts(parts);
+  if ('errors' in l) return fail('invalid', toIssues(l.errors));
+  for (const f of l.skipped) {
+    if (!scanDir) return fail('invalid', [issue('E_SIGNALS_KIND', tr(`${f}: неизвестный kind — нужны nercy_schema, adapter_manifest, automation_map или manual_map`, `${f}: unknown kind — nercy_schema, adapter_manifest, automation_map or manual_map is required`))]);
+    warnings.push(warnIssue('W_SCAN_SKIPPED', tr(`${f}: не схема, не манифест и не карта — пропущен`, `${f}: not a schema, a manifest or a map — skipped`)));
+  }
+  if (o.scan !== undefined && l.loaded.input.scan === undefined && l.loaded.input.events === undefined)
+    return fail('refused', [issue('E_SCAN_EMPTY', tr('в --scan нет ни автоматизаций, ни событий (*.json с kind nercy_schema или automation_map)', '--scan holds no automations and no events (*.json with kind nercy_schema or automation_map)'))]);
+  const noEv = (l.loaded.input.scan?.automations ?? []).filter((a) => a.evidence.length === 0).map((a) => a.id);
+  if (noEv.length > 0) warnings.push(warnIssue('W_SCAN_NO_EVIDENCE', tr(`без доказательств (evidence пуст): ${noEv.join(', ')} — карточки по ним будут без ссылки на источник`, `no evidence (evidence is empty): ${noEv.join(', ')} — their cards will carry no source reference`)));
   const intake: Array<{ file: string; doc: EvidenceDoc }> = [];
   for (const f of o.intake) {
     const t = readText(f);
@@ -191,20 +224,27 @@ export function opsSignals(o: SignalsInputs, outDir: string | undefined): { doc:
       return fail('invalid', [issue('E_SIGNALS_INTAKE', tr(`${basename(f)}: не evidence.json от ops intake (kind "${EVIDENCE_KIND}", version 1)`, `${basename(f)}: not an evidence.json from ops intake (kind "${EVIDENCE_KIND}", version 1)`))]);
     intake.push({ file: basename(f), doc: d as EvidenceDoc });
   }
+  const inputs: SignalsDoc['inputs'] = { ...l.loaded.inputs };
   if (intake.length > 0) inputs.intake = intake.map((x) => ({ file: x.file, people: x.doc.people.length, items: x.doc.items.length }));
-  const doc = runSignals({ ...(scan !== undefined ? { scan } : {}), ...(trace !== undefined ? { trace } : {}), ...(intake.length > 0 ? { intake } : {}) }, params.params, inputs, getLang());
+  const input = { ...l.loaded.input, ...(intake.length > 0 ? { intake } : {}) };
+  const blind = [...(ws !== undefined && 'blind' in ws ? ws.blind : []), ...l.loaded.blind];
+  const doc = runSignals(input, params.params, inputs, getLang(), {
+    date: o.date ?? l.loaded.date, blind,
+    ...(ws !== undefined && 'sources' in ws ? { sources: ws.sources.map((s) => ({ id: s.id, status: s.status, adapter: s.adapter })) } : {}),
+  });
   for (const c of doc.coverage) {
     if (c.status === 'no_data') warnings.push(warnIssue('E_SIGNAL_NO_DATA', tr(`${c.signal} (${signalName(c.signal)}): нет данных — нужно ${(c.missing ?? []).join(', ')}`, `${c.signal} (${signalName(c.signal)}): no data — needs ${(c.missing ?? []).join(', ')}`), `/${c.signal}`));
     else if (c.status === 'skeleton') warnings.push(warnIssue('W_SIGNAL_SKELETON', tr(`${c.signal} (${signalName(c.signal)}): данные есть, правило будет на следующем этапе — карточек нет`, `${c.signal} (${signalName(c.signal)}): the data is there, the rule comes in a later stage — no cards`), `/${c.signal}`));
   }
   const markdown = renderCards(doc, o.top);
-  const bySeverity = { high: 0, medium: 0, low: 0 };
+  const bySeverity = { high: 0, medium: 0, low: 0, unknown: 0 };
   const bySignal: Record<string, number> = {};
   for (const c of doc.cards) { bySeverity[c.severity]++; bySignal[c.signal] = (bySignal[c.signal] ?? 0) + 1; }
   const cov = (s: string): string[] => doc.coverage.filter((c) => c.status === s).map((c) => c.signal);
   const result: SignalsResult = {
-    summary: { cards: doc.cards.length, bySeverity, bySignal, ran: cov('ran'), noData: cov('no_data'), skeleton: cov('skeleton'), status: statusShares(doc.cards) },
+    summary: { cards: doc.cards.length, bySeverity, bySignal, ran: cov('ran'), noData: cov('no_data'), skeleton: cov('skeleton'), status: statusShares(doc.cards), blind: doc.blind.length, questions: doc.questions.length },
     top: doc.cards.slice(0, o.top).map((c) => ({ id: c.id, severity: c.severity, title: c.title, question: c.ask.question })),
+    questions: doc.questions.slice(0, 10).map((q) => ({ id: q.id, question: q.question, closes: q.closes.length })),
     ...(outDir !== undefined ? { out: { signals: 'signals.json', cards: 'cards.md' } } : { signals: doc, markdown }),
   };
   Object.assign(meta, { cards: doc.cards.length });
@@ -214,7 +254,8 @@ export function opsSignals(o: SignalsInputs, outDir: string | undefined): { doc:
 function signalsText(r: SignalsResult): string {
   const s = r.summary;
   const L = [
-    tr(`Карточек: ${s.cards} (высокая ${s.bySeverity.high}, средняя ${s.bySeverity.medium}, низкая ${s.bySeverity.low})`, `Cards: ${s.cards} (high ${s.bySeverity.high}, medium ${s.bySeverity.medium}, low ${s.bySeverity.low})`),
+    tr(`Карточек: ${s.cards} (высокая ${s.bySeverity.high}, средняя ${s.bySeverity.medium}, низкая ${s.bySeverity.low}, неизвестна ${s.bySeverity.unknown})`, `Cards: ${s.cards} (high ${s.bySeverity.high}, medium ${s.bySeverity.medium}, low ${s.bySeverity.low}, unknown ${s.bySeverity.unknown})`),
+    tr(`Слепых зон: ${s.blind}; вопросов: ${s.questions}${r.questions.length > 0 ? ` (первый закрывает ${r.questions[0]!.closes} карт.)` : ''}`, `Blind zones: ${s.blind}; questions: ${s.questions}${r.questions.length > 0 ? ` (the first closes ${r.questions[0]!.closes} card(s))` : ''}`),
     tr(`Проверены: ${s.ran.join(', ') || '—'}; нет данных: ${s.noData.join(', ') || '—'}; каркас: ${s.skeleton.join(', ') || '—'}`, `Checked: ${s.ran.join(', ') || '—'}; no data: ${s.noData.join(', ') || '—'}; skeleton: ${s.skeleton.join(', ') || '—'}`),
   ];
   L.push(sharesLine(s.status));
@@ -361,7 +402,7 @@ export function opsSignalsMain(argv: readonly string[], log: (s: string) => void
     if (outDir !== undefined) {
       try { mkdirSync(outDir, { recursive: true }); } catch (e) { return emit(envelope('error', opsMeta('signals'), [issue('E_ARGS', tr(`--out: каталог не создаётся: ${e instanceof Error ? e.message : String(e)}`, `--out: the folder cannot be created: ${e instanceof Error ? e.message : String(e)}`))]), a.json, () => '', log, stdout); }
     }
-    const r = opsSignals({ ...(a.v['--scan'] !== undefined ? { scan: a.v['--scan'] } : {}), ...(a.v['--trace'] !== undefined ? { trace: a.v['--trace'] } : {}), intake: a.multi['--intake'] ?? [], ...(a.v['--params'] !== undefined ? { params: a.v['--params'] } : {}), top: a.v['--top'] !== undefined ? Number(a.v['--top']) : 10 }, outDir);
+    const r = opsSignals({ ...(a.v['--scan'] !== undefined ? { scan: a.v['--scan'] } : {}), ...(a.v['--trace'] !== undefined ? { trace: a.v['--trace'] } : {}), ...(a.v['--ws'] !== undefined ? { ws: a.v['--ws'] } : {}), ...(a.v['--date'] !== undefined ? { date: a.v['--date'] } : {}), intake: a.multi['--intake'] ?? [], ...(a.v['--params'] !== undefined ? { params: a.v['--params'] } : {}), top: a.v['--top'] !== undefined ? Number(a.v['--top']) : 20 }, outDir);
     if (outDir !== undefined && r.doc.status === 'ok' && r.files !== undefined) {
       try { writeAtomic(join(outDir, 'signals.json'), r.files.signals); writeAtomic(join(outDir, 'cards.md'), r.files.cards); } catch (e) { log(tr(`ops: карточки не записаны в ${outDir}: ${e instanceof Error ? e.message : String(e)}`, `ops: cards not written to ${outDir}: ${e instanceof Error ? e.message : String(e)}`)); return 3; }
     }

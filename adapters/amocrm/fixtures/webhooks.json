@@ -1,0 +1,25 @@
+{
+ "_embedded": {
+  "webhooks": [
+   {
+    "id": 1,
+    "destination": "https://hooks.example.test/in/orders?sig=demo",
+    "created_by": "U01",
+    "settings": [
+     "status_lead",
+     "add_contact"
+    ],
+    "disabled": false
+   },
+   {
+    "id": 2,
+    "destination": "https://ops.example.test/amo",
+    "created_by": "U02",
+    "settings": [
+     "update_lead"
+    ],
+    "disabled": true
+   }
+  ]
+ }
+}

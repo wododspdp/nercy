@@ -7,10 +7,12 @@ import { tr } from '@ops/core';
 import { SIGNAL_CODES, type SignalCode } from './types.js';
 
 export const DEFAULT_PARAMS = {
-  /** P1: fires when a live automation notifies ≤ maxPersons people and no chat */
+  /** P1: fires when a live automation notifies ≤ maxPersons people and no chat; severity by the rule (`severity`) */
   P1: { maxPersons: 1 },
-  /** P2 (skeleton — depth first, 01.12: only P1 and P7 have rules): a bot (or a listed source code) with ≥ minSignals messages and replies / messages < maxReplyShare */
-  P2: { minSignals: 10, maxReplyShare: 0.2, sources: [] as string[] },
+  /** severity rule (signals.md, project section 6), frozen before a run: high from share of flow ≥ S_high or a precedent detected after ≥ T_high days; medium from S_med or any precedent */
+  severity: { S_high: 0.2, S_med: 0.05, T_high: 3 },
+  /** P2: a signal source (a bot / system performer; only `sources` when listed) with ≥ minSignals signals whose share of answered ones < maxReplyShare; an answer is an explicit reply by a person, or (replyWindowMinutes > 0) a person's message in the same channel within that many minutes */
+  P2: { minSignals: 10, maxReplyShare: 0.2, replyWindowMinutes: 0, sources: [] as string[] },
   /** P3 (skeleton, Э3): a field silent for ≥ silentDays while its input flow goes on */
   P3: { silentDays: 7 },
   /** P4 (skeleton, Э3): a person changes a robot's value within windowHours in ≥ minShare of cases */
@@ -19,8 +21,8 @@ export const DEFAULT_PARAMS = {
   P5: { minPosts: 10, minWeeks: 2 },
   /** P6 (skeleton — depth first): mentioned ≥ minMentions times, own messages ≤ maxOwn */
   P6: { minMentions: 5, maxOwn: 0 },
-  /** P7: an automation on a person's account; high from highAt automations on one account; unknown accounts → a low card */
-  P7: { includeUnknown: true, highAt: 2 },
+  /** P7: automations on a person's account, one card per account; unknown accounts → one card (off by includeUnknown); severity by the rule from the summed volume */
+  P7: { includeUnknown: true },
   /** P8 (skeleton, Э4): money through personal channels */
   P8: { minMentions: 3 },
   /** P9 (skeleton, Э3): time at a stage > stageDays for ≥ minShare of deals */
@@ -31,9 +33,9 @@ export const DEFAULT_PARAMS = {
   P11: { minActions: 10, silentDays: 14, minOrphans: 1 },
   /** P12 (skeleton, Э3): one person does ≥ minOffShare of their ≥ minActions outside working hours, nobody else does it */
   P12: { minActions: 10, minOffShare: 0.3 },
-} satisfies Record<SignalCode, Record<string, unknown>>;
+} satisfies Record<SignalCode | 'severity', Record<string, unknown>>;
 
-export type SignalParams = { [K in SignalCode]: (typeof DEFAULT_PARAMS)[K] };
+export type SignalParams = { [K in SignalCode | 'severity']: (typeof DEFAULT_PARAMS)[K] };
 
 /** Overrides → full params. Unknown signal or key, or a value of another type than the default: an error. */
 export function mergeParams(over: unknown): { params: SignalParams } | { error: string } {
@@ -41,9 +43,9 @@ export function mergeParams(over: unknown): { params: SignalParams } | { error: 
   if (over === undefined || over === null) return { params: out };
   if (typeof over !== 'object' || Array.isArray(over)) return { error: tr('параметры — объект {"P1": {…}, …}', 'params must be an object {"P1": {…}, …}') };
   for (const [sig, vals] of Object.entries(over as Record<string, unknown>)) {
-    if (!(SIGNAL_CODES as readonly string[]).includes(sig)) return { error: tr(`нет признака ${sig} (есть P1–P12)`, `no signal ${sig} (there are P1–P12)`) };
+    if (sig !== 'severity' && !(SIGNAL_CODES as readonly string[]).includes(sig)) return { error: tr(`нет признака ${sig} (есть P1–P12)`, `no signal ${sig} (there are P1–P12)`) };
     if (vals === null || typeof vals !== 'object' || Array.isArray(vals)) return { error: tr(`${sig}: нужен объект порогов`, `${sig}: an object of thresholds is required`) };
-    const base = out[sig as SignalCode] as Record<string, unknown>;
+    const base = out[sig as SignalCode | 'severity'] as Record<string, unknown>;
     for (const [k, v] of Object.entries(vals as Record<string, unknown>)) {
       if (!(k in base)) return { error: tr(`${sig}.${k}: нет такого порога (есть ${Object.keys(base).join(', ')})`, `${sig}.${k}: no such threshold (there are ${Object.keys(base).join(', ')})`) };
       const d = base[k];

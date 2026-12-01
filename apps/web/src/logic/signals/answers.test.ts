@@ -58,7 +58,9 @@ describe('applyAnswers', () => {
     expect(bad.rejected.map((x) => x.code)).toEqual(['E_ANSWERS_DECISION']);
     const ok = applyAnswers(doc(), rows('P1:c,accepted_risk,cheap job,OWN,2026-12-02,OWN,a weekly export nobody reads,2027-03-01\nP1:w,fixed,chat added,OWN,2026-12-09,,,'), { gone: new Set(['P1:w']) });
     const c = ok.doc.cards.find((x) => x.key === 'P1:c')!;
-    expect(c.decision).toEqual({ decided_by: 'OWN', why: 'a weekly export nobody reads', review_by: '2027-03-01' });
+    expect(c.decision).toEqual({ kind: 'accepted_risk', decided_by: 'OWN', why: 'a weekly export nobody reads', review_by: '2027-03-01' });
+    expect(c.dates).toMatchObject({ decided: '2026-12-02', fixed: null });
+    expect(ok.doc.cards.find((x) => x.key === 'P1:w')!.dates).toMatchObject({ decided: '2026-12-09', fixed: '2026-12-09' });
     const sh = statusShares(ok.doc.cards);
     expect([sh.byStatus.fixed, sh.byStatus.accepted_risk, sh.fixedShare, sh.acceptedRiskShare]).toEqual([1, 1, 0.333, 0.333]);
     expect(renderCards(ok.doc, 10)).toContain('accepted_risk): 1 (33 %)');

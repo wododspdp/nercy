@@ -3,7 +3,8 @@
  *  - a status changes only with a reason and a date, and every change is appended to the card's history;
  *  - a card is never deleted (there is no "delete" status; `false` keeps the card with its reason);
  *  - `fixed` only when a rescan shows the sign gone (the card's key in the rescan's `gone`);
- *  - `accepted_risk` only with who decided, why, and when to look again.
+ *  - `accepted_risk` only with who decided, why, and when to look again;
+ *  - the card's dates follow: asked, decided (confirmed / false / accepted_risk), fixed.
  * Pure: the document is copied, never changed in place.
  */
 import { tr } from '@ops/core';
@@ -72,8 +73,14 @@ export function applyAnswers(doc: SignalsDoc, rows: readonly AnswerRow[], rescan
     c.history = [...(c.history ?? []), change];
     applied.push({ line: r.line, card: c.key, from: c.status, to });
     c.status = to;
-    if (to === 'accepted_risk') c.decision = { decided_by: r.decided_by, why: r.why, review_by: r.review_by };
+    if (to === 'accepted_risk') c.decision = { kind: 'accepted_risk', decided_by: r.decided_by, why: r.why, review_by: r.review_by };
     else delete c.decision;
+    // dates of the card: when it was asked, decided (confirmed / false / accepted risk) and fixed; the first date stays
+    const d = { ...c.dates };
+    if (to === 'asked') d.asked ??= r.date;
+    if (to === 'confirmed' || to === 'false' || to === 'accepted_risk') d.decided ??= r.date;
+    if (to === 'fixed') { d.decided ??= r.date; d.fixed = r.date; }
+    c.dates = d;
   }
   return { doc: { ...doc, cards }, applied, rejected };
 }

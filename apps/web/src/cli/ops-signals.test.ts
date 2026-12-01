@@ -4,7 +4,7 @@
  * --lang en, argument and input errors, and the synthetic case docs/cases/synthetic-signals reproduced bit for bit.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,12 +118,13 @@ describe('ops signals', () => {
     // only P1 and P7 are implemented (the owner's "depth first"); the intake signals are a skeleton without cards
     expect([...new Set(doc.cards.map((c) => c.signal))].sort()).toEqual(['P1', 'P7']);
     expect(existsSync(join(out, 'cards.md'))).toBe(true);
-    expect(e.warnings.filter((w) => w.code === 'E_SIGNAL_NO_DATA').map((w) => w.path)).toEqual(['/P3', '/P4', '/P8', '/P9', '/P10', '/P11', '/P12']);
-    expect(e.warnings.filter((w) => w.code === 'W_SIGNAL_SKELETON').map((w) => w.path)).toEqual(['/P2', '/P5', '/P6']);
+    // P2 needs the chat events themselves (who signalled, who answered): an intake evidence.json is not enough
+    expect(e.warnings.filter((w) => w.code === 'E_SIGNAL_NO_DATA').map((w) => w.path)).toEqual(['/P2', '/P3', '/P4', '/P8', '/P9', '/P10', '/P11', '/P12']);
+    expect(e.warnings.filter((w) => w.code === 'W_SIGNAL_SKELETON').map((w) => w.path)).toEqual(['/P5', '/P6']);
     expect(e.result!['summary']).toMatchObject({ cards: doc.cards.length, status: { fixedShare: 0, acceptedRiskShare: 0 } });
     const md = readFileSync(join(out, 'cards.md'), 'utf8');
     expect(md.split('\n').find((l) => l.startsWith('## '))).toBe('## Слепые зоны');
-    expect(md).toMatch(/источники не подключены:\*\* trace, касса/);
+    expect(md).toMatch(/данных нет:\*\*\n {2}- журнал действий \\\(trace\\\) — не подключено/);
   });
   it('without --out the document and the markdown are in the result; --top limits cards.md', async () => {
     const d = tmp(); const f = join(d, 'map.json'); writeFileSync(f, MAP(BASE));
@@ -269,5 +270,23 @@ describe('synthetic case docs/cases/synthetic-signals', () => {
     expect(readFileSync(join(ans, 'cards.md'), 'utf8')).toBe(rec('out', 'answered', 'cards.md'));
     const doc = JSON.parse(readFileSync(join(a, 'signals.json'), 'utf8')) as { cards: Array<{ signal: string }> };
     expect([...new Set(doc.cards.map((c) => c.signal))].sort()).toEqual(['P1', 'P7']);
+  });
+  it('v2 workspace ws/: connect --repeat → signals --ws equals the recorded ws.out/; severity from the volume and the flow', async () => {
+    const d = tmp(); const w = join(d, 'ws');
+    cpSync(join(CASE, 'ws'), w, { recursive: true });
+    const c = await run(['connect', w, '--repeat', '--json']);
+    expect(c.code).toBe(0);
+    expect((c.env().result!['sources'] as Array<{ id: string; status: string }>).map((s) => [s.id, s.status])).toEqual([['crm', 'connected'], ['chat', 'connected'], ['till', 'unchecked']]);
+    expect(readFileSync(join(w, 'sources.md'), 'utf8')).toBe(rec('ws.out', 'sources.md'));
+    const out = join(d, 'out');
+    expect((await run(['signals', '--ws', w, '--date', '2026-11-30', '--out', out])).code).toBe(0);
+    expect(readFileSync(join(out, 'signals.json'), 'utf8')).toBe(rec('ws.out', 'signals.json'));
+    expect(readFileSync(join(out, 'cards.md'), 'utf8')).toBe(rec('ws.out', 'cards.md'));
+    const doc = JSON.parse(readFileSync(join(out, 'signals.json'), 'utf8')) as { cards: Array<{ key: string; severity: string }>; blind: Array<{ kind: string; source?: string }> };
+    expect(signalsCheck(doc) ? true : ajv.errorsText(signalsCheck.errors)).toBe(true);
+    expect(doc.cards.map((c) => `${c.key}:${c.severity}`)).toEqual(expect.arrayContaining(['P7:OWN:high', 'P1:pay-watch:high', 'P1:nightly-backup:high', 'P7:M2:medium', 'P2:B1:unknown']));
+    expect(doc.blind[0]).toMatchObject({ kind: 'source', source: 'till' });
+    // the chat export's names never reach the schema; only the local code map holds them
+    expect(readFileSync(join(w, 'adapters', 'chat', 'schema.json'), 'utf8')).not.toMatch(/Olga|Mark|Maya|Stock Alert|lunch/);
   });
 });

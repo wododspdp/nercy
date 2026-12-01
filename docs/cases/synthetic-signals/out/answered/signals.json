@@ -1,7 +1,8 @@
 {
   "kind": "signals",
-  "version": 1,
+  "version": 2,
   "lang": "ru",
+  "date": "2026-12-01",
   "inputs": {
     "scan": {
       "files": [
@@ -10,13 +11,96 @@
       "automations": 6
     }
   },
+  "blind": [
+    {
+      "kind": "data",
+      "what": "журнал действий (trace)",
+      "why": "не подключено"
+    },
+    {
+      "kind": "data",
+      "what": "чат",
+      "why": "не подключено"
+    },
+    {
+      "kind": "data",
+      "what": "intake",
+      "why": "не подключено"
+    },
+    {
+      "kind": "data",
+      "what": "касса",
+      "why": "не подключено"
+    },
+    {
+      "kind": "data",
+      "what": "выгрузки двух источников",
+      "why": "не подключено"
+    },
+    {
+      "kind": "signal",
+      "what": "P2 Сигнал без ответа",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно чат"
+    },
+    {
+      "kind": "signal",
+      "what": "P3 Тишина вместо потока",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно журнал действий (trace)"
+    },
+    {
+      "kind": "signal",
+      "what": "P4 Ручная правка после автоматики",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно журнал действий (trace)"
+    },
+    {
+      "kind": "signal",
+      "what": "P5 Параллельный журнал",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно чат"
+    },
+    {
+      "kind": "signal",
+      "what": "P6 Упоминаемый, но молчащий",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно чат"
+    },
+    {
+      "kind": "signal",
+      "what": "P8 Деньги вне системы",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно чат, касса"
+    },
+    {
+      "kind": "signal",
+      "what": "P9 Застревание на этапе",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно журнал действий (trace)"
+    },
+    {
+      "kind": "signal",
+      "what": "P10 Расхождение источников",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно выгрузки двух источников"
+    },
+    {
+      "kind": "signal",
+      "what": "P11 Оборванный поток после ухода",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно журнал действий (trace)"
+    },
+    {
+      "kind": "signal",
+      "what": "P12 Один человек вне смены",
+      "why": "нет данных (E_SIGNAL_NO_DATA): нужно журнал действий (trace)"
+    }
+  ],
   "params": {
     "P1": {
       "maxPersons": 1
     },
+    "severity": {
+      "S_high": 0.2,
+      "S_med": 0.05,
+      "T_high": 3
+    },
     "P2": {
       "minSignals": 10,
       "maxReplyShare": 0.2,
+      "replyWindowMinutes": 0,
       "sources": []
     },
     "P3": {
@@ -35,8 +119,7 @@
       "maxOwn": 0
     },
     "P7": {
-      "includeUnknown": true,
-      "highAt": 2
+      "includeUnknown": true
     },
     "P8": {
       "minMentions": 3
@@ -71,10 +154,10 @@
       "signal": "P2",
       "status": "no_data",
       "needs": [
-        "intake"
+        "chat"
       ],
       "missing": [
-        "intake"
+        "chat"
       ],
       "cards": 0
     },
@@ -104,10 +187,10 @@
       "signal": "P5",
       "status": "no_data",
       "needs": [
-        "intake"
+        "chat"
       ],
       "missing": [
-        "intake"
+        "chat"
       ],
       "cards": 0
     },
@@ -115,10 +198,10 @@
       "signal": "P6",
       "status": "no_data",
       "needs": [
-        "intake"
+        "chat"
       ],
       "missing": [
-        "intake"
+        "chat"
       ],
       "cards": 0
     },
@@ -134,11 +217,11 @@
       "signal": "P8",
       "status": "no_data",
       "needs": [
-        "intake",
+        "chat",
         "cash"
       ],
       "missing": [
-        "intake",
+        "chat",
         "cash"
       ],
       "cards": 0
@@ -190,12 +273,81 @@
   ],
   "cards": [
     {
+      "id": "P1-001",
+      "key": "P1:nightly-backup",
+      "signal": "P1",
+      "subject": "nightly-backup",
+      "title": "О сбое «Nightly export» никто не узнает",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
+      "where": [
+        "Nightly export"
+      ],
+      "evidence": [
+        {
+          "source": "scan",
+          "ref": "nightly-backup",
+          "fact": "получателей сигналов нет"
+        },
+        {
+          "source": "server",
+          "ref": "crontab:line 4",
+          "fact": "no MAILTO, no log"
+        }
+      ],
+      "breaks": "если «Nightly export» остановится, об этом никто не узнает, пока не всплывут последствия",
+      "ask": {
+        "who": "руководитель",
+        "question": "Кто узнает, что «Nightly export» перестала работать? Последний случай?"
+      },
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Nightly export» за месяц?"
+      },
+      "verify_fix": "rescan: у «Nightly export» не меньше 2 получателей, один из них — рабочий чат",
+      "placement": null,
+      "status": "accepted_risk",
+      "level": "trace",
+      "metrics": {
+        "persons": 0,
+        "chats": 0,
+        "unknown": 0,
+        "maxPersons": 1
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": "2026-12-03",
+        "fixed": null
+      },
+      "history": [
+        {
+          "at": "2026-12-03",
+          "from": "open",
+          "to": "accepted_risk",
+          "reason": "export is a spare copy",
+          "by": "OWN"
+        }
+      ],
+      "decision": {
+        "kind": "accepted_risk",
+        "decided_by": "OWN",
+        "why": "orders also live in the CRM; losing one night costs nothing",
+        "review_by": "2027-03-01"
+      }
+    },
+    {
       "id": "P1-002",
       "key": "P1:pay-watch",
       "signal": "P1",
       "subject": "pay-watch",
       "title": "Сигналы «Payment watch: unpaid order after 3 days» идут одному человеку",
-      "severity": "high",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
       "where": [
         "Payment watch: unpaid order after 3 days"
       ],
@@ -216,7 +368,12 @@
         "who": "руководитель",
         "question": "Кто узнает о сбое «Payment watch: unpaid order after 3 days», когда OWN недоступен? Последний случай?"
       },
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Payment watch: unpaid order after 3 days» за месяц?"
+      },
       "verify_fix": "rescan: у «Payment watch: unpaid order after 3 days» не меньше 2 получателей, один из них — рабочий чат",
+      "placement": null,
       "status": "fixed",
       "level": "trace",
       "metrics": {
@@ -224,6 +381,12 @@
         "chats": 0,
         "unknown": 0,
         "maxPersons": 1
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": "2026-12-09",
+        "fixed": "2026-12-09"
       },
       "history": [
         {
@@ -236,12 +399,130 @@
       ]
     },
     {
+      "id": "P1-003",
+      "key": "P1:reminder-bot",
+      "signal": "P1",
+      "subject": "reminder-bot",
+      "title": "Сигналы «Client reminder bot» идут одному человеку",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
+      "where": [
+        "Client reminder bot"
+      ],
+      "evidence": [
+        {
+          "source": "scan",
+          "ref": "reminder-bot",
+          "fact": "получатели сигналов: M2 (человек), рабочего чата нет"
+        },
+        {
+          "source": "server",
+          "ref": "process:reminder-bot",
+          "fact": "token from the manager's account; errors go to the manager"
+        }
+      ],
+      "breaks": "если M2 недоступен (отпуск, болезнь, уход), сбой «Client reminder bot» заметят по последствиям, а не по сигналу",
+      "ask": {
+        "who": "руководитель",
+        "question": "Кто узнает о сбое «Client reminder bot», когда M2 недоступен? Последний случай?"
+      },
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Client reminder bot» за месяц?"
+      },
+      "verify_fix": "rescan: у «Client reminder bot» не меньше 2 получателей, один из них — рабочий чат",
+      "placement": null,
+      "status": "open",
+      "level": "trace",
+      "metrics": {
+        "persons": 1,
+        "chats": 0,
+        "unknown": 0,
+        "maxPersons": 1
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": null,
+        "fixed": null
+      }
+    },
+    {
+      "id": "P7-001",
+      "key": "P7:M2",
+      "signal": "P7",
+      "subject": "M2",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Client reminder bot» за месяц?"
+      },
+      "placement": null,
+      "status": "fixed",
+      "level": "trace",
+      "title": "На личной учётке M2 работают автоматизации: 1",
+      "where": [
+        "Client reminder bot"
+      ],
+      "evidence": [
+        {
+          "source": "scan",
+          "ref": "reminder-bot",
+          "fact": "«Client reminder bot» работает на учётке M2"
+        },
+        {
+          "source": "server",
+          "ref": "process:reminder-bot",
+          "fact": "token from the manager's account; errors go to the manager"
+        }
+      ],
+      "breaks": "если учётку M2 отключат (уход, смена пароля, блокировка), остановятся: Client reminder bot",
+      "ask": {
+        "who": "руководитель",
+        "question": "Что перестанет работать, если учётку M2 отключат? Кто ещё может войти в неё?"
+      },
+      "verify_fix": "rescan: у Client reminder bot учётка service, не M2",
+      "metrics": {
+        "automations": 1
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": "2026-12-09",
+        "fixed": "2026-12-09"
+      },
+      "history": [
+        {
+          "at": "2026-12-09",
+          "from": "open",
+          "to": "fixed",
+          "reason": "bot token moved to the service account",
+          "by": "OWN"
+        }
+      ]
+    },
+    {
       "id": "P7-002",
       "key": "P7:OWN",
       "signal": "P7",
       "subject": "OWN",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Payment watch: unpaid order after 3 days» за месяц?"
+      },
+      "placement": null,
+      "status": "confirmed",
+      "level": "trace",
       "title": "На личной учётке OWN работают автоматизации: 2",
-      "severity": "high",
       "where": [
         "Payment watch: unpaid order after 3 days",
         "Stock sheet sync"
@@ -274,11 +555,14 @@
         "question": "Что перестанет работать, если учётку OWN отключат? Кто ещё может войти в неё?"
       },
       "verify_fix": "rescan: у Payment watch: unpaid order after 3 days, Stock sheet sync учётка service, не OWN",
-      "status": "confirmed",
-      "level": "trace",
       "metrics": {
-        "automations": 2,
-        "highAt": 2
+        "automations": 2
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": "2026-12-03",
+        "fixed": null
       },
       "history": [
         {
@@ -291,144 +575,22 @@
       ]
     },
     {
-      "id": "P1-001",
-      "key": "P1:nightly-backup",
-      "signal": "P1",
-      "subject": "nightly-backup",
-      "title": "О сбое «Nightly export» никто не узнает",
-      "severity": "medium",
-      "where": [
-        "Nightly export"
-      ],
-      "evidence": [
-        {
-          "source": "scan",
-          "ref": "nightly-backup",
-          "fact": "получателей сигналов нет"
-        },
-        {
-          "source": "server",
-          "ref": "crontab:line 4",
-          "fact": "no MAILTO, no log"
-        }
-      ],
-      "breaks": "если «Nightly export» остановится, об этом никто не узнает, пока не всплывут последствия",
-      "ask": {
-        "who": "руководитель",
-        "question": "Кто узнает, что «Nightly export» перестала работать? Последний случай?"
-      },
-      "verify_fix": "rescan: у «Nightly export» не меньше 2 получателей, один из них — рабочий чат",
-      "status": "accepted_risk",
-      "level": "trace",
-      "metrics": {
-        "persons": 0,
-        "chats": 0,
-        "unknown": 0,
-        "maxPersons": 1
-      },
-      "history": [
-        {
-          "at": "2026-12-03",
-          "from": "open",
-          "to": "accepted_risk",
-          "reason": "export is a spare copy",
-          "by": "OWN"
-        }
-      ],
-      "decision": {
-        "decided_by": "OWN",
-        "why": "orders also live in the CRM; losing one night costs nothing",
-        "review_by": "2027-03-01"
-      }
-    },
-    {
-      "id": "P1-003",
-      "key": "P1:reminder-bot",
-      "signal": "P1",
-      "subject": "reminder-bot",
-      "title": "Сигналы «Client reminder bot» идут одному человеку",
-      "severity": "medium",
-      "where": [
-        "Client reminder bot"
-      ],
-      "evidence": [
-        {
-          "source": "scan",
-          "ref": "reminder-bot",
-          "fact": "получатели сигналов: M2 (человек), рабочего чата нет"
-        },
-        {
-          "source": "server",
-          "ref": "process:reminder-bot",
-          "fact": "token from the manager's account; errors go to the manager"
-        }
-      ],
-      "breaks": "если M2 недоступен (отпуск, болезнь, уход), сбой «Client reminder bot» заметят по последствиям, а не по сигналу",
-      "ask": {
-        "who": "руководитель",
-        "question": "Кто узнает о сбое «Client reminder bot», когда M2 недоступен? Последний случай?"
-      },
-      "verify_fix": "rescan: у «Client reminder bot» не меньше 2 получателей, один из них — рабочий чат",
-      "status": "open",
-      "level": "trace",
-      "metrics": {
-        "persons": 1,
-        "chats": 0,
-        "unknown": 0,
-        "maxPersons": 1
-      }
-    },
-    {
-      "id": "P7-001",
-      "key": "P7:M2",
-      "signal": "P7",
-      "subject": "M2",
-      "title": "На личной учётке M2 работают автоматизации: 1",
-      "severity": "medium",
-      "where": [
-        "Client reminder bot"
-      ],
-      "evidence": [
-        {
-          "source": "scan",
-          "ref": "reminder-bot",
-          "fact": "«Client reminder bot» работает на учётке M2"
-        },
-        {
-          "source": "server",
-          "ref": "process:reminder-bot",
-          "fact": "token from the manager's account; errors go to the manager"
-        }
-      ],
-      "breaks": "если учётку M2 отключат (уход, смена пароля, блокировка), остановятся: Client reminder bot",
-      "ask": {
-        "who": "руководитель",
-        "question": "Что перестанет работать, если учётку M2 отключат? Кто ещё может войти в неё?"
-      },
-      "verify_fix": "rescan: у Client reminder bot учётка service, не M2",
-      "status": "fixed",
-      "level": "trace",
-      "metrics": {
-        "automations": 1,
-        "highAt": 2
-      },
-      "history": [
-        {
-          "at": "2026-12-09",
-          "from": "open",
-          "to": "fixed",
-          "reason": "bot token moved to the service account",
-          "by": "OWN"
-        }
-      ]
-    },
-    {
       "id": "P7-003",
       "key": "P7:unknown",
       "signal": "P7",
       "subject": "unknown",
+      "severity": "unknown",
+      "severity_basis": "объём через точку неизвестен и прецедента нет; важность не угадывается",
+      "volume": null,
+      "precedent": null,
+      "ask_volume": {
+        "who": "руководитель",
+        "question": "Сколько сделок (или денег) проходит через «Nightly export» за месяц?"
+      },
+      "placement": null,
+      "status": "open",
+      "level": "trace",
       "title": "Неизвестно, на чьей учётке работают автоматизации: 1",
-      "severity": "low",
       "where": [
         "Nightly export"
       ],
@@ -450,11 +612,110 @@
         "question": "На чьей учётке работают: Nightly export?"
       },
       "verify_fix": "rescan: у каждой автоматизации учётка указана; на людях — ни одной",
-      "status": "open",
-      "level": "trace",
       "metrics": {
         "automations": 1
+      },
+      "dates": {
+        "opened": "2026-12-01",
+        "asked": null,
+        "decided": null,
+        "fixed": null
       }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "key": "volume:nightly-backup",
+      "who": "руководитель",
+      "question": "Сколько сделок (или денег) проходит через «Nightly export» за месяц?",
+      "closes": [
+        "P1:nightly-backup",
+        "P7:unknown"
+      ]
+    },
+    {
+      "id": "Q2",
+      "key": "volume:pay-watch",
+      "who": "руководитель",
+      "question": "Сколько сделок (или денег) проходит через «Payment watch: unpaid order after 3 days» за месяц?",
+      "closes": [
+        "P1:pay-watch",
+        "P7:OWN"
+      ]
+    },
+    {
+      "id": "Q3",
+      "key": "volume:reminder-bot",
+      "who": "руководитель",
+      "question": "Сколько сделок (или денег) проходит через «Client reminder bot» за месяц?",
+      "closes": [
+        "P1:reminder-bot",
+        "P7:M2"
+      ]
+    },
+    {
+      "id": "Q4",
+      "key": "notify:nightly-backup",
+      "who": "руководитель",
+      "question": "Кто узнает, что «Nightly export» перестала работать? Последний случай?",
+      "closes": [
+        "P1:nightly-backup"
+      ]
+    },
+    {
+      "id": "Q5",
+      "key": "backup:OWN",
+      "who": "руководитель",
+      "question": "Кто узнаёт о сбоях вместо OWN, когда он недоступен? Последний случай?",
+      "closes": [
+        "P1:pay-watch"
+      ]
+    },
+    {
+      "id": "Q6",
+      "key": "backup:M2",
+      "who": "руководитель",
+      "question": "Кто узнаёт о сбоях вместо M2, когда он недоступен? Последний случай?",
+      "closes": [
+        "P1:reminder-bot"
+      ]
+    },
+    {
+      "id": "Q7",
+      "key": "account:M2",
+      "who": "руководитель",
+      "question": "Что перестанет работать, если учётку M2 отключат? Кто ещё может войти в неё?",
+      "closes": [
+        "P7:M2"
+      ]
+    },
+    {
+      "id": "Q8",
+      "key": "account:OWN",
+      "who": "руководитель",
+      "question": "Что перестанет работать, если учётку OWN отключат? Кто ещё может войти в неё?",
+      "closes": [
+        "P7:OWN"
+      ]
+    },
+    {
+      "id": "Q9",
+      "key": "volume:stock-sync",
+      "who": "руководитель",
+      "question": "Сколько сделок (или денег) проходит через «Stock sheet sync» за месяц?",
+      "closes": [
+        "P7:OWN"
+      ]
+    },
+    {
+      "id": "Q10",
+      "key": "account:unknown",
+      "who": "руководитель",
+      "question": "На чьей учётке работают: Nightly export?",
+      "closes": [
+        "P7:unknown"
+      ]
     }
   ]
 }

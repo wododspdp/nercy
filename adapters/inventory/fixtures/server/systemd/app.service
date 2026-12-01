@@ -1,0 +1,6 @@
+[Unit]
+Description=synthetic app
+[Service]
+User=app
+ExecStart=/usr/bin/node server.js
+Restart=always
