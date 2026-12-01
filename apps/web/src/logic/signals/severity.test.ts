@@ -53,6 +53,11 @@ describe('volumeOf / precedentOf', () => {
     expect(volumeOf([A('a', 5)], []).volume!.share_of_flow).toBeNull();
     expect(volumeOf([A('a', 5)], [{ source: 'x', unit: 'money', value: 10 }]).volume!.share_of_flow).toBeNull();
   });
+  it('different currencies are not summed: the second one counts as unknown, the volume is a lower bound', () => {
+    const money = (id: string, value: number, currency: string): Automation => A(id, null, { volume: { unit: 'money', value, currency, period: per, source: { system: 'bank', ref: id } } });
+    const v = volumeOf([money('a', 100, 'GEL'), money('b', 900, 'USD')], [{ source: 'bank', unit: 'money', currency: 'GEL', value: 1000 }]);
+    expect([v.volume!.value, v.volume!.currency, v.volume!.share_of_flow, v.volume!.partial, v.unknownIds]).toEqual([100, 'GEL', 0.1, true, ['b']]);
+  });
   it('the precedent with the longest detection wins', () => {
     const p = precedentOf([A('a', 1, { precedent: { date: '2026-10-01', detected_after_days: 2, ref: 'x' } }), A('b', 1, { precedent: { date: '2026-09-01', detected_after_days: 12, ref: 'y' } }), A('c', 1)]);
     expect(p).toEqual({ date: '2026-09-01', detected_after_days: 12, ref: 'y' });

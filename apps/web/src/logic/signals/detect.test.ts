@@ -140,6 +140,21 @@ describe('P2 — a signal without an answer', () => {
     expect(ran(detectP2(evIn(near), P.P2))).toHaveLength(1);
     expect(ran(detectP2(evIn(near), { ...P.P2, replyWindowMinutes: 15 }))).toEqual([]);
     expect(ran(detectP2(evIn(near), { ...P.P2, replyWindowMinutes: 5 }))).toHaveLength(1);
+    // the window is inclusive at its end: 10 minutes later counts in a 10-minute window, not in a 9-minute one
+    expect(ran(detectP2(evIn(near), { ...P.P2, replyWindowMinutes: 10 }))).toEqual([]);
+    expect(ran(detectP2(evIn(near), { ...P.P2, replyWindowMinutes: 9 }))).toHaveLength(1);
+  });
+  it('inside the window only a person, in the same channel, strictly after the signal is an answer', () => {
+    const W = { ...P.P2, replyWindowMinutes: 15 };
+    const at = (i: number, m: string): string => `2026-11-01T${String(8 + i).padStart(2, '0')}:${m}:00`;
+    const other = [...chat(10, 0), ...Array.from({ length: 10 }, (_, i) => ev(`o${i}`, 'U1', 'message', at(i, '05'), { channel: 'CH2' }))];
+    expect(ran(detectP2(evIn(other), W))).toHaveLength(1);
+    const bot = [...chat(10, 0), ...Array.from({ length: 10 }, (_, i) => ev(`k${i}`, 'B1', 'message', at(i, '05')))];
+    expect(ran(detectP2(evIn(bot), W))).toHaveLength(1);
+    const same = [...chat(10, 0), ...Array.from({ length: 10 }, (_, i) => ev(`q${i}`, 'U1', 'message', at(i, '00')))];
+    expect(ran(detectP2(evIn(same), W))).toHaveLength(1);
+    const after = [...chat(10, 0), ...Array.from({ length: 10 }, (_, i) => ev(`a${i}`, 'U1', 'action', at(i, '05')))];
+    expect(ran(detectP2(evIn(after), W))).toEqual([]);
   });
   it('sources: only the listed performers; a source without reply links is not counted and noted', () => {
     expect(ran(detectP2(evIn(chat(12, 0)), { ...P.P2, sources: ['B9'] }))).toEqual([]);
